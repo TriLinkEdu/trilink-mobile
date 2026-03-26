@@ -9,19 +9,46 @@ class CalendarEventDetailCubit extends Cubit<CalendarEventDetailState> {
   final String eventId;
   DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 30);
 
   CalendarEventDetailCubit(this._repository, this.eventId)
     : super(const CalendarEventDetailState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == CalendarEventDetailStatus.loaded &&
-        state.event?.id == eventId &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == CalendarEventDetailStatus.loaded && state.event != null) {
       return;
     }
+
+    final cachedMonth = _repository.peekMonth(DateTime.now());
+    if (cachedMonth != null) {
+      final found = cachedMonth.where((e) => e.id == eventId).toList();
+      final event = found.isNotEmpty ? found.first : null;
+      if (event != null && state.status != CalendarEventDetailStatus.loaded) {
+        emit(state.copyWith(
+          status: CalendarEventDetailStatus.loaded,
+          event: event,
+          errorMessage: null,
+        ));
+      }
+      _silentRefresh();
+      return;
+    }
+
     await loadEvent();
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final event = await _repository.fetchEventById(eventId);
+      if (!isClosed) {
+        emit(state.copyWith(
+          status: CalendarEventDetailStatus.loaded,
+          event: event,
+          errorMessage: null,
+        ));
+        _lastLoadedAt = DateTime.now();
+      }
+    } catch (_) {}
   }
 
   Future<void> loadEvent() async {
@@ -34,7 +61,6 @@ class CalendarEventDetailCubit extends Cubit<CalendarEventDetailState> {
           event: event,
         ),
       );
-      _lastLoadedAt = DateTime.now();
     } catch (e) {
       emit(
         state.copyWith(

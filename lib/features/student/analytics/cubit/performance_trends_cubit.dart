@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../repositories/student_analytics_repository.dart';
@@ -7,17 +8,30 @@ class PerformanceTrendsCubit extends Cubit<PerformanceTrendsState> {
   final StudentAnalyticsRepository _repository;
   DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 30);
+  // No TTL - rely on cache-first loading with background refresh
 
   PerformanceTrendsCubit(this._repository)
     : super(const PerformanceTrendsState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == PerformanceTrendsStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == PerformanceTrendsStatus.loaded && state.trends != null) {
       return;
     }
+
+    final cached = _repository.getCachedTrends();
+    if (cached != null) {
+      if (state.status != PerformanceTrendsStatus.loaded) {
+        emit(state.copyWith(
+          status: PerformanceTrendsStatus.loaded,
+          trends: cached,
+          errorMessage: null,
+        ));
+      }
+      _silentRefresh();
+      return;
+    }
+
     await loadTrends();
   }
 
@@ -41,5 +55,19 @@ class PerformanceTrendsCubit extends Cubit<PerformanceTrendsState> {
         ),
       );
     }
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final trends = await _repository.fetchPerformanceTrends();
+      if (!isClosed) {
+        emit(state.copyWith(
+          status: PerformanceTrendsStatus.loaded,
+          trends: trends,
+          errorMessage: null,
+        ));
+        _lastLoadedAt = DateTime.now();
+      }
+    } catch (_) {}
   }
 }

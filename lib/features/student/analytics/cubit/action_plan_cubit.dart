@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -13,17 +14,34 @@ class ActionPlanCubit extends Cubit<ActionPlanState> {
   static const String _actionPlanDoneKey = 'student_growth_action_plan_done';
   DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 20);
+  // No TTL - rely on cache-first loading with background refresh
 
   ActionPlanCubit(this._repository, this._storage)
     : super(const ActionPlanState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == ActionPlanStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == ActionPlanStatus.loaded && state.items.isNotEmpty) {
       return;
     }
+
+    final cached = _repository.getCachedActionPlan();
+    if (cached != null) {
+      if (state.status != ActionPlanStatus.loaded) {
+        final doneMap = _readDoneMap();
+        final merged = cached
+            .map((it) => it.copyWith(done: doneMap[it.id] ?? it.done))
+            .toList();
+        emit(state.copyWith(
+          status: ActionPlanStatus.loaded,
+          items: merged,
+          errorMessage: null,
+        ));
+      }
+      _silentRefresh();
+      return;
+    }
+
     await loadPlan();
   }
 
@@ -51,6 +69,24 @@ class ActionPlanCubit extends Cubit<ActionPlanState> {
         ),
       );
     }
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final base = await _repository.fetchActionPlan();
+      if (!isClosed) {
+        final doneMap = _readDoneMap();
+        final merged = base
+            .map((it) => it.copyWith(done: doneMap[it.id] ?? it.done))
+            .toList();
+        emit(state.copyWith(
+          status: ActionPlanStatus.loaded,
+          items: merged,
+          errorMessage: null,
+        ));
+        _lastLoadedAt = DateTime.now();
+      }
+    } catch (_) {}
   }
 
   Future<void> toggleDone(String itemId) async {
