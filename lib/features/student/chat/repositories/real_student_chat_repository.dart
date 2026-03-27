@@ -124,18 +124,17 @@ class RealStudentChatRepository implements StudentChatRepository {
   }
 
   @override
-  Future<List<ChatMessageModel>> fetchMessages(String conversationId, {int offset = 0, int limit = 50}) async {
+  Future<List<ChatMessageModel>> fetchMessages(
+    String conversationId, {
+    int offset = 0,
+    int limit = 50,
+  }) async {
     _restoreMessagesCache(conversationId);
     final fetchedAt = _messagesFetchedAt[conversationId];
     final cached = _messagesCache[conversationId];
     if (cached != null && fetchedAt != null) {
       final age = DateTime.now().difference(fetchedAt);
-      if (age < _messagesTtl) {
-        // Apply offset and limit to cached data
-        final start = offset;
-        final end = (offset + limit).clamp(0, cached.length);
-        return cached.sublist(start, end);
-      }
+      if (age < _messagesTtl) return cached;
     }
 
     final inFlight = _messagesInFlight[conversationId];
@@ -148,16 +147,62 @@ class RealStudentChatRepository implements StudentChatRepository {
       _messagesCache[conversationId] = data;
       _messagesFetchedAt[conversationId] = DateTime.now();
       await _persistMessages(conversationId, data);
-      // Apply offset and limit to returned data
-      final start = offset;
-      final end = (offset + limit).clamp(0, data.length);
-      return data.sublist(start, end);
+      return data;
     } catch (_) {
       if (cached != null) return cached;
       rethrow;
     } finally {
       _messagesInFlight.remove(conversationId);
     }
+  }
+
+  @override
+  List<ChatConversationModel>? getCachedConversations() => _conversationsCache;
+
+  @override
+  List<ChatMessageModel>? getCachedMessages(String conversationId) {
+    _restoreMessagesCache(conversationId);
+    return _messagesCache[conversationId];
+  }
+
+  @override
+  void appendMessageToCache(String conversationId, ChatMessageModel message) {
+    final existing = _messagesCache[conversationId] ?? const <ChatMessageModel>[];
+    _messagesCache[conversationId] = [...existing, message];
+    _messagesFetchedAt[conversationId] = DateTime.now();
+  }
+
+  @override
+  void patchConversationInCache(
+    String conversationId, {
+    String? lastText,
+    DateTime? lastAt,
+    int? unreadCount,
+  }) {
+    if (_conversationsCache == null) return;
+    _conversationsCache = _conversationsCache!.map((conversation) {
+      if (conversation.id != conversationId) return conversation;
+      final updatedPreview = lastAt != null && lastText != null
+          ? conversation.lastMessage?.copyWith(
+              content: lastText,
+              timestamp: lastAt,
+            )
+          : conversation.lastMessage;
+      return conversation.copyWith(
+        lastMessage: updatedPreview,
+        unreadCount: unreadCount ?? conversation.unreadCount,
+      );
+    }).toList();
+  }
+
+  @override
+  void clearCache() {
+    _conversationsCache = null;
+    _conversationsFetchedAt = null;
+    _conversationsInFlight = null;
+    _messagesCache.clear();
+    _messagesFetchedAt.clear();
+    _messagesInFlight.clear();
   }
 
   Future<List<ChatMessageModel>> _fetchMessagesFresh(
@@ -743,8 +788,14 @@ class RealStudentChatRepository implements StudentChatRepository {
 
   String? _profilePath(String? fileId) {
     if (fileId == null || fileId.isEmpty) return null;
-    if (fileId.startsWith('http') || fileId.startsWith('/files/')) {
+    if (fileId.startsWith('http')) {
       return fileId;
+    }
+    if (fileId.startsWith('/api/files/')) {
+      return fileId;
+    }
+    if (fileId.startsWith('/files/')) {
+      return '/api$fileId';
     }
     return ApiConstants.fileDownload(fileId);
   }

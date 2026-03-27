@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/services/chat_socket_service.dart';
+import '../../../../core/services/socket_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -17,6 +19,7 @@ import '../../shared/widgets/student_page_background.dart';
 import '../cubit/chat_conversation_cubit.dart';
 import '../repositories/student_chat_repository.dart';
 import '../widgets/chat_bubble.dart';
+import '../widgets/group_chat_bubble.dart';
 import '../models/chat_models.dart';
 import '../widgets/chat_profile_sheet.dart';
 
@@ -38,7 +41,7 @@ class ChatConversationScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (_) =>
-          ChatConversationCubit(sl<StudentChatRepository>(), conversationId)
+          ChatConversationCubit(sl<StudentChatRepository>(), sl<ChatSocketService>(), conversationId)
             ..loadIfNeeded(),
       child: _ChatConversationView(
         conversationId: conversationId,
@@ -71,14 +74,47 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   bool _isSending = false;
-  Timer? _autoReplyTimer;
   String _currentUserId = '';
+  String _typingText = '';
+  Timer? _typingClearTimer;
+  StreamSubscription<Map<String, dynamic>>? _typingSub;
 
   @override
   void initState() {
     super.initState();
     _loadCurrentUserId();
     _scrollController.addListener(_onScroll);
+    _typingSub = SocketService().typingUpdateStream.listen(_onTypingUpdate);
+  }
+
+  void _onTypingUpdate(Map<String, dynamic> data) {
+    final convId = (data['conversationId'] ?? '').toString();
+    if (convId != widget.conversationId) return;
+    final userId = (data['userId'] ?? '').toString();
+    if (userId == _currentUserId) return;
+    final isTyping = data['isTyping'] == true;
+    if (!isTyping) {
+      _typingClearTimer?.cancel();
+      if (mounted) setState(() => _typingText = '');
+      return;
+    }
+    // Backend does not send userName — look up from loaded members.
+    String name = 'Someone';
+    if (mounted) {
+      try {
+        final members = context.read<ChatConversationCubit>().state.members;
+        final match = members.where((m) => m.userId == userId).firstOrNull;
+        if (match != null) {
+          final full = '${match.firstName} ${match.lastName}'.trim();
+          if (full.isNotEmpty) name = full;
+        }
+      } catch (_) {}
+    }
+    _typingClearTimer?.cancel();
+    if (mounted) setState(() => _typingText = '$name is typing…');
+    _typingClearTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _typingText = '');
+    });
   }
 
   void _onScroll() {
@@ -97,10 +133,11 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
 
   @override
   void dispose() {
+    _typingSub?.cancel();
+    _typingClearTimer?.cancel();
     _scrollController.removeListener(_onScroll);
     _controller.dispose();
     _scrollController.dispose();
-    _autoReplyTimer?.cancel();
     super.dispose();
   }
 
@@ -116,9 +153,14 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
     });
   }
 
+  void _onTextChanged(String value) {
+    SocketService().sendTyping(widget.conversationId, value.isNotEmpty);
+  }
+
   Future<void> _sendMessage() async {
     final text = _controller.text.trim();
     if (text.isEmpty || _isSending) return;
+    SocketService().sendTyping(widget.conversationId, false);
 
     setState(() => _isSending = true);
 
@@ -128,15 +170,6 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
       _controller.clear();
       setState(() => _isSending = false);
       _scrollToBottom();
-
-      _autoReplyTimer?.cancel();
-      final cubit = context.read<ChatConversationCubit>();
-      _autoReplyTimer = Timer(const Duration(milliseconds: 1200), () async {
-        if (!mounted) return;
-        await cubit.loadMessages(showLoading: false);
-        if (!mounted) return;
-        _scrollToBottom();
-      });
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSending = false);
@@ -274,6 +307,12 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
             Expanded(
               child: BlocBuilder<ChatConversationCubit, ChatConversationState>(
                 builder: (context, state) {
+                  if (_typingText.isNotEmpty &&
+                      state.status == ConversationStatus.loaded) {
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => _scrollToBottom(),
+                    );
+                  }
                   final loading =
                       state.status == ConversationStatus.initial ||
                       state.status == ConversationStatus.loading;
@@ -298,13 +337,16 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                   final showSenderNames =
                       widget.isGroup || state.members.length > 2;
                   final messages = state.messages;
-                  return ListView.builder(
+                  return Column(
+                    children: [
+                      Expanded(
+                        child: ListView.builder(
                     controller: _scrollController,
                     padding: AppSpacing.paddingMd,
                     itemCount: messages.length,
                     itemBuilder: (context, index) {
                       final message = messages[index];
-                      final isMine = message.senderId == _currentUserId;
+                      final isMine = message.senderName == 'You';
                       final member = membersById[message.senderId];
                       final avatarPath = member?.profileImagePath ??
                           message.senderProfileImage;
@@ -316,6 +358,23 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                               ? 'Classmate'
                               : null;
 
+                      if (widget.isGroup) {
+                        return GroupChatBubble(
+                          message: message,
+                          isMe: isMine,
+                          time: DateFormat.jm().format(message.timestamp),
+                          onAvatarTap: () =>
+                              _showProfileSheet(message.senderId, member),
+                          onImageTap: message.type == MessageType.image &&
+                                  message.mediaUrl != null
+                              ? () => _openImageViewer(message.mediaUrl!)
+                              : null,
+                          onAttachmentTap: message.type == MessageType.file &&
+                                  message.mediaUrl != null
+                              ? () => _openAttachment(message.mediaUrl!)
+                              : null,
+                        );
+                      }
                       return ChatBubble(
                         message: message,
                         isMe: isMine,
@@ -335,6 +394,22 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                             : null,
                       );
                     },
+                  )),
+                      if (_typingText.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              _typingText,
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                fontStyle: FontStyle.italic,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   );
                 },
               ),
@@ -360,6 +435,7 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                         controller: _controller,
                         maxLength: 800,
                         textInputAction: TextInputAction.send,
+                        onChanged: _onTextChanged,
                         onSubmitted: (_) => _sendMessage(),
                         decoration: InputDecoration(
                           hintText: 'Type a message',

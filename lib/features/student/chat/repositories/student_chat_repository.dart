@@ -27,4 +27,15 @@ abstract class StudentChatRepository {
   Future<BlockedUserModel> blockUser(String blockedId);
   Future<void> unblockUser(String blockedId);
   Future<List<BlockedUserModel>> fetchBlockedUsers();
+  
+  List<ChatConversationModel>? getCachedConversations() => null;
+  List<ChatMessageModel>? getCachedMessages(String conversationId) => null;
+  void appendMessageToCache(String conversationId, ChatMessageModel message) {}
+  void patchConversationInCache(
+    String conversationId, {
+    String? lastText,
+    DateTime? lastAt,
+    int? unreadCount,
+  }) {}
+  void clearCache() {}
 }

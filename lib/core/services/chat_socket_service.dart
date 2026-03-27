@@ -1,20 +1,21 @@
 import 'dart:async';
 
-import 'package:socket_io_client/socket_io_client.dart' as io;
-
 import '../constants/api_constants.dart';
+import '../services/socket_service.dart';
 import '../services/storage_service.dart';
 import '../../features/student/chat/models/chat_models.dart';
 
 typedef MessageHandler = void Function(ChatMessageModel message);
 typedef ConversationUpdateHandler = void Function(Map<String, dynamic> raw);
-typedef TypingHandler =
-    void Function(String conversationId, String userId, bool isTyping);
+typedef TypingHandler = void Function(String conversationId, String userId, bool isTyping);
 
 class ChatSocketService {
   final StorageService _storage;
 
-  io.Socket? _socket;
+  StreamSubscription? _messageNewSub;
+  StreamSubscription? _messageUpdateSub;
+  StreamSubscription? _convUpdateSub;
+  StreamSubscription? _typingSub;
 
   final Map<String, Set<MessageHandler>> _messageListeners = {};
   final Set<ConversationUpdateHandler> _convUpdateListeners = {};
@@ -23,88 +24,56 @@ class ChatSocketService {
   String _currentUserId = '';
 
   ChatSocketService({required StorageService storageService})
-    : _storage = storageService;
+      : _storage = storageService;
 
-  bool get isConnected => _socket?.connected == true;
+  bool get isConnected => SocketService().isConnected;
 
   // ── Connect / Disconnect ────────────────────────────────────
 
   Future<void> connect() async {
-    if (_socket != null && _socket!.connected) return;
+    if (_messageNewSub != null) return;
 
     final user = await _storage.getUser();
-    final token = await _storage.accessToken;
     _currentUserId = (user?['id'] ?? '').toString();
 
-    if (token == null || token.isEmpty) return;
-
-    _socket = io.io(
-      ApiConstants.wsBaseUrl,
-      io.OptionBuilder()
-          // websocket-only: avoids polling→upgrade stall on Cloud Run HTTP/2.
-          .setTransports(['websocket'])
-          .disableAutoConnect()
-          .setAuth({'token': token})
-          .setPath('/socket.io')
-          .setTimeout(20000)
-          .enableReconnection()
-          .setReconnectionAttempts(8)
-          .setReconnectionDelay(2000)
-          .setReconnectionDelayMax(30000)
-          .build(),
-    );
-
-    _socket!.on('connect', (_) {
-      _socket!.emit('auth:hello', {'token': token});
-    });
-
-    _socket!.on('connect_error', (_) {
-      // Handled by built-in reconnection
-    });
-
-    _socket!.on('error', (_) {
-      // Non-fatal socket error — allow reconnect
-    });
-
-    _socket!.on('message:new', _handleMessageNew);
-    _socket!.on('message:edited', _handleMessageNew);
-    _socket!.on('message:reaction', _handleMessageNew);
-    _socket!.on('conversation:update', _handleConversationUpdate);
-    _socket!.on('typing:update', _handleTyping);
-
-    _socket!.connect();
+    _messageNewSub = SocketService().messageNewStream.listen(_handleMessageNew);
+    _messageUpdateSub = SocketService().messageUpdateStream.listen(_handleMessageNew);
+    _convUpdateSub = SocketService().conversationUpdateStream.listen(_handleConversationUpdate);
+    _typingSub = SocketService().typingUpdateStream.listen(_handleTyping);
   }
 
   void disconnect() {
-    _socket?.disconnect();
-    _socket?.dispose();
-    _socket = null;
+    _messageNewSub?.cancel();
+    _messageUpdateSub?.cancel();
+    _convUpdateSub?.cancel();
+    _typingSub?.cancel();
+    _messageNewSub = null;
+    _messageUpdateSub = null;
+    _convUpdateSub = null;
+    _typingSub = null;
+    _messageListeners.clear();
+    _convUpdateListeners.clear();
+    _typingListeners.clear();
   }
 
   // ── Room management ─────────────────────────────────────────
 
   void joinConversation(String conversationId) {
-    _socket?.emit('conversation:join', {'conversationId': conversationId});
+    SocketService().joinConversation(conversationId);
   }
 
   void leaveConversation(String conversationId) {
-    _socket?.emit('conversation:leave', {'conversationId': conversationId});
+    SocketService().leaveConversation(conversationId);
   }
 
   // ── Outgoing events ─────────────────────────────────────────
 
   void sendTyping(String conversationId, {required bool isTyping}) {
-    _socket?.emit('typing:update', {
-      'conversationId': conversationId,
-      'isTyping': isTyping,
-    });
+    SocketService().sendTyping(conversationId, isTyping);
   }
 
   void markRead(String conversationId, String messageId) {
-    _socket?.emit('read:update', {
-      'conversationId': conversationId,
-      'messageId': messageId,
-    });
+    SocketService().sendReadUpdate(conversationId, messageId);
   }
 
   // ── Subscriptions ───────────────────────────────────────────
@@ -135,8 +104,7 @@ class ChatSocketService {
 
   // ── Internal event handlers ─────────────────────────────────
 
-  void _handleMessageNew(dynamic data) {
-    if (data is! Map<String, dynamic>) return;
+  void _handleMessageNew(Map<String, dynamic> data) {
     final conversationId = (data['conversationId'] ?? '').toString();
     final listeners = _messageListeners[conversationId];
     if (listeners == null || listeners.isEmpty) return;
@@ -151,15 +119,13 @@ class ChatSocketService {
     }
   }
 
-  void _handleConversationUpdate(dynamic data) {
-    if (data is! Map<String, dynamic>) return;
+  void _handleConversationUpdate(Map<String, dynamic> data) {
     for (final handler in List.of(_convUpdateListeners)) {
       handler(data);
     }
   }
 
-  void _handleTyping(dynamic data) {
-    if (data is! Map<String, dynamic>) return;
+  void _handleTyping(Map<String, dynamic> data) {
     final conversationId = (data['conversationId'] ?? '').toString();
     final userId = (data['userId'] ?? '').toString();
     final isTyping = data['isTyping'] == true;
@@ -192,9 +158,8 @@ class ChatSocketService {
     return ChatMessageModel(
       id: (raw['id'] ?? '').toString(),
       senderId: senderId,
-      senderName: senderId == _currentUserId
-          ? 'You'
-          : (senderName.isEmpty ? 'User' : senderName),
+      senderName:
+          senderId == _currentUserId ? 'You' : (senderName.isEmpty ? 'User' : senderName),
       content: (raw['text'] ?? '').toString(),
       timestamp: createdAt,
       isRead: senderId == _currentUserId,

@@ -244,13 +244,38 @@ class MockStudentChatRepository implements StudentChatRepository {
   }
 
   @override
-  Future<List<ChatMessageModel>> fetchMessages(String conversationId, {int offset = 0, int limit = 50}) async {
+  Future<List<ChatMessageModel>> fetchMessages(
+    String conversationId, {
+    int offset = 0,
+    int limit = 50,
+  }) async {
     await Future<void>.delayed(_latency);
-    final allMessages = _messages[conversationId] ?? [];
-    final start = offset;
-    final end = (offset + limit).clamp(0, allMessages.length);
-    return List<ChatMessageModel>.from(allMessages.sublist(start, end));
+    return List<ChatMessageModel>.from(_messages[conversationId] ?? []);
   }
+
+  @override
+  List<ChatConversationModel>? getCachedConversations() => _conversations;
+
+  @override
+  List<ChatMessageModel>? getCachedMessages(String conversationId) =>
+      _messages[conversationId];
+
+  @override
+  void appendMessageToCache(String conversationId, ChatMessageModel message) {
+    _messages.putIfAbsent(conversationId, () => []);
+    _messages[conversationId]!.add(message);
+  }
+
+  @override
+  void patchConversationInCache(
+    String conversationId, {
+    String? lastText,
+    DateTime? lastAt,
+    int? unreadCount,
+  }) {}
+
+  @override
+  void clearCache() {}
 
   @override
   Future<ChatMessageModel> sendMessage(

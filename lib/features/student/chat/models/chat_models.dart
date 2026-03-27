@@ -102,6 +102,45 @@ class ChatMessageModel {
         'senderRole': senderRole,
         'senderGrade': senderGrade,
       };
+
+  ChatMessageModel copyWith({
+    String? id,
+    String? senderId,
+    String? senderName,
+    String? content,
+    DateTime? timestamp,
+    bool? isRead,
+    MessageType? type,
+    String? mediaFileId,
+    String? mediaUrl,
+    String? mediaType,
+    String? mediaName,
+    String? mediaMimeType,
+    int? mediaSize,
+    List<MessageReadReceipt>? readReceipts,
+    String? senderProfileImage,
+    String? senderRole,
+    String? senderGrade,
+  }) =>
+      ChatMessageModel(
+        id: id ?? this.id,
+        senderId: senderId ?? this.senderId,
+        senderName: senderName ?? this.senderName,
+        content: content ?? this.content,
+        timestamp: timestamp ?? this.timestamp,
+        isRead: isRead ?? this.isRead,
+        type: type ?? this.type,
+        mediaFileId: mediaFileId ?? this.mediaFileId,
+        mediaUrl: mediaUrl ?? this.mediaUrl,
+        mediaType: mediaType ?? this.mediaType,
+        mediaName: mediaName ?? this.mediaName,
+        mediaMimeType: mediaMimeType ?? this.mediaMimeType,
+        mediaSize: mediaSize ?? this.mediaSize,
+        readReceipts: readReceipts ?? this.readReceipts,
+        senderProfileImage: senderProfileImage ?? this.senderProfileImage,
+        senderRole: senderRole ?? this.senderRole,
+        senderGrade: senderGrade ?? this.senderGrade,
+      );
 }
 
 class MessageReadReceipt {
@@ -172,6 +211,25 @@ class ChatConversationModel {
         'unreadCount': unreadCount,
         'avatarPath': avatarPath,
       };
+
+  ChatConversationModel copyWith({
+    String? id,
+    String? title,
+    bool? isGroup,
+    List<String>? participantIds,
+    ChatMessageModel? lastMessage,
+    int? unreadCount,
+    String? avatarPath,
+  }) =>
+      ChatConversationModel(
+        id: id ?? this.id,
+        title: title ?? this.title,
+        isGroup: isGroup ?? this.isGroup,
+        participantIds: participantIds ?? this.participantIds,
+        lastMessage: lastMessage ?? this.lastMessage,
+        unreadCount: unreadCount ?? this.unreadCount,
+        avatarPath: avatarPath ?? this.avatarPath,
+      );
 }
 
 class ChatContactModel {
@@ -362,42 +420,3 @@ class BlockedUserModel {
   }
 }
 
-class InteractionProfileModel {
-  final String id;
-  final String firstName;
-  final String lastName;
-  final String role;
-  final String? grade;
-  final String? profileImageFileId;
-  final int totalXp;
-  final String connectionStatus;
-  final bool isBlocked;
-
-  const InteractionProfileModel({
-    required this.id,
-    required this.firstName,
-    required this.lastName,
-    required this.role,
-    this.grade,
-    this.profileImageFileId,
-    required this.totalXp,
-    required this.connectionStatus,
-    required this.isBlocked,
-  });
-
-  String get fullName => '$firstName $lastName'.trim();
-
-  factory InteractionProfileModel.fromJson(Map<String, dynamic> json) {
-    return InteractionProfileModel(
-      id: json['id'] as String,
-      firstName: json['firstName'] as String,
-      lastName: json['lastName'] as String,
-      role: json['role'] as String,
-      grade: json['grade'] as String?,
-      profileImageFileId: json['profileImageFileId'] as String?,
-      totalXp: json['totalXp'] as int? ?? 0,
-      connectionStatus: json['connectionStatus'] as String? ?? 'none',
-      isBlocked: json['isBlocked'] as bool? ?? false,
-    );
-  }
-}
