@@ -6,6 +6,9 @@ class MockStudentNotificationsRepository
     implements StudentNotificationsRepository {
   static const Duration _latency = Duration(milliseconds: 350);
 
+  @override
+  List<NotificationModel>? getCached() => null;
+
   static final List<NotificationModel> _notifications = [
     NotificationModel(
       id: 'n1',

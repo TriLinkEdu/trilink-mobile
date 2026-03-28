@@ -9,17 +9,29 @@ class AchievementsListCubit extends Cubit<AchievementsListState> {
   final StudentGamificationRepository _repository;
   DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 30);
 
   AchievementsListCubit(this._repository)
     : super(const AchievementsListState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == AchievementsListStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == AchievementsListStatus.loaded && state.achievements.isNotEmpty) {
       return;
     }
+
+    final cached = _repository.getCachedAchievements();
+    if (cached != null) {
+      if (state.status != AchievementsListStatus.loaded) {
+        emit(state.copyWith(
+          status: AchievementsListStatus.loaded,
+          achievements: cached,
+          errorMessage: null,
+        ));
+      }
+      _silentRefresh();
+      return;
+    }
+
     await loadAchievements();
   }
 
@@ -33,7 +45,6 @@ class AchievementsListCubit extends Cubit<AchievementsListState> {
           achievements: achievements,
         ),
       );
-      _lastLoadedAt = DateTime.now();
     } catch (e) {
       emit(
         state.copyWith(
@@ -43,5 +54,19 @@ class AchievementsListCubit extends Cubit<AchievementsListState> {
         ),
       );
     }
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final achievements = await _repository.fetchAchievements();
+      if (!isClosed) {
+        emit(state.copyWith(
+          status: AchievementsListStatus.loaded,
+          achievements: achievements,
+          errorMessage: null,
+        ));
+        _lastLoadedAt = DateTime.now();
+      }
+    } catch (_) {}
   }
 }

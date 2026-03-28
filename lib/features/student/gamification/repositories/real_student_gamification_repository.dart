@@ -13,6 +13,7 @@ class RealStudentGamificationRepository
   final StorageService _storage;
   final LocalCacheService _cacheService;
   static final Map<String, GamificationMutationResult> _quizMutationCache = {};
+  static GamificationHubPayload? _cachedHub;
 
   RealStudentGamificationRepository({
     ApiClient? apiClient,
@@ -35,20 +36,56 @@ class RealStudentGamificationRepository
       fetchNextBadgeProgress(),
       fetchBadges(),
       _currentUserId().then((id) => fetchStudentBadges(id)),
-    ]);
+    ], eagerError: false).catchError((_) => <dynamic>[]);
 
-    return GamificationHubPayload(
-      streak: results[0] as StreakModel,
-      achievements: results[1] as List<AchievementModel>,
-      leaderboardEntries: results[2] as List<LeaderboardEntry>,
-      availableQuizzes: results[3] as List<QuizModel>,
-      dailyMissions: results[4] as List<DailyMissionModel>,
-      teamChallenge: results[5] as TeamChallengeModel?,
-      xpProgress: results[6] as XpProgressModel,
-      nextBadgeProgress: results[7] as NextBadgeProgressModel?,
-      badges: results[8] as List<BadgeModel>,
-      studentBadges: results[9] as List<StudentBadgeModel>,
+    if (results.isEmpty) {
+      throw Exception('Failed to load gamification hub data');
+    }
+
+    final hub = GamificationHubPayload(
+      streak: results.length > 0 ? (results[0] as StreakModel?) ?? StreakModel(currentStreak: 0, longestStreak: 0, recentDays: const []) : StreakModel(currentStreak: 0, longestStreak: 0, recentDays: const []),
+      achievements: results.length > 1 ? (results[1] as List<AchievementModel>?) ?? [] : [],
+      leaderboardEntries: results.length > 2 ? (results[2] as List<LeaderboardEntry>?) ?? [] : [],
+      availableQuizzes: results.length > 3 ? (results[3] as List<QuizModel>?) ?? [] : [],
+      dailyMissions: results.length > 4 ? (results[4] as List<DailyMissionModel>?) ?? [] : [],
+      teamChallenge: results.length > 5 ? results[5] as TeamChallengeModel? : null,
+      xpProgress: results.length > 6 ? (results[6] as XpProgressModel?) ?? XpProgressModel(level: 1, totalXp: 0, xpIntoCurrentLevel: 0, xpNeededForNextLevel: 100, weeklyXpTarget: 300, weeklyXpEarned: 0) : XpProgressModel(level: 1, totalXp: 0, xpIntoCurrentLevel: 0, xpNeededForNextLevel: 100, weeklyXpTarget: 300, weeklyXpEarned: 0),
+      nextBadgeProgress: results.length > 7 ? results[7] as NextBadgeProgressModel? : null,
+      badges: results.length > 8 ? (results[8] as List<BadgeModel>?) ?? [] : [],
+      studentBadges: results.length > 9 ? (results[9] as List<StudentBadgeModel>?) ?? [] : [],
     );
+    _cachedHub = hub;
+    return hub;
+  }
+
+  @override
+  GamificationHubPayload? getCachedHub() {
+    return _cachedHub;
+  }
+
+  @override
+  List<LeaderboardEntry>? getCachedLeaderboard() {
+    return _cachedHub?.leaderboardEntries;
+  }
+
+  @override
+  List<AchievementModel>? getCachedAchievements() {
+    return _cachedHub?.achievements;
+  }
+
+  @override
+  QuizModel? getCachedQuiz(String subjectId) {
+    final quizzes = _cachedHub?.availableQuizzes;
+    if (quizzes == null || quizzes.isEmpty) return null;
+    for (final quiz in quizzes) {
+      if (quiz.subjectId == subjectId) return quiz;
+    }
+    return null;
+  }
+
+  @override
+  void clearCache() {
+    _cachedHub = null;
   }
 
   @override
@@ -75,11 +112,14 @@ class RealStudentGamificationRepository
         final firstName = (user?['firstName'] ?? '').toString();
         final lastName = (user?['lastName'] ?? '').toString();
         final displayName = ('$firstName $lastName').trim();
+        final profileImage = (user?['profileImagePath'] ?? user?['avatar_url'] ?? '').toString();
+        final avatarUrl = profileImage.isNotEmpty ? (profileImage.startsWith('/api/') ? profileImage : '/api$profileImage') : null;
         return LeaderboardEntry(
           studentId: (e['userId'] ?? '').toString(),
           studentName: displayName.isEmpty ? 'Student' : displayName,
           rank: _asInt(e['rank'], fallback: 0),
           points: _asInt(e['points'], fallback: 0),
+          avatarUrl: avatarUrl,
           scope: LeaderboardScope.classScope,
           period: normalized == 'monthly'
               ? LeaderboardPeriod.monthly
@@ -519,10 +559,5 @@ class RealStudentGamificationRepository
 
   Future<void> _writeObject(String key, Map<String, dynamic> value) async {
     await _cacheService.write(key, value);
-  }
-
-  @override
-  void clearCache() {
-    _quizMutationCache.clear();
   }
 }

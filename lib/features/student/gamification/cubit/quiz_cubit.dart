@@ -8,18 +8,12 @@ export 'quiz_state.dart';
 
 class QuizCubit extends Cubit<QuizState> {
   final StudentGamificationRepository _repository;
-  DateTime? _lastLoadedAt;
   String? _lastSubjectId;
-
-  static const Duration _ttl = Duration(seconds: 30);
 
   QuizCubit(this._repository) : super(const QuizState());
 
   Future<void> loadQuizIfNeeded(String subjectId) async {
-    if (state.status == QuizLoadStatus.loaded &&
-        _lastLoadedAt != null &&
-        _lastSubjectId == subjectId &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    if (state.status == QuizLoadStatus.loaded && state.quiz != null) {
       return;
     }
     await loadQuiz(subjectId);
@@ -31,7 +25,6 @@ class QuizCubit extends Cubit<QuizState> {
       final quiz = await _repository.fetchQuiz(subjectId);
       emit(QuizState(status: QuizLoadStatus.loaded, quiz: quiz));
       _lastSubjectId = subjectId;
-      _lastLoadedAt = DateTime.now();
     } catch (e) {
       emit(
         const QuizState(
