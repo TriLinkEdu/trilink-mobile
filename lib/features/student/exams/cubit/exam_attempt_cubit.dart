@@ -10,15 +10,13 @@ class ExamAttemptCubit extends Cubit<ExamAttemptState> {
   String? _lastRequestedExamId;
   DateTime? _lastExamLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 30);
+  // No TTL - rely on cache-first loading with background refresh
 
   ExamAttemptCubit(this._repository) : super(const ExamAttemptState());
 
   Future<void> loadExamIfNeeded(String? examId) async {
-    if (state.status == ExamAttemptStatus.loaded &&
-        state.exam?.id == examId &&
-        _lastExamLoadedAt != null &&
-        DateTime.now().difference(_lastExamLoadedAt!) < _ttl) {
+    // Skip if already loaded for this exam (state has data)
+    if (state.status == ExamAttemptStatus.loaded && state.exam?.id == examId) {
       return;
     }
     await loadExam(examId);

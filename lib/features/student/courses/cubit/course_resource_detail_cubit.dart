@@ -9,19 +9,46 @@ class CourseResourceDetailCubit extends Cubit<CourseResourceDetailState> {
   final String resourceId;
   DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 30);
 
   CourseResourceDetailCubit(this._repository, this.resourceId)
     : super(const CourseResourceDetailState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == CourseResourceDetailStatus.loaded &&
-        state.resource?.id == resourceId &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == CourseResourceDetailStatus.loaded && state.resource != null) {
       return;
     }
+
+    final cached = _repository.getCached();
+    if (cached != null) {
+      final found = cached.where((r) => r.id == resourceId).toList();
+      final resource = found.isNotEmpty ? found.first : null;
+      if (resource != null && state.status != CourseResourceDetailStatus.loaded) {
+        emit(state.copyWith(
+          status: CourseResourceDetailStatus.loaded,
+          resource: resource,
+          errorMessage: null,
+        ));
+      }
+      _silentRefresh();
+      return;
+    }
+
     await loadResource();
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final resource = await _repository.fetchResourceById(resourceId);
+      if (!isClosed && resource != null) {
+        emit(state.copyWith(
+          status: CourseResourceDetailStatus.loaded,
+          resource: resource,
+          errorMessage: null,
+        ));
+        _lastLoadedAt = DateTime.now();
+      }
+    } catch (_) {}
   }
 
   Future<void> loadResource() async {
@@ -35,7 +62,6 @@ class CourseResourceDetailCubit extends Cubit<CourseResourceDetailState> {
             resource: resource,
           ),
         );
-        _lastLoadedAt = DateTime.now();
       } else {
         emit(
           state.copyWith(

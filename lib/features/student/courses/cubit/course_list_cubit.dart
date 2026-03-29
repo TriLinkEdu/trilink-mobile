@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/models/curriculum_models.dart';
@@ -8,26 +9,36 @@ part 'course_list_state.dart';
 class CourseListCubit extends Cubit<CourseListState> {
   final StudentCurriculumRepository _repository;
   DateTime? _lastCoursesLoadedAt;
-  final Map<String, DateTime> _lastTopicsLoadedAt = <String, DateTime>{};
+  final Map<String, DateTime?> _lastTopicsLoadedAt = {};
 
-  static const Duration _ttl = Duration(seconds: 30);
+  // No TTL - rely on cache-first loading with background refresh
 
   CourseListCubit(this._repository) : super(const CourseListState());
 
   Future<void> loadCoursesIfNeeded() async {
-    if (state.status == CourseListStatus.loaded &&
-        _lastCoursesLoadedAt != null &&
-        DateTime.now().difference(_lastCoursesLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == CourseListStatus.loaded && state.subjects.isNotEmpty) {
       return;
     }
+
+    final cached = _repository.getCached();
+    if (cached != null) {
+      if (state.status != CourseListStatus.loaded) {
+        emit(CourseListState(
+          status: CourseListStatus.loaded,
+          subjects: cached,
+        ));
+      }
+      _silentRefreshCourses();
+      return;
+    }
+
     await loadCourses();
   }
 
   Future<void> loadTopicsIfNeeded(String subjectId) async {
-    final last = _lastTopicsLoadedAt[subjectId];
-    if (state.topicsStatus == CourseListStatus.loaded &&
-        last != null &&
-        DateTime.now().difference(last) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.topicsStatus == CourseListStatus.loaded && state.topics.isNotEmpty) {
       return;
     }
     await loadTopics(subjectId);
@@ -49,6 +60,19 @@ class CourseListCubit extends Cubit<CourseListState> {
         ),
       );
     }
+  }
+
+  Future<void> _silentRefreshCourses() async {
+    try {
+      final subjects = await _repository.fetchSubjects();
+      if (!isClosed) {
+        emit(CourseListState(
+          status: CourseListStatus.loaded,
+          subjects: subjects,
+        ));
+        _lastCoursesLoadedAt = DateTime.now();
+      }
+    } catch (_) {}
   }
 
   Future<void> loadTopics(String subjectId) async {
