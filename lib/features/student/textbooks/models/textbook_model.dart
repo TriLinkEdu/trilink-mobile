@@ -52,12 +52,21 @@ class TextbookModel {
     final trimmedAccessUrl = accessUrl.trim();
     if (trimmedAccessUrl.startsWith('http://') ||
         trimmedAccessUrl.startsWith('https://')) {
-      // Handle Android emulator localhost issue
-      if (trimmedAccessUrl.contains('localhost')) {
-        // Can't use defaultTargetPlatform without importing foundation.dart, so let's import it if needed.
-        // Or we can just check if ApiConstants.fileBaseUrl contains 10.0.2.2 to guess we are on Android emulator.
-        if (ApiConstants.baseUrl.contains('10.0.2.2')) {
-          return trimmedAccessUrl.replaceAll('localhost', '10.0.2.2');
+      // Replace localhost/127.0.0.1 with the actual backend host.
+      // This handles: emulator (10.0.2.2), LAN IP, or production URL — whatever
+      // ApiConstants.baseUrl resolves to for the current build target.
+      if (trimmedAccessUrl.contains('localhost') ||
+          trimmedAccessUrl.contains('127.0.0.1')) {
+        final backendUri = Uri.tryParse(ApiConstants.baseUrl);
+        final localUri = Uri.tryParse(trimmedAccessUrl);
+        if (backendUri != null && localUri != null) {
+          return localUri
+              .replace(
+                scheme: 'http',
+                host: backendUri.host,
+                port: backendUri.hasPort ? backendUri.port : null,
+              )
+              .toString();
         }
       }
       return trimmedAccessUrl;

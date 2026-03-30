@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../models/textbook_model.dart';
 import '../repositories/textbook_repository.dart';
@@ -52,8 +53,52 @@ class TextbookState {
 
 class TextbookCubit extends Cubit<TextbookState> {
   final TextbookRepository _repository;
+  DateTime? _lastLoadedAt;
+
+  // No TTL - rely on cache-first loading with background refresh
 
   TextbookCubit(this._repository) : super(const TextbookState());
+
+  Future<void> loadIfNeeded({String? subject, int? grade}) async {
+    // Skip if already loaded (state has data)
+    if (state.status == TextbookStatus.success && state.textbooks.isNotEmpty) {
+      return;
+    }
+
+    final cached = _repository.getCached();
+    if (cached != null) {
+      if (state.status != TextbookStatus.success) {
+        final subjects = <String>{};
+        for (final t in cached) subjects.add(t.subject);
+        emit(state.copyWith(
+          status: TextbookStatus.success,
+          textbooks: cached,
+          availableSubjects: subjects.toList()..sort(),
+        ));
+      }
+      unawaited(_silentRefresh(subject: subject, grade: grade));
+      return;
+    }
+
+    await loadTextbooks(subject: subject, grade: grade);
+  }
+
+  Future<void> _silentRefresh({String? subject, int? grade}) async {
+    try {
+      final textbooks = await _repository.fetchTextbooks(
+          subject: subject, grade: grade);
+      if (!isClosed) {
+        final subjects = <String>{};
+        for (final t in textbooks) subjects.add(t.subject);
+        emit(state.copyWith(
+          status: TextbookStatus.success,
+          textbooks: textbooks,
+          availableSubjects: subjects.toList()..sort(),
+        ));
+        _lastLoadedAt = DateTime.now();
+      }
+    } catch (_) {}
+  }
 
   Future<void> loadTextbooks({String? subject, int? grade}) async {
     emit(state.copyWith(status: TextbookStatus.loading));
@@ -71,6 +116,7 @@ class TextbookCubit extends Cubit<TextbookState> {
         textbooks: textbooks,
         availableSubjects: subjects.toList()..sort(),
       ));
+      _lastLoadedAt = DateTime.now();
     } catch (e) {
       emit(state.copyWith(
         status: TextbookStatus.error,

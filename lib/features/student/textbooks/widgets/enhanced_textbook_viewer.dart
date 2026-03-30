@@ -691,15 +691,31 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
   }
 
   Future<PdfPageImage?> _renderPage(PdfPage page) {
-    final aspectRatio = page.width / page.height;
-    final hasIssue = aspectRatio > 2.0 || aspectRatio < 0.3;
-    final renderWidth = page.width * 2;
-    final renderHeight = hasIssue ? renderWidth / 0.707 : page.height * 2;
-    return page.render(
-      width: renderWidth,
-      height: renderHeight,
-      format: PdfPageImageFormat.png,
-      backgroundColor: '#FFFFFF',
-    );
+    return _renderPageSafe(page);
+  }
+
+  Future<PdfPageImage?> _renderPageSafe(PdfPage page) async {
+    try {
+      const maxDim = 2000.0;
+      final targetWidth = page.width * 2;
+      final targetHeight = page.height * 2;
+      final maxTarget = targetWidth > targetHeight ? targetWidth : targetHeight;
+      final scale = maxTarget > maxDim ? maxDim / maxTarget : 1.0;
+      final renderWidth = targetWidth * scale;
+      final renderHeight = targetHeight * scale;
+      return await page.render(
+        width: renderWidth,
+        height: renderHeight,
+        format: PdfPageImageFormat.png,
+        backgroundColor: '#FFFFFF',
+      );
+    } catch (_) {
+      return page.render(
+        width: page.width,
+        height: page.height,
+        format: PdfPageImageFormat.png,
+        backgroundColor: '#FFFFFF',
+      );
+    }
   }
 }

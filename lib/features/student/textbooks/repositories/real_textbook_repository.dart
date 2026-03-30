@@ -16,7 +16,7 @@ class RealTextbookRepository implements TextbookRepository {
   final ApiClient _api;
   final LocalCacheService _cacheService;
 
-  static const Duration _ttl = Duration(hours: 1);
+  // No TTL - rely on persistent cache + network fetch
 
   // Separate caches keyed by "grade_subject" to handle filtered queries.
   final Map<String, List<TextbookModel>> _cache = {};
@@ -56,7 +56,7 @@ class RealTextbookRepository implements TextbookRepository {
     final memAt = _fetchedAt[cacheKey];
     if (memData != null && memAt != null) {
       final age = DateTime.now().difference(memAt);
-      if (age < _ttl) return memData;
+      // Return in-memory cache if available (no TTL check)
     }
 
     // 3. Deduplicate concurrent requests.
