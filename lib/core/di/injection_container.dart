@@ -2,6 +2,7 @@ import 'package:get_it/get_it.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../network/api_client.dart';
+import '../services/chat_socket_service.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../services/connectivity_service.dart';
@@ -112,10 +113,24 @@ Future<void> initDependencies() async {
     () => SoundService(sl<StorageService>()),
   );
 
+  // ── Core real-time ──
+  sl.registerLazySingleton<ChatSocketService>(
+    () => ChatSocketService(storageService: sl<StorageService>()),
+  );
+
   // ── Auth ──
   sl.registerLazySingleton<AuthRepository>(() => RealAuthRepository());
   sl.registerLazySingleton<AuthCubit>(
-    () => AuthCubit(repository: sl<AuthRepository>()),
+    () => AuthCubit(
+      repository: sl<AuthRepository>(),
+      chatSocketService: sl<ChatSocketService>(),
+      onLogout: [
+        () {
+          final repo = sl<StudentChatRepository>();
+          if (repo is RealStudentChatRepository) repo.clearCache();
+        },
+      ],
+    ),
   );
 
   // ── Student repositories ──
