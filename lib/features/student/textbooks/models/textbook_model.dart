@@ -52,6 +52,14 @@ class TextbookModel {
     final trimmedAccessUrl = accessUrl.trim();
     if (trimmedAccessUrl.startsWith('http://') ||
         trimmedAccessUrl.startsWith('https://')) {
+      // Handle Android emulator localhost issue
+      if (trimmedAccessUrl.contains('localhost')) {
+        // Can't use defaultTargetPlatform without importing foundation.dart, so let's import it if needed.
+        // Or we can just check if ApiConstants.fileBaseUrl contains 10.0.2.2 to guess we are on Android emulator.
+        if (ApiConstants.baseUrl.contains('10.0.2.2')) {
+          return trimmedAccessUrl.replaceAll('localhost', '10.0.2.2');
+        }
+      }
       return trimmedAccessUrl;
     }
     if (trimmedAccessUrl.startsWith('/')) {

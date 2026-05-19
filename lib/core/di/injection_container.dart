@@ -4,6 +4,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../network/api_client.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../services/connectivity_service.dart';
 import '../services/feature_flags.dart';
 import '../services/sync_queue_service.dart';
 import '../services/telemetry_service.dart';
@@ -99,6 +100,9 @@ Future<void> initDependencies() async {
       syncQueue: sl<SyncQueueService>(),
       telemetry: sl<TelemetryService>(),
     ),
+  );
+  sl.registerLazySingleton<ConnectivityService>(
+    () => ConnectivityService(syncQueue: sl<SyncQueueService>())
   );
   
   final themeNotifier = ThemeNotifier(sl<StorageService>());

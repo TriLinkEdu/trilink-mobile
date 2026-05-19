@@ -67,8 +67,8 @@ class RealStudentDashboardRepository implements StudentDashboardRepository {
     final upcoming = _readList(json['upcomingExams']);
     final nextUp = upcoming.isEmpty ? null : _toNextUp(upcoming.first);
 
-    final notifications = _readList(json['recentNotifications']);
-    final recentAnnouncements = notifications
+    final announcementsData = _readList(json['recentAnnouncements']);
+    final recentAnnouncements = announcementsData
         .map(_toAnnouncement)
         .whereType<DashboardAnnouncementSnippet>()
         .toList();
