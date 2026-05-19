@@ -7,21 +7,6 @@ class MockStudentChatRepository implements StudentChatRepository {
   int _messageCounter = 100;
   int _conversationCounter = 100;
 
-  @override
-  void clearCache() {
-    // Mock implementation: no-op since mock data is always in memory
-  }
-
-  @override
-  List<ChatConversationModel>? getCachedConversations() {
-    return List<ChatConversationModel>.from(_conversations);
-  }
-
-  @override
-  List<ChatMessageModel>? getCachedMessages(String conversationId) {
-    return List<ChatMessageModel>.from(_messages[conversationId] ?? []);
-  }
-
   String _nextMessageId() => 'msg${_messageCounter++}';
   String _nextConversationId() => 'conv${_conversationCounter++}';
 
@@ -259,20 +244,12 @@ class MockStudentChatRepository implements StudentChatRepository {
   }
 
   @override
-  Future<List<ChatMessageModel>> fetchMessages(
-    String conversationId, {
-    String? before,
-    int limit = 50,
-  }) async {
+  Future<List<ChatMessageModel>> fetchMessages(String conversationId, {int offset = 0, int limit = 50}) async {
     await Future<void>.delayed(_latency);
-    final messages = List<ChatMessageModel>.from(_messages[conversationId] ?? []);
-    if (before == null || before.isEmpty) {
-      return messages.length <= limit ? messages : messages.sublist(messages.length - limit);
-    }
-    final idx = messages.indexWhere((m) => m.id == before);
-    if (idx <= 0) return [];
-    final start = (idx - limit).clamp(0, idx);
-    return messages.sublist(start, idx);
+    final allMessages = _messages[conversationId] ?? [];
+    final start = offset;
+    final end = (offset + limit).clamp(0, allMessages.length);
+    return List<ChatMessageModel>.from(allMessages.sublist(start, end));
   }
 
   @override
@@ -386,56 +363,6 @@ class MockStudentChatRepository implements StudentChatRepository {
         readAt: now.subtract(const Duration(minutes: 5, seconds: 41)),
       ),
     ];
-  }
-
-  @override
-  Future<void> markRead(String conversationId, String messageId) async {
-    await Future<void>.delayed(_latency);
-    final messages = _messages[conversationId];
-    if (messages == null) return;
-    for (var i = 0; i < messages.length; i++) {
-      final m = messages[i];
-      if (m.id == messageId && m.isRead == false) {
-        messages[i] = ChatMessageModel(
-          id: m.id,
-          senderId: m.senderId,
-          senderName: m.senderName,
-          content: m.content,
-          timestamp: m.timestamp,
-          isRead: true,
-          type: m.type,
-          mediaFileId: m.mediaFileId,
-          mediaUrl: m.mediaUrl,
-          mediaType: m.mediaType,
-          mediaName: m.mediaName,
-          mediaMimeType: m.mediaMimeType,
-          mediaSize: m.mediaSize,
-          readReceipts: m.readReceipts,
-          senderProfileImage: m.senderProfileImage,
-          senderRole: m.senderRole,
-          senderGrade: m.senderGrade,
-        );
-
-        // Update conversation unread count and lastMessage if applicable
-        final convIndex = _conversations.indexWhere((c) => c.id == conversationId);
-        if (convIndex != -1) {
-          final conv = _conversations[convIndex];
-          final newUnread = conv.unreadCount > 0 ? conv.unreadCount - 1 : 0;
-          final updatedLast = conv.lastMessage?.id == messageId ? messages[i] : conv.lastMessage;
-          _conversations[convIndex] = ChatConversationModel(
-            id: conv.id,
-            title: conv.title,
-            isGroup: conv.isGroup,
-            participantIds: conv.participantIds,
-            lastMessage: updatedLast,
-            unreadCount: newUnread,
-            avatarPath: conv.avatarPath,
-          );
-        }
-
-        break;
-      }
-    }
   }
 
   @override

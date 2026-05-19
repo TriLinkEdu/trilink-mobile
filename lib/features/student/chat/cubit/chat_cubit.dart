@@ -11,9 +11,9 @@ class ChatCubit extends Cubit<ChatState> {
 
   static const Duration _ttl = Duration(seconds: 20);
 
-  ChatCubit(this._repository) : super(ChatState(
-    conversations: _repository.getCachedConversations() ?? const [],
-    status: _repository.getCachedConversations() != null ? ChatStatus.loaded : ChatStatus.initial,
+  ChatCubit(this._repository) : super(const ChatState(
+    conversations: [],
+    status: ChatStatus.initial,
   ));
 
   Future<void> loadIfNeeded() async {
