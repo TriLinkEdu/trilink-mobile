@@ -114,9 +114,8 @@ class _StudentAttendanceInsightsView extends StatelessWidget {
                           (point) => Padding(
                             padding: const EdgeInsets.only(bottom: 8),
                             child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(point.label),
+                                Expanded(child: Text(point.label)),
                                 Text('${point.value.round()}%'),
                               ],
                             ),
@@ -152,9 +151,11 @@ class _InsightRow extends StatelessWidget {
         borderRadius: AppRadius.borderLg,
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: theme.textTheme.bodyMedium),
+          Expanded(
+            child: Text(label, style: theme.textTheme.bodyMedium),
+          ),
+          const SizedBox(width: 8),
           Text(
             value,
             style: theme.textTheme.titleSmall?.copyWith(

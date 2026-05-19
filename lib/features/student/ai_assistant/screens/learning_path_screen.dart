@@ -6,6 +6,7 @@ import 'package:trilink_mobile/core/widgets/illustrations.dart';
 import 'package:trilink_mobile/core/widgets/pressable.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/services/storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -32,7 +33,7 @@ class LearningPathScreen extends StatelessWidget {
     }
     return BlocProvider(
       create: (_) =>
-          AiAssistantCubit(sl<StudentAiAssistantRepository>(), sl())
+          AiAssistantCubit(sl<StudentAiAssistantRepository>(), sl<StorageService>())
             ..loadAssistantData(suppressError: true),
       child: const _LearningPathBlocView(),
     );
@@ -75,33 +76,78 @@ class _LearningPathBlocView extends StatelessWidget {
   }
 }
 
-class _LearningPathContent extends StatelessWidget {
+class _LearningPathContent extends StatefulWidget {
   final List<LearningPathItemModel> initialItems;
 
   const _LearningPathContent({required this.initialItems});
 
+  @override
+  State<_LearningPathContent> createState() => _LearningPathContentState();
+}
+
+class _LearningPathContentState extends State<_LearningPathContent> {
+  late List<LearningPathItemModel> _items;
+
+  @override
+  void initState() {
+    super.initState();
+    _items = List<LearningPathItemModel>.from(widget.initialItems);
+  }
+
+  void _markComplete(LearningPathItemModel item) {
+    setState(() {
+      _items = _items
+          .map(
+            (it) => it.topicId == item.topicId
+                ? it.copyWith(isCompleted: true, currentMastery: 1.0)
+                : it,
+          )
+          .toList();
+    });
+
+    // Also persist via cubit if one is available in the tree.
+    try {
+      context.read<AiAssistantCubit>().markLearningPathComplete(item);
+    } catch (_) {}
+  }
+
   void _showItemDetail(BuildContext context, LearningPathItemModel item) {
+    // Find the possibly-updated version from local state.
+    final current = _items.firstWhere(
+      (it) => it.topicId == item.topicId,
+      orElse: () => item,
+    );
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(item.title),
+        title: Text(current.title),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Subject: ${item.subject}'),
+            Text('Subject: ${current.subject}'),
             AppSpacing.gapXs,
-            Text('Duration: ${item.duration}'),
+            Text('Duration: ${current.duration}'),
             AppSpacing.gapXs,
-            Text('Progress: ${(item.progress * 100).toInt()}%'),
+            Text('Mastery: ${current.masterySummary}'),
             AppSpacing.gapSm,
             ClipRRect(
               borderRadius: AppRadius.borderSm,
               child: LinearProgressIndicator(
-                value: item.progress,
+                value: current.progress,
                 minHeight: 6,
               ),
             ),
+            if (current.explanation != null) ...[
+              AppSpacing.gapSm,
+              Text(
+                current.explanation!,
+                style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+            ],
           ],
         ),
         actions: [
@@ -109,15 +155,11 @@ class _LearningPathContent extends StatelessWidget {
             onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('Close'),
           ),
-          if (item.progress < 1.0)
+          if (current.progress < 1.0)
             FilledButton(
-              onPressed: () async {
-                await context.read<AiAssistantCubit>().markLearningPathComplete(
-                  item,
-                );
-                if (ctx.mounted) {
-                  Navigator.of(ctx).pop();
-                }
+              onPressed: () {
+                _markComplete(current);
+                Navigator.of(ctx).pop();
               },
               child: const Text('Mark as Complete'),
             ),
@@ -128,13 +170,12 @@ class _LearningPathContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = initialItems;
     return ListView.separated(
       padding: const EdgeInsets.all(16),
-      itemCount: items.length,
-      separatorBuilder: (_, _) => AppSpacing.gapSm,
+      itemCount: _items.length,
+      separatorBuilder: (_, __) => AppSpacing.gapSm,
       itemBuilder: (context, index) {
-        final item = items[index];
+        final item = _items[index];
         return _LearningStepCard(
           title: item.title,
           subtitle: '${item.subject} • ${item.duration}',

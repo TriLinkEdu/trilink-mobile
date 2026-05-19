@@ -6,6 +6,7 @@ import 'package:trilink_mobile/core/widgets/empty_state_widget.dart';
 import 'package:trilink_mobile/core/widgets/illustrations.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/services/storage_service.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
 import '../../shared/widgets/student_page_background.dart';
@@ -30,7 +31,7 @@ class ResourceRecommendationScreen extends StatelessWidget {
     }
     return BlocProvider(
       create: (_) =>
-          AiAssistantCubit(sl<StudentAiAssistantRepository>(), sl())
+          AiAssistantCubit(sl<StudentAiAssistantRepository>(), sl<StorageService>())
             ..loadAssistantData(suppressError: true),
       child: const _ResourceRecommendationBlocView(),
     );

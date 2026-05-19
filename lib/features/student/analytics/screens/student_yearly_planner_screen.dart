@@ -412,13 +412,16 @@ class _TermCard extends StatelessWidget {
                     ),
                   ),
                 ),
-              Text(
-                term.name,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  term.name,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Text(
                 term.dateRange,
                 style: theme.textTheme.labelSmall?.copyWith(
