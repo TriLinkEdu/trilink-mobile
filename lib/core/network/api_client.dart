@@ -28,6 +28,7 @@ class ApiClient {
   final SyncQueueService? _syncQueue;
   final TelemetryService? _telemetry;
   bool _isRefreshing = false;
+  bool get testMode => !ApiConstants.useRealApi;
 
   ApiClient._internal(
     StorageService? storageService,

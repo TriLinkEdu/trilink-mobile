@@ -26,7 +26,7 @@ class LocalCacheService {
     await _storage.setString(_key(key), payload);
   }
 
-  CacheEntry<dynamic>? read(String key, {Duration? maxAge}) {
+  CacheEntry<dynamic>? read(String key) {
     final raw = _storage.getString(_key(key));
     if (raw == null || raw.isEmpty) return null;
     final decoded = jsonDecode(raw);
@@ -35,12 +35,6 @@ class LocalCacheService {
     if (savedAtRaw is! String) return null;
     final savedAt = DateTime.tryParse(savedAtRaw);
     if (savedAt == null) return null;
-    
-    // Check expiration if maxAge is provided
-    if (maxAge != null && DateTime.now().difference(savedAt) > maxAge) {
-      remove(key); // clear stale entry
-      return null;
-    }
     
     // Record cache hit
     telemetry?.recordCacheHit(key);

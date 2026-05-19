@@ -8,23 +8,22 @@ class FeatureFlags {
   FeatureFlags._();
 
   /// Source of truth lives in [ApiConstants.useRealApi]
-  /// Made non-const to allow tests to override at runtime.
-  static bool useRealApi = ApiConstants.useRealApi;
+  static const bool useRealApi = ApiConstants.useRealApi;
 
-  /// Set to true to show debug info in UI (like data source indicator)
-  static bool showDebugInfo = true;
+  /// Set to true to show debug  info in UI (like data source indicator)
+  static const bool showDebugInfo = true;
 
   /// Set to true to enable verbose logging
-  static bool verboseLogging = false;
+  static const bool verboseLogging = false;
 
   /// Set to true to simulate slow network (adds delay to API calls)
   static const bool simulateSlowNetwork = false;
 
   /// Network delay in milliseconds (only if simulateSlowNetwork is true)
-  static int networkDelayMs = 1000;
+  static const int networkDelayMs = 1000;
 
   /// Set to true to enable offline mode testing
-  static bool offlineMode = false;
+  static const bool offlineMode = false;
 
   /// Print current configuration
   static void printConfig() {
@@ -34,7 +33,6 @@ class FeatureFlags {
     print('  showDebugInfo: $showDebugInfo');
     print('  verboseLogging: $verboseLogging');
     print('  simulateSlowNetwork: $simulateSlowNetwork');
-    print('  networkDelayMs: $networkDelayMs');
     print('  offlineMode: $offlineMode');
     print('═══════════════════════════════════════');
   }
