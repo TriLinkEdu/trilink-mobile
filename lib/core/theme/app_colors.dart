@@ -42,6 +42,10 @@ class AppColors {
   static const Color computerScience = Color(0xFF00B894);
   static const Color biology = Color(0xFF43AA8B);
   static const Color chemistry = Color(0xFF9B59B6);
+  static const Color subjectPurple = Color(0xFF8B5CF6);
+  static const Color subjectOrange = Color(0xFFF97316);
+  static const Color subjectTeal = Color(0xFF14B8A6);
+  static const Color subjectPink = Color(0xFFF472B6);
 
   // Generic subject accent colors used by parent/teacher dashboards and lists.
   static const Color subjectPurple = Color(0xFF8B5CF6);
@@ -91,6 +95,7 @@ class AppColors {
   static const Color textPrimary = Color(0xFF202124);
   static const Color textSecondary = Color(0xFF5F6368);
   static const Color divider = Color(0xFFDADCE0);
+  static const Color outline = divider;
 }
 
 /// Centralized gradient definitions.

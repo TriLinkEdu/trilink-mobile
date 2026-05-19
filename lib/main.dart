@@ -4,6 +4,7 @@ import 'core/di/injection_container.dart';
 import 'core/database/app_database.dart';
 import 'core/services/connectivity_service.dart';
 import 'core/services/sqlite_sync_service.dart';
+import 'core/services/telemetry_service.dart';
 import 'app.dart';
 
 void main() async {
@@ -14,10 +15,18 @@ void main() async {
   SyncfusionLicense.registerLicense('YOUR_SYNCFUSION_LICENSE_KEY_HERE');
 
   await initDependencies();
-  await AppDatabase.instance.database; // pre-warm SQLite
-  ConnectivityService.instance.init();
-  ConnectivityService.instance.onConnected.listen(
+  
+  // Pre-warm SQLite and start real connectivity monitoring
+  await AppDatabase.instance.database;
+  await sl<ConnectivityService>().init();
+  sl<ConnectivityService>().onConnected.listen(
     (_) => SqliteSyncService.instance.flush(),
   );
+
   runApp(const App());
+
+  // Record cold start time after first frame
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    sl<TelemetryService>().logColdStartComplete();
+  });
 }
