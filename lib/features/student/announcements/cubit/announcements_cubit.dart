@@ -14,26 +14,26 @@ class AnnouncementsCubit extends Cubit<AnnouncementsState> {
   /// has never loaded from the network in this session.
   DateTime? get lastLoadedAt => _lastLoadedAt;
 
-  static const Duration _ttl = Duration(minutes: 15);
+  // No TTL - rely on cache-first loading with background refresh
 
   AnnouncementsCubit(this._repository) : super(const AnnouncementsState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == AnnouncementsStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == AnnouncementsStatus.loaded && state.announcements.isNotEmpty) {
       return;
     }
 
     final cached = _repository.getCached();
     if (cached != null) {
       if (state.status != AnnouncementsStatus.loaded) {
-        emit(AnnouncementsState(
+        emit(state.copyWith(
           status: AnnouncementsStatus.loaded,
           announcements: cached,
+          errorMessage: null,
         ));
       }
-      unawaited(_silentRefresh());
+      _silentRefresh();
       return;
     }
 

@@ -9,27 +9,27 @@ class DashboardCubit extends Cubit<DashboardState> {
   final StudentDashboardRepository _repository;
   DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(minutes: 10);
-
   DashboardCubit(this._repository) : super(const DashboardState());
 
   Future<void> loadIfNeeded() async {
-    // Cubit still alive and data is fresh — skip entirely.
-    if (state.status == DashboardStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) return;
-
-    // SWR: show cached data immediately, then background-refresh.
-    final cached = _repository.getCached();
-    if (cached != null) {
-      if (state.status != DashboardStatus.loaded) {
-        emit(DashboardState(status: DashboardStatus.loaded, data: cached));
-      }
-      unawaited(_silentRefresh());
+    // Skip if already loaded (state has data)
+    if (state.status == DashboardStatus.loaded && state.data != null) {
       return;
     }
 
-    // Truly cold — show skeleton and wait.
+    final cached = _repository.getCached();
+    if (cached != null) {
+      if (state.status != DashboardStatus.loaded) {
+        emit(state.copyWith(
+          status: DashboardStatus.loaded,
+          data: cached,
+          errorMessage: null,
+        ));
+      }
+      _silentRefresh();
+      return;
+    }
+
     await loadDashboard();
   }
 

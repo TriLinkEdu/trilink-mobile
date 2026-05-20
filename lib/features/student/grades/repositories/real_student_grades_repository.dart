@@ -23,7 +23,7 @@ class RealStudentGradesRepository implements StudentGradesRepository {
   List<GradeModel>? _allGradesCache;
   DateTime? _fetchedAt;
   Future<List<GradeModel>>? _inFlight;
-  static const Duration _ttl = Duration(minutes: 30);
+  // No TTL - rely on persistent cache + network fetch
 
   RealStudentGradesRepository({
     ApiClient? apiClient,
@@ -94,7 +94,7 @@ class RealStudentGradesRepository implements StudentGradesRepository {
   bool _isCacheValid() =>
       _allGradesCache != null &&
       _fetchedAt != null &&
-      DateTime.now().difference(_fetchedAt!) < _ttl;
+      true; // No TTL - always use cached data
 
   Future<List<GradeModel>> _fetchFreshAllGrades() async {
     // Throws on failure — callers (cubit) handle the error state.

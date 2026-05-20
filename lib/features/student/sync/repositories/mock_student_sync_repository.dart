@@ -66,4 +66,11 @@ class MockStudentSyncRepository implements StudentSyncRepository {
         .toList();
     return List<SyncItemModel>.from(_items);
   }
+
+  @override
+  List<SyncItemModel>? getCached() =>
+      _items.isEmpty ? null : List<SyncItemModel>.from(_items);
+
+  @override
+  void clearCache() {}
 }

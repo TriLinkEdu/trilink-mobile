@@ -15,7 +15,7 @@ class RealStudentDashboardRepository implements StudentDashboardRepository {
   DashboardDataModel? _cache;
   DateTime? _fetchedAt;
   Future<DashboardDataModel>? _inFlight;
-  static const Duration _ttl = Duration(minutes: 10);
+  // No TTL - rely on persistent cache + network fetch
 
   RealStudentDashboardRepository({
     ApiClient? apiClient,
@@ -33,7 +33,7 @@ class RealStudentDashboardRepository implements StudentDashboardRepository {
     _restoreCache(userId);
     if (_cache != null && _fetchedAt != null) {
       final age = DateTime.now().difference(_fetchedAt!);
-      if (age < _ttl) return _cache!;
+      // Return in-memory cache if available (no TTL check)
     }
 
     if (_inFlight != null) return _inFlight!;

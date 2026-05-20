@@ -96,12 +96,13 @@ class StudentDrawer extends StatelessWidget {
                   color: theme.colorScheme.primary,
                   onTap: () => _navigate(context, RouteNames.studentCalendar),
                 ),
-                _DrawerItem(
-                  icon: Icons.folder_open_rounded,
-                  label: 'Courses',
-                  color: theme.colorScheme.secondary,
-                  onTap: () => _navigate(context, RouteNames.studentCourses),
-                ),
+                // Courses hidden for now - may re-enable later
+                // _DrawerItem(
+                //   icon: Icons.folder_open_rounded,
+                //   label: 'Courses',
+                //   color: theme.colorScheme.secondary,
+                //   onTap: () => _navigate(context, RouteNames.studentCourses),
+                // ),
                 _DrawerItem(
                   icon: Icons.menu_book_rounded,
                   label: 'Textbooks',

@@ -8,4 +8,7 @@ abstract class StudentFeedbackRepository {
     required int rating,
     String? comment,
   });
+
+  List<FeedbackModel>? getCached() => null;
+  void clearCache() {}
 }

@@ -14,7 +14,7 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
   final StorageService _storage;
   final LocalCacheService _cacheService;
 
-  static const Duration _ttl = Duration(minutes: 10);
+  // No TTL - rely on persistent cache + network fetch
 
   List<AssignmentModel>? _cache;
   DateTime? _fetchedAt;
@@ -109,7 +109,7 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
 
   bool _isCacheValid() {
     if (_cache == null || _fetchedAt == null) return false;
-    return DateTime.now().difference(_fetchedAt!) < _ttl;
+    return true; // No TTL - always consider cached data valid
   }
 
   void _bustCache() {

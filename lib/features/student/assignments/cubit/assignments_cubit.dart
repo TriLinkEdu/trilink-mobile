@@ -15,29 +15,26 @@ class AssignmentsCubit extends Cubit<AssignmentsState> {
   /// has never loaded from the network in this session.
   DateTime? get lastLoadedAt => _lastLoadedAt;
 
-  static const Duration _ttl = Duration(minutes: 10);
-
   AssignmentsCubit(this._repository) : super(const AssignmentsState());
 
   // ── Loading ───────────────────────────────────────────────────────────────
 
   Future<void> loadIfNeeded() async {
-    if (state.status == AssignmentsStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == AssignmentsStatus.loaded && state.assignments.isNotEmpty) {
       return;
     }
 
     final cached = _repository.getCached();
     if (cached != null) {
       if (state.status != AssignmentsStatus.loaded) {
-        emit(AssignmentsState(
+        emit(state.copyWith(
           status: AssignmentsStatus.loaded,
           assignments: cached,
-          activeFilter: state.activeFilter,
+          errorMessage: null,
         ));
       }
-      unawaited(_silentRefresh());
+      _silentRefresh();
       return;
     }
 

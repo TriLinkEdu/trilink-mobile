@@ -14,7 +14,7 @@ class RealStudentAnnouncementsRepository
   List<AnnouncementModel>? _cache;
   DateTime? _fetchedAt;
   Future<List<AnnouncementModel>>? _inFlight;
-  static const Duration _ttl = Duration(minutes: 15);
+  // No TTL - rely on persistent cache + network fetch
 
   RealStudentAnnouncementsRepository({
     ApiClient? apiClient,
@@ -30,7 +30,7 @@ class RealStudentAnnouncementsRepository
     _restoreCache(userId);
     if (_cache != null && _fetchedAt != null) {
       final age = DateTime.now().difference(_fetchedAt!);
-      if (age < _ttl) return _cache!;
+      // Return in-memory cache if available (no TTL check)
     }
 
     if (_inFlight != null) return _inFlight!;
