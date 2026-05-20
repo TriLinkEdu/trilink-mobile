@@ -182,7 +182,6 @@ class ChatSocketService {
       mediaMimeType: (raw['mediaMimeType'] ?? '').toString().isEmpty
           ? null
           : (raw['mediaMimeType'] as String),
-      readReceipts: const [],
     );
   }
 }

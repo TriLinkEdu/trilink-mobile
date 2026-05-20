@@ -439,7 +439,6 @@ class RealStudentChatRepository implements StudentChatRepository {
           : senderProfileImage,
       senderRole: senderRole.isEmpty ? null : senderRole,
       senderGrade: senderGrade.isEmpty ? null : senderGrade,
-      readReceipts: const [],
     );
   }
 

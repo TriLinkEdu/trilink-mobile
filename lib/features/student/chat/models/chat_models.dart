@@ -14,7 +14,6 @@ class ChatMessageModel {
   final String? mediaName;
   final String? mediaMimeType;
   final int? mediaSize;
-  final List<MessageReadReceipt> readReceipts;
   
   // Sender profile fields
   final String? senderProfileImage;
@@ -35,7 +34,6 @@ class ChatMessageModel {
     this.mediaName,
     this.mediaMimeType,
     this.mediaSize,
-    this.readReceipts = const [],
     this.senderProfileImage,
     this.senderRole,
     this.senderGrade,
@@ -72,11 +70,6 @@ class ChatMessageModel {
       mediaName: json['mediaName'] as String?,
       mediaMimeType: json['mediaMimeType'] as String?,
       mediaSize: json['mediaSize'] as int?,
-      readReceipts: (json['readReceipts'] as List?)
-              ?.map(
-                  (r) => MessageReadReceipt.fromJson(r as Map<String, dynamic>))
-              .toList() ??
-          const [],
       senderProfileImage: json['senderProfileImage'] as String?,
       senderRole: json['senderRole'] as String?,
       senderGrade: json['senderGrade'] as String?,
@@ -97,7 +90,6 @@ class ChatMessageModel {
         'mediaName': mediaName,
         'mediaMimeType': mediaMimeType,
         'mediaSize': mediaSize,
-        'readReceipts': readReceipts.map((r) => r.toJson()).toList(),
         'senderProfileImage': senderProfileImage,
         'senderRole': senderRole,
         'senderGrade': senderGrade,
@@ -117,7 +109,6 @@ class ChatMessageModel {
     String? mediaName,
     String? mediaMimeType,
     int? mediaSize,
-    List<MessageReadReceipt>? readReceipts,
     String? senderProfileImage,
     String? senderRole,
     String? senderGrade,
@@ -136,7 +127,6 @@ class ChatMessageModel {
         mediaName: mediaName ?? this.mediaName,
         mediaMimeType: mediaMimeType ?? this.mediaMimeType,
         mediaSize: mediaSize ?? this.mediaSize,
-        readReceipts: readReceipts ?? this.readReceipts,
         senderProfileImage: senderProfileImage ?? this.senderProfileImage,
         senderRole: senderRole ?? this.senderRole,
         senderGrade: senderGrade ?? this.senderGrade,
