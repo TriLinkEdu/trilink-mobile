@@ -140,3 +140,87 @@
 - ✅ Backend integration verified
 
 **Next:** Phase 3 - Polish & UX improvements
+
+
+---
+
+# Phase 3 Progress
+
+## Task 1: Message Reactions ✅ COMPLETE
+
+**Status:** Fully implemented!
+
+### Implementation:
+- ✅ Reactions field added to `ChatMessageModel` (Map<String, List<String>>)
+- ✅ `toggleReaction()` in repository and cubit
+- ✅ Emoji picker UI with `emoji_picker_flutter` package
+- ✅ Reactions display in message bubble with count
+- ✅ Backend endpoint: POST `/conversations/:id/messages/:msgId/reactions`
+
+---
+
+## Task 2: Message Search ✅ COMPLETE
+
+**Status:** Client-side search implemented!
+
+### Implementation:
+- ✅ Search query added to state
+- ✅ `filteredMessages` getter in cubit
+- ✅ Search icon in app bar
+- ✅ Search dialog with text input
+- ✅ Result count display
+- ✅ Clear search button
+
+**Note:** Backend search endpoint not available, using client-side filtering.
+
+---
+
+## Task 3: Media Gallery ✅ COMPLETE
+
+**Status:** Fully implemented!
+
+### Implementation:
+- ✅ `MediaGalleryScreen` with grid view of images
+- ✅ Full-screen image viewer with zoom (InteractiveViewer)
+- ✅ Gallery button in app bar
+- ✅ Filters messages by `MessageType.image`
+
+---
+
+## Task 4: Online Status Indicators ✅ COMPLETE
+
+**Status:** Fully implemented!
+
+### Implementation:
+- ✅ `isOnline` field added to `ChatMemberModel`
+- ✅ Green dot indicator on avatar
+- ✅ "Online" text in title for 1-on-1 chats
+- ✅ Backend provides presence via `getPresence()` method
+
+---
+
+## Task 5: Pin/Archive Conversations ❌ SKIPPED
+
+**Status:** Requires backend implementation
+
+### What's needed:
+- ❌ Backend: Add `isPinned` and `isArchived` fields to conversation members
+- ❌ Backend: Add endpoints to toggle pin/archive
+- ❌ Frontend: Add pin/archive actions to conversation list
+- ❌ Frontend: Filter and sort by pinned status
+
+**Reason:** Backend doesn't have pin/archive support yet.
+
+---
+
+## Summary
+
+**Phase 3 Status: 80% Complete (4/5 tasks)**
+
+- ✅ Message reactions working
+- ✅ Message search working (client-side)
+- ✅ Media gallery working
+- ✅ Online status indicators working
+- ❌ Pin/archive needs backend work
+
+**Next:** Phase 4 - Advanced features (typing indicators, read receipts, etc.)
