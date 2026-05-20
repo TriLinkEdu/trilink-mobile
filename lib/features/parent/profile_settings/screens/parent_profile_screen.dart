@@ -3,8 +3,12 @@ import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/validation/validators.dart';
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../../features/auth/services/auth_service.dart';
 import '../../../../core/routes/route_names.dart';
 import '../../../shared/widgets/role_page_background.dart';
@@ -135,7 +139,7 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -166,12 +170,7 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to pick image: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppToast.error(context, userMessage(e, fallback: 'Failed to pick image: '));
       }
     }
   }
@@ -268,12 +267,7 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
             'DEBUG: Adding postalCode to update: "${_postalCodeController.text.trim()}"',
           );
         }
-        if (_childNameController.text.trim() != (user.childName ?? '')) {
-          updateData['childName'] = _childNameController.text.trim();
-        }
-        if (_relationshipController.text.trim() != (user.relationship ?? '')) {
-          updateData['relationship'] = _relationshipController.text.trim();
-        }
+        // childName and relationship are not part of /users/me update spec
       }
 
       // Profile image file id
@@ -336,12 +330,10 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
         setState(() {
           _error = 'No changes to save';
         });
-        print('DEBUG: No changes detected');
       }
     } catch (e) {
-      print('DEBUG: Error updating profile: $e');
       setState(() {
-        _error = 'Failed to update profile: $e';
+        _error = userMessage(e, fallback: 'Failed to update profile.');
       });
     } finally {
       setState(() {
@@ -425,7 +417,10 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
         body: RolePageBackground(
           flavor: RoleThemeFlavor.parent,
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: SkeletonProfileHeader(),
+                )
               : _error != null && !_isEditing
               ? Center(
                   child: Column(
@@ -538,7 +533,7 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     // Construct download URL directly from fileId
     // Note: fileBaseUrl doesn't include /api, so we need to add it
     final imageUrl = fileId != null && fileId.isNotEmpty
-        ? '${ApiConstants.fileBaseUrl}/api/files/$fileId/download'
+        ? '${ApiConstants.fileBaseUrl}/files/$fileId/download'
         : null;
 
     if (imageUrl != null) {
@@ -626,10 +621,38 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionTitle('Account Settings'),
+        _buildSectionTitle('Personal Details'),
         const SizedBox(height: 12),
 
-        // Phone field
+        // First Name
+        TextFormField(
+          controller: _firstNameController,
+          decoration: const InputDecoration(
+            labelText: 'First Name',
+            border: OutlineInputBorder(),
+            prefixIcon: Icon(Icons.person_outline),
+          ),
+          textCapitalization: TextCapitalization.words,
+          maxLength: 60,
+          validator: Validators.text(label: 'First name', min: 1, max: 60),
+        ),
+        const SizedBox(height: 16),
+
+        // Last Name
+        TextFormField(
+          controller: _lastNameController,
+          decoration: const InputDecoration(
+            labelText: 'Last Name',
+            border: OutlineInputBorder(),
+            prefixIcon: Icon(Icons.person_outline),
+          ),
+          textCapitalization: TextCapitalization.words,
+          maxLength: 60,
+          validator: Validators.text(label: 'Last name', min: 1, max: 60),
+        ),
+        const SizedBox(height: 16),
+
+        // Phone
         TextFormField(
           controller: _phoneController,
           decoration: const InputDecoration(
@@ -640,41 +663,60 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
           keyboardType: TextInputType.phone,
           validator: Validators.phone(),
         ),
+        const SizedBox(height: 24),
+
+        _buildSectionTitle('Address'),
+        const SizedBox(height: 12),
+
+        // Country
+        TextFormField(
+          controller: _countryController,
+          decoration: const InputDecoration(
+            labelText: 'Country',
+            border: OutlineInputBorder(),
+            prefixIcon: Icon(Icons.public),
+          ),
+          textCapitalization: TextCapitalization.words,
+          maxLength: 60,
+          validator: Validators.text(
+            label: 'Country',
+            max: 60,
+            requiredField: false,
+          ),
+        ),
         const SizedBox(height: 16),
 
-        // Child name (parent-only)
+        // City / State
         TextFormField(
-          controller: _childNameController,
+          controller: _cityStateController,
           decoration: const InputDecoration(
-            labelText: 'Child Name',
-            helperText: "Your child's full name",
+            labelText: 'City / State',
             border: OutlineInputBorder(),
-            prefixIcon: Icon(Icons.child_care_outlined),
+            prefixIcon: Icon(Icons.location_city),
           ),
           textCapitalization: TextCapitalization.words,
           maxLength: 80,
           validator: Validators.text(
-            label: 'Child name',
+            label: 'City / State',
             max: 80,
             requiredField: false,
           ),
         ),
         const SizedBox(height: 16),
 
-        // Relationship (parent-only)
+        // Postal Code
         TextFormField(
-          controller: _relationshipController,
+          controller: _postalCodeController,
           decoration: const InputDecoration(
-            labelText: 'Relationship',
-            helperText: 'e.g. Father, Mother, Guardian',
+            labelText: 'Postal Code',
             border: OutlineInputBorder(),
-            prefixIcon: Icon(Icons.family_restroom_outlined),
+            prefixIcon: Icon(Icons.markunread_mailbox_outlined),
           ),
-          textCapitalization: TextCapitalization.words,
-          maxLength: 40,
+          keyboardType: TextInputType.number,
+          maxLength: 16,
           validator: Validators.text(
-            label: 'Relationship',
-            max: 40,
+            label: 'Postal code',
+            max: 16,
             requiredField: false,
           ),
         ),
@@ -751,22 +793,18 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(
+              child: AppOutlinedButton(
+                label: 'Cancel',
                 onPressed: _saving ? null : _cancelEdit,
-                child: const Text('Cancel'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: ElevatedButton(
+              child: AppButton(
+                label: 'Save Changes',
+                icon: Icons.save,
+                loading: _saving,
                 onPressed: _saving ? null : _saveProfile,
-                child: _saving
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Save Changes'),
               ),
             ),
           ],

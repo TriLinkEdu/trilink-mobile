@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/validation/validators.dart';
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../features/auth/services/auth_service.dart';
 import '../../../../core/routes/route_names.dart';
 import '../../../shared/widgets/role_page_background.dart';
@@ -26,6 +29,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
   final _firstNameController = TextEditingController();
   final _lastNameController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _gradeController = TextEditingController();
   final _subjectController = TextEditingController();
   final _departmentController = TextEditingController();
   final _experienceController = TextEditingController();
@@ -57,6 +61,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
     _firstNameController.dispose();
     _lastNameController.dispose();
     _phoneController.dispose();
+    _gradeController.dispose();
     _subjectController.dispose();
     _departmentController.dispose();
     _experienceController.dispose();
@@ -77,6 +82,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
     _firstNameController.text = user.firstName;
     _lastNameController.text = user.lastName;
     _phoneController.text = user.phone ?? '';
+    _gradeController.text = user.grade ?? '';
     _subjectController.text = user.subject ?? '';
     _departmentController.text = user.department ?? '';
     _experienceController.text = user.experience ?? '';
@@ -98,9 +104,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
       if (image != null) setState(() => _selectedImage = File(image.path));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to pick image: $e')));
+        AppToast.error(context, userMessage(e, fallback: 'Failed to pick image: '));
       }
     }
   }
@@ -143,12 +147,8 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
         addIfChanged('firstName', _firstNameController.text, user.firstName);
         addIfChanged('lastName', _lastNameController.text, user.lastName);
         addIfChanged('phone', _phoneController.text, user.phone);
+        addIfChanged('grade', _gradeController.text, user.grade);
         addIfChanged('experience', _experienceController.text, user.experience);
-        addIfChanged(
-          'homeroomClass',
-          _homeroomClassController.text,
-          user.homeroomClass,
-        );
         addIfChanged('officeRoom', _officeRoomController.text, user.officeRoom);
         addIfChanged('country', _countryController.text, user.country);
         addIfChanged('cityState', _cityStateController.text, user.cityState);
@@ -387,7 +387,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
     final user = AuthService().currentUser;
     final fileId = user?.profileImageFileId;
     final imageUrl = fileId != null && fileId.isNotEmpty
-        ? '${ApiConstants.fileBaseUrl}/api/files/$fileId/download'
+        ? '${ApiConstants.fileBaseUrl}/files/$fileId/download'
         : null;
 
     return Center(
@@ -577,24 +577,24 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
         _buildSectionTitle('Professional Details', theme),
         const SizedBox(height: 16),
         _buildField(
+          _gradeController,
+          'Grade / Class (e.g. Grade 10)',
+          Icons.grade_outlined,
+          maxLength: 40,
+          validator: Validators.text(
+            label: 'Grade',
+            max: 40,
+            requiredField: false,
+          ),
+        ),
+        const SizedBox(height: 12),
+        _buildField(
           _experienceController,
           'Experience (e.g. 5 years)',
           Icons.workspace_premium_outlined,
           maxLength: 60,
           validator: Validators.text(
             label: 'Experience',
-            max: 60,
-            requiredField: false,
-          ),
-        ),
-        const SizedBox(height: 12),
-        _buildField(
-          _homeroomClassController,
-          'Homeroom Class',
-          Icons.class_outlined,
-          maxLength: 60,
-          validator: Validators.text(
-            label: 'Homeroom class',
             max: 60,
             requiredField: false,
           ),
@@ -676,42 +676,18 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(
+              child: AppOutlinedButton(
+                label: 'Cancel',
                 onPressed: _saving ? null : _cancelEdit,
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                child: const Text('Cancel'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: ElevatedButton(
+              child: AppButton(
+                label: 'Save Changes',
+                icon: Icons.save,
+                loading: _saving,
                 onPressed: _saving ? null : _saveProfile,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: theme.colorScheme.primary,
-                  foregroundColor: theme.colorScheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                child: _saving
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: theme.colorScheme.onPrimary,
-                        ),
-                      )
-                    : const Text(
-                        'Save Changes',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
               ),
             ),
           ],

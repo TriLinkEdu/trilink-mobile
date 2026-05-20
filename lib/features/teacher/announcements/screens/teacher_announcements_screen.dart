@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../features/auth/services/auth_service.dart';
 import 'create_announcement_screen.dart';
 import 'teacher_announcement_detail_screen.dart';
@@ -137,10 +140,12 @@ class _TeacherAnnouncementsScreenState extends State<TeacherAnnouncementsScreen>
 
   List<_Ann> get _filteredMine {
     return _myAnnouncements.where((a) {
-      final matchesFilter = _myFilter == 'all' ||
+      final matchesFilter =
+          _myFilter == 'all' ||
           (_myFilter == 'sent' && a.status == _AnnStatus.sent) ||
           (_myFilter == 'scheduled' && a.status == _AnnStatus.scheduled);
-      final matchesSearch = _search.isEmpty ||
+      final matchesSearch =
+          _search.isEmpty ||
           a.title.toLowerCase().contains(_search.toLowerCase()) ||
           a.body.toLowerCase().contains(_search.toLowerCase());
       return matchesFilter && matchesSearch;
@@ -149,9 +154,13 @@ class _TeacherAnnouncementsScreenState extends State<TeacherAnnouncementsScreen>
 
   List<_Ann> get _filteredReceived {
     if (_search.isEmpty) return _receivedAnnouncements;
-    return _receivedAnnouncements.where((a) =>
-        a.title.toLowerCase().contains(_search.toLowerCase()) ||
-        a.body.toLowerCase().contains(_search.toLowerCase())).toList();
+    return _receivedAnnouncements
+        .where(
+          (a) =>
+              a.title.toLowerCase().contains(_search.toLowerCase()) ||
+              a.body.toLowerCase().contains(_search.toLowerCase()),
+        )
+        .toList();
   }
 
   @override
@@ -170,7 +179,10 @@ class _TeacherAnnouncementsScreenState extends State<TeacherAnnouncementsScreen>
   }
 
   Future<void> _loadData() async {
-    setState(() { _loading = true; _error = null; });
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final raw = await ApiService().getAnnouncementsForMe();
       setState(() {
@@ -179,7 +191,7 @@ class _TeacherAnnouncementsScreenState extends State<TeacherAnnouncementsScreen>
             .toList();
       });
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = userMessage(e));
     } finally {
       setState(() => _loading = false);
     }
@@ -228,11 +240,7 @@ class _TeacherAnnouncementsScreenState extends State<TeacherAnnouncementsScreen>
       _loadData();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Failed to delete: $e'),
-        backgroundColor: AppColors.error,
-        behavior: SnackBarBehavior.floating,
-      ));
+      AppToast.error(context, userMessage(e, fallback: 'Failed to delete: '));
     }
   }
 
@@ -281,60 +289,64 @@ class _TeacherAnnouncementsScreenState extends State<TeacherAnnouncementsScreen>
         ),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 6),
+            )
           : _error != null
-              ? _buildError()
-              : Column(
-                  children: [
-                    // ── Search bar (shared) ──
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      child: TextField(
-                        controller: _searchController,
-                        decoration: InputDecoration(
-                          hintText: 'Search announcements...',
-                          prefixIcon: const Icon(Icons.search, size: 20),
-                          suffixIcon: _search.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.clear, size: 18),
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    setState(() => _search = '');
-                                  },
-                                )
-                              : null,
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide:
-                                BorderSide(color: theme.colorScheme.outlineVariant),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide:
-                                BorderSide(color: theme.colorScheme.outlineVariant),
-                          ),
-                          filled: true,
-                          fillColor: theme.colorScheme.surfaceContainerLow,
+          ? _buildError()
+          : Column(
+              children: [
+                // ── Search bar (shared) ──
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: TextField(
+                    controller: _searchController,
+                    decoration: InputDecoration(
+                      hintText: 'Search announcements...',
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      suffixIcon: _search.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _search = '');
+                              },
+                            )
+                          : null,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(
+                          color: theme.colorScheme.outlineVariant,
                         ),
-                        onChanged: (v) => setState(() => _search = v),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Tab content ──
-                    Expanded(
-                      child: TabBarView(
-                        controller: _tabController,
-                        children: [
-                          _buildMyTab(),
-                          _buildReceivedTab(),
-                        ],
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
                       ),
+                      filled: true,
+                      fillColor: theme.colorScheme.surfaceContainerLow,
                     ),
-                  ],
+                    onChanged: (v) => setState(() => _search = v),
+                  ),
                 ),
+                const SizedBox(height: 8),
+
+                // ── Tab content ──
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [_buildMyTab(), _buildReceivedTab()],
+                  ),
+                ),
+              ],
+            ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openCreate,
         backgroundColor: AppColors.primary,
@@ -445,11 +457,17 @@ class _TeacherAnnouncementsScreenState extends State<TeacherAnnouncementsScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.error_outline, size: 48, color: theme.colorScheme.onSurfaceVariant),
+            Icon(
+              Icons.error_outline,
+              size: 48,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
             const SizedBox(height: 12),
-            Text(_error!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+            ),
             const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: _loadData,
@@ -468,16 +486,28 @@ class _TeacherAnnouncementsScreenState extends State<TeacherAnnouncementsScreen>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.campaign_outlined,
-              size: 64, color: theme.colorScheme.outlineVariant),
+          Icon(
+            Icons.campaign_outlined,
+            size: 64,
+            color: theme.colorScheme.outlineVariant,
+          ),
           const SizedBox(height: 16),
-          Text(message,
-              style: TextStyle(fontSize: 15, color: theme.colorScheme.onSurfaceVariant)),
+          Text(
+            message,
+            style: TextStyle(
+              fontSize: 15,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
           if (subtitle != null) ...[
             const SizedBox(height: 8),
-            Text(subtitle,
-                style:
-                    TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant)),
+            Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 13,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ],
       ),
@@ -537,178 +567,193 @@ class _AnnCard extends StatelessWidget {
         );
       },
       child: Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: theme.colorScheme.outlineVariant,
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 8, 0),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Icon
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 8, 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Icon
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      isOwn
+                          ? ann.audienceIcon
+                          : Icons.admin_panel_settings_outlined,
+                      color: AppColors.primary,
+                      size: 20,
+                    ),
                   ),
-                  child: Icon(
-                    isOwn ? ann.audienceIcon : Icons.admin_panel_settings_outlined,
-                    color: AppColors.primary,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ann.title,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          ann.title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          Icon(Icons.group_outlined,
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.group_outlined,
                               size: 12,
-                              color: theme.colorScheme.onSurfaceVariant),
-                          const SizedBox(width: 3),
-                          Text(
-                            ann.audienceLabel,
-                            style: TextStyle(
-                              fontSize: 12,
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 3),
+                            Text(
+                              ann.audienceLabel,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  // Badges + menu
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _statusColor.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(_statusIcon, size: 11, color: _statusColor),
+                            const SizedBox(width: 3),
+                            Text(
+                              _statusLabel,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: _statusColor,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                      if (isOwn)
+                        PopupMenuButton<String>(
+                          icon: Icon(
+                            Icons.more_vert,
+                            size: 18,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          padding: EdgeInsets.zero,
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(
+                              value: 'edit',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.edit_outlined, size: 18),
+                                  SizedBox(width: 8),
+                                  Text('Edit'),
+                                ],
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'delete',
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.delete_outline,
+                                    size: 18,
+                                    color: Colors.red,
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Delete',
+                                    style: TextStyle(color: Colors.red),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          onSelected: (v) {
+                            if (v == 'edit') onEdit();
+                            if (v == 'delete') onDelete();
+                          },
+                        ),
                     ],
                   ),
-                ),
-                // Badges + menu
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: _statusColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(_statusIcon, size: 11, color: _statusColor),
-                          const SizedBox(width: 3),
-                          Text(
-                            _statusLabel,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: _statusColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (isOwn)
-                      PopupMenuButton<String>(
-                        icon: Icon(Icons.more_vert,
-                            size: 18,
-                            color: theme.colorScheme.onSurfaceVariant),
-                        padding: EdgeInsets.zero,
-                        itemBuilder: (_) => [
-                          const PopupMenuItem(
-                            value: 'edit',
-                            child: Row(children: [
-                              Icon(Icons.edit_outlined, size: 18),
-                              SizedBox(width: 8),
-                              Text('Edit'),
-                            ]),
-                          ),
-                          const PopupMenuItem(
-                            value: 'delete',
-                            child: Row(children: [
-                              Icon(Icons.delete_outline,
-                                  size: 18, color: Colors.red),
-                              SizedBox(width: 8),
-                              Text('Delete',
-                                  style: TextStyle(color: Colors.red)),
-                            ]),
-                          ),
-                        ],
-                        onSelected: (v) {
-                          if (v == 'edit') onEdit();
-                          if (v == 'delete') onDelete();
-                        },
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          if (ann.body.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-              child: Text(
-                ann.body,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: theme.colorScheme.onSurfaceVariant,
-                  height: 1.4,
-                ),
+                ],
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-            child: Row(
-              children: [
-                Icon(
-                  ann.status == _AnnStatus.scheduled
-                      ? Icons.schedule
-                      : Icons.access_time,
-                  size: 13,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  ann.status == _AnnStatus.scheduled
-                      ? 'Sends $_timeLabel'
-                      : _timeLabel,
+            if (ann.body.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: Text(
+                  ann.body,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     color: theme.colorScheme.onSurfaceVariant,
+                    height: 1.4,
                   ),
                 ),
-              ],
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              child: Row(
+                children: [
+                  Icon(
+                    ann.status == _AnnStatus.scheduled
+                        ? Icons.schedule
+                        : Icons.access_time,
+                    size: 13,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    ann.status == _AnnStatus.scheduled
+                        ? 'Sends $_timeLabel'
+                        : _timeLabel,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
@@ -738,7 +783,9 @@ class _FilterChip extends StatelessWidget {
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: 0.12) : theme.colorScheme.surface,
+          color: selected
+              ? color.withValues(alpha: 0.12)
+              : theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: selected ? color : theme.colorScheme.outlineVariant,
@@ -761,12 +808,12 @@ class _FilterChip extends StatelessWidget {
 
 extension _AnnEditMap on _Ann {
   Map<String, dynamic> toEditMap() => {
-        'id': id,
-        'title': title,
-        'body': body,
-        'audience': audience,
-        'classOfferingId': classOfferingId,
-        'targetGrade': targetGrade,
-        'publishAt': publishAt?.toUtc().toIso8601String(),
-      };
+    'id': id,
+    'title': title,
+    'body': body,
+    'audience': audience,
+    'classOfferingId': classOfferingId,
+    'targetGrade': targetGrade,
+    'publishAt': publishAt?.toUtc().toIso8601String(),
+  };
 }

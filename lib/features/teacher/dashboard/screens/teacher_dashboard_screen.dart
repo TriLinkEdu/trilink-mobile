@@ -3,7 +3,11 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/offline_banner.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/routes/route_names.dart';
 import '../../../auth/services/auth_service.dart';
 import '../../notifications/screens/teacher_notifications_screen.dart';
@@ -97,7 +101,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -124,7 +128,10 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     return OfflineBanner(
       child: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const SingleChildScrollView(
+                padding: EdgeInsets.all(20),
+                child: SkeletonScreen(showStats: true, listCount: 5),
+              )
             : _error != null
             ? _buildErrorState(theme)
             : SingleChildScrollView(
@@ -179,17 +186,12 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
               ),
             ),
             const SizedBox(height: 20),
-            ElevatedButton.icon(
+            AppButton(
+              label: 'Retry',
+              icon: Icons.refresh,
               onPressed: _loadData,
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Retry'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: theme.colorScheme.primary,
-                foregroundColor: theme.colorScheme.onPrimary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
+              width: 140,
+              size: ButtonSize.small,
             ),
           ],
         ),

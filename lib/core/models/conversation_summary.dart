@@ -18,6 +18,15 @@ class ConversationMember {
 
   String get fullName => '$firstName $lastName'.trim();
 
+  String get displayName {
+    final fn = firstName.trim();
+    final ln = lastName.trim();
+    if (fn.isNotEmpty && ln.isNotEmpty) return '$fn $ln';
+    if (fn.isNotEmpty) return fn;
+    if (ln.isNotEmpty) return ln;
+    return 'Unknown';
+  }
+
   factory ConversationMember.fromJson(Map<String, dynamic> json) {
     // Members can be nested under a 'user' key (from the members endpoint)
     // or flat (from the conversations list)
@@ -33,12 +42,12 @@ class ConversationMember {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'firstName': firstName,
-        'lastName': lastName,
-        'role': role,
-        'profileImageFileId': profileImageFileId,
-      };
+    'id': id,
+    'firstName': firstName,
+    'lastName': lastName,
+    'role': role,
+    'profileImageFileId': profileImageFileId,
+  };
 
   ConversationMember copyWith({
     String? id,
@@ -46,14 +55,13 @@ class ConversationMember {
     String? lastName,
     String? role,
     String? profileImageFileId,
-  }) =>
-      ConversationMember(
-        id: id ?? this.id,
-        firstName: firstName ?? this.firstName,
-        lastName: lastName ?? this.lastName,
-        role: role ?? this.role,
-        profileImageFileId: profileImageFileId ?? this.profileImageFileId,
-      );
+  }) => ConversationMember(
+    id: id ?? this.id,
+    firstName: firstName ?? this.firstName,
+    lastName: lastName ?? this.lastName,
+    role: role ?? this.role,
+    profileImageFileId: profileImageFileId ?? this.profileImageFileId,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -135,24 +143,43 @@ class ConversationSummary {
     );
   }
 
+  /// For direct chats returns the other participant's name; for groups the raw title.
+  String displayTitle(String currentUserId) {
+    if (type == 'group') return title;
+    final all = [...members, ...participants];
+    final other = all.firstWhere(
+      (m) => m.id != currentUserId,
+      orElse: () => all.isNotEmpty
+          ? all.first
+          : const ConversationMember(
+              id: '',
+              firstName: '',
+              lastName: '',
+              role: '',
+            ),
+    );
+    final name = other.displayName;
+    return name != 'Unknown' && name.isNotEmpty ? name : title;
+  }
+
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'type': type,
-        'title': title,
-        'description': description,
-        'avatarFileId': avatarFileId,
-        'unreadCount': unreadCount,
-        'lastMessageText': lastMessageText,
-        'lastMessageAt': lastMessageAt,
-        'lastMessageSenderId': lastMessageSenderId,
-        'lastMessageSenderName': lastMessageSenderName,
-        'members': members.map((m) => m.toJson()).toList(),
-        'participants': participants.map((m) => m.toJson()).toList(),
-        'classOfferingId': classOfferingId,
-        'parentVisible': parentVisible,
-        'createdAt': createdAt,
-        'updatedAt': updatedAt,
-      };
+    'id': id,
+    'type': type,
+    'title': title,
+    'description': description,
+    'avatarFileId': avatarFileId,
+    'unreadCount': unreadCount,
+    'lastMessageText': lastMessageText,
+    'lastMessageAt': lastMessageAt,
+    'lastMessageSenderId': lastMessageSenderId,
+    'lastMessageSenderName': lastMessageSenderName,
+    'members': members.map((m) => m.toJson()).toList(),
+    'participants': participants.map((m) => m.toJson()).toList(),
+    'classOfferingId': classOfferingId,
+    'parentVisible': parentVisible,
+    'createdAt': createdAt,
+    'updatedAt': updatedAt,
+  };
 
   ConversationSummary copyWith({
     String? id,
@@ -171,26 +198,24 @@ class ConversationSummary {
     bool? parentVisible,
     String? createdAt,
     String? updatedAt,
-  }) =>
-      ConversationSummary(
-        id: id ?? this.id,
-        type: type ?? this.type,
-        title: title ?? this.title,
-        description: description ?? this.description,
-        avatarFileId: avatarFileId ?? this.avatarFileId,
-        unreadCount: unreadCount ?? this.unreadCount,
-        lastMessageText: lastMessageText ?? this.lastMessageText,
-        lastMessageAt: lastMessageAt ?? this.lastMessageAt,
-        lastMessageSenderId: lastMessageSenderId ?? this.lastMessageSenderId,
-        lastMessageSenderName:
-            lastMessageSenderName ?? this.lastMessageSenderName,
-        members: members ?? this.members,
-        participants: participants ?? this.participants,
-        classOfferingId: classOfferingId ?? this.classOfferingId,
-        parentVisible: parentVisible ?? this.parentVisible,
-        createdAt: createdAt ?? this.createdAt,
-        updatedAt: updatedAt ?? this.updatedAt,
-      );
+  }) => ConversationSummary(
+    id: id ?? this.id,
+    type: type ?? this.type,
+    title: title ?? this.title,
+    description: description ?? this.description,
+    avatarFileId: avatarFileId ?? this.avatarFileId,
+    unreadCount: unreadCount ?? this.unreadCount,
+    lastMessageText: lastMessageText ?? this.lastMessageText,
+    lastMessageAt: lastMessageAt ?? this.lastMessageAt,
+    lastMessageSenderId: lastMessageSenderId ?? this.lastMessageSenderId,
+    lastMessageSenderName: lastMessageSenderName ?? this.lastMessageSenderName,
+    members: members ?? this.members,
+    participants: participants ?? this.participants,
+    classOfferingId: classOfferingId ?? this.classOfferingId,
+    parentVisible: parentVisible ?? this.parentVisible,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -215,23 +240,23 @@ class ConversationSummary {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        type,
-        title,
-        description,
-        avatarFileId,
-        unreadCount,
-        lastMessageText,
-        lastMessageAt,
-        lastMessageSenderId,
-        lastMessageSenderName,
-        Object.hashAll(members),
-        Object.hashAll(participants),
-        classOfferingId,
-        parentVisible,
-        createdAt,
-        updatedAt,
-      );
+    id,
+    type,
+    title,
+    description,
+    avatarFileId,
+    unreadCount,
+    lastMessageText,
+    lastMessageAt,
+    lastMessageSenderId,
+    lastMessageSenderName,
+    Object.hashAll(members),
+    Object.hashAll(participants),
+    classOfferingId,
+    parentVisible,
+    createdAt,
+    updatedAt,
+  );
 }
 
 bool _listEquals<T>(List<T> a, List<T> b) {

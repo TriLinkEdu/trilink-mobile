@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/services/socket_service.dart';
 import 'parent_child_conversation_view_screen.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
@@ -26,10 +29,61 @@ class _ParentChildChatHistoryScreenState
   List<Map<String, dynamic>> _conversations = [];
   String _typeFilter = 'all'; // all | direct | group
 
+  StreamSubscription? _msgSub;
+  StreamSubscription? _convUpdateSub;
+
   @override
   void initState() {
     super.initState();
     _loadConversations();
+
+    _msgSub = SocketService().messageNewStream.listen(_onMessageNew);
+    _convUpdateSub = SocketService().conversationUpdateStream.listen(
+      _onConversationUpdate,
+    );
+  }
+
+  @override
+  void dispose() {
+    _msgSub?.cancel();
+    _convUpdateSub?.cancel();
+    super.dispose();
+  }
+
+  void _onConversationUpdate(Map<String, dynamic> event) {
+    final conversationId = event['id'] as String?;
+    if (conversationId == null) return;
+
+    final idx = _conversations.indexWhere((c) => c['id'] == conversationId);
+    if (idx == -1) return;
+
+    setState(() {
+      _conversations[idx] = {
+        ..._conversations[idx],
+        ...event,
+      };
+    });
+  }
+
+  void _onMessageNew(Map<String, dynamic> event) {
+    final conversationId = event['conversationId'] as String?;
+    if (conversationId == null) return;
+
+    final idx = _conversations.indexWhere((c) => c['id'] == conversationId);
+    if (idx == -1) return;
+
+    final current = _conversations[idx];
+    final unreadCount = (current['unreadCount'] as num?)?.toInt() ?? 0;
+
+    setState(() {
+      _conversations[idx] = {
+        ...current,
+        'unreadCount': unreadCount + 1,
+        'lastMessageText': event['text'] ?? current['lastMessageText'],
+        'lastMessageAt': event['createdAt'] ?? current['lastMessageAt'],
+        'lastMessageSenderId': event['senderId'] ?? current['lastMessageSenderId'],
+      };
+    });
   }
 
   Future<void> _loadConversations() async {
@@ -46,10 +100,17 @@ class _ParentChildChatHistoryScreenState
         _conversations = data.cast<Map<String, dynamic>>();
         _loading = false;
       });
+
+      for (final conversation in _conversations) {
+        final conversationId = conversation['id']?.toString() ?? '';
+        if (conversationId.isNotEmpty) {
+          SocketService().joinConversation(conversationId);
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }

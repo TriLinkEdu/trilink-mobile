@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import 'parent_subject_detail_screen.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
@@ -22,6 +24,8 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
   String _studentName = '';
   String _gradeSection = '';
 
+  List<Map<String, dynamic>> _terms = [];
+  String? _selectedTermId;
   Map<String, dynamic> _report = {};
 
   @override
@@ -55,8 +59,31 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
       }
       _studentId = sid;
 
-      // GET /reports/students/:studentId/report
-      final report = await ApiService().getStudentReport(sid);
+      // Load terms from active academic year
+      if (_terms.isEmpty) {
+        try {
+          final year = await ApiService().getActiveAcademicYear();
+          final yearId =
+              (year['id'] ?? (year['data'] as Map?)?['id']) as String?;
+          if (yearId != null && yearId.isNotEmpty) {
+            final termList = await ApiService().getAcademicYearTerms(yearId);
+            _terms = termList.whereType<Map<String, dynamic>>().toList();
+            _selectedTermId ??= _terms.isNotEmpty
+                ? _terms.first['id'] as String?
+                : null;
+          }
+        } catch (_) {}
+      }
+
+      // GET /report-cards/student/:studentId/term/:termId
+      Map<String, dynamic> report = {};
+      if (_selectedTermId != null) {
+        report = await ApiService().getStudentTermReportCard(
+          sid,
+          _selectedTermId!,
+        );
+      }
+
       if (!mounted) return;
 
       final student = report['student'] as Map<String, dynamic>? ?? {};
@@ -75,10 +102,16 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
+  }
+
+  Future<void> _onTermChanged(String? termId) async {
+    if (termId == null || termId == _selectedTermId) return;
+    _selectedTermId = termId;
+    await _loadData();
   }
 
   @override
@@ -109,7 +142,10 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
       body: RolePageBackground(
         flavor: RoleThemeFlavor.parent,
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Padding(
+                padding: EdgeInsets.all(16),
+                child: SkeletonListTiles(count: 6, showAvatar: false),
+              )
             : _error != null
             ? _buildError()
             : RefreshIndicator(
@@ -121,6 +157,8 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildStudentHeader(),
+                      const SizedBox(height: 12),
+                      if (_terms.isNotEmpty) _buildTermPicker(theme),
                       const SizedBox(height: 16),
                       _buildSummaryCard(),
                       const SizedBox(height: 20),
@@ -132,6 +170,55 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
                   ),
                 ),
               ),
+      ),
+    );
+  }
+
+  Widget _buildTermPicker(ThemeData theme) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.calendar_today_outlined,
+            size: 16,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            'Term:',
+            style: TextStyle(
+              fontSize: 13,
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: _selectedTermId,
+                isExpanded: true,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: theme.colorScheme.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+                items: _terms.map((t) {
+                  final id = t['id'] as String? ?? '';
+                  final name = t['name'] as String? ?? id;
+                  return DropdownMenuItem<String>(value: id, child: Text(name));
+                }).toList(),
+                onChanged: _onTermChanged,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -256,11 +343,29 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
   }
 
   Widget _buildSummaryCard() {
-    final summary = _report['summary'] as Map<String, dynamic>? ?? {};
-    final avgPct = summary['overallSubjectsAveragePercent'] as num?;
-    final courses = (_report['courses'] as List<dynamic>?)?.length ?? 0;
-    final exams = _report['exams'] as Map<String, dynamic>? ?? {};
-    final releasedCount = exams['releasedAttempts'] as int? ?? 0;
+    // Support both report-card response ('subjects') and legacy ('courses')
+    final subjects =
+        (_report['subjects'] as List<dynamic>?) ??
+        (_report['courses'] as List<dynamic>?) ??
+        [];
+    final subjectCount = subjects.length;
+    // Average percent from report-card response
+    num? avgPct;
+    if (_report['summary'] != null) {
+      final summary = _report['summary'] as Map<String, dynamic>? ?? {};
+      avgPct = summary['overallSubjectsAveragePercent'] as num?;
+    } else {
+      // Compute from subjects if not present
+      final pcts = subjects
+          .whereType<Map<String, dynamic>>()
+          .map((s) => s['averagePercent'] as num?)
+          .whereType<num>()
+          .toList();
+      if (pcts.isNotEmpty) {
+        avgPct = pcts.reduce((a, b) => a + b) / pcts.length;
+      }
+    }
+    final releasedCount = _report['releasedCount'] as int? ?? 0;
 
     // avgColor removed — summary card now uses a neutral theme gradient.
 
@@ -308,7 +413,7 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Average across $courses subject${courses == 1 ? '' : 's'}',
+              'Average across $subjectCount subject${subjectCount == 1 ? '' : 's'}',
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 13,
@@ -360,7 +465,11 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
   }
 
   Widget _buildSubjectsList() {
-    final courses = (_report['courses'] as List<dynamic>?) ?? [];
+    // Support both report-card ('subjects') and legacy ('courses') response
+    final courses =
+        (_report['subjects'] as List<dynamic>?) ??
+        (_report['courses'] as List<dynamic>?) ??
+        [];
     if (courses.isEmpty) {
       return Container(
         width: double.infinity,
@@ -402,20 +511,57 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
       children: courses.asMap().entries.map((entry) {
         final i = entry.key;
         final course = entry.value as Map<String, dynamic>;
-        final co = course['classOffering'] as Map<String, dynamic>? ?? {};
-        final subject = co['subject'] as Map<String, dynamic>? ?? {};
-        final teacher = co['teacher'] as Map<String, dynamic>? ?? {};
-        final assessments =
-            course['assessments'] as Map<String, dynamic>? ?? {};
 
-        final subjectId = subject['id'] as String? ?? '';
-        final subjectName = subject['name'] as String? ?? 'Unknown';
-        final teacherName =
-            '${teacher['firstName'] ?? ''} ${teacher['lastName'] ?? ''}'.trim();
-        final avgPct = assessments['averagePercent'] as num?;
-        final releasedCount = assessments['releasedCount'] as int? ?? 0;
-        final exams = (assessments['details'] as List<dynamic>? ?? [])
-            .cast<Map<String, dynamic>>();
+        // Report-card shape: { subjectId, subjectName, teacherName, averagePercent, grades[] }
+        // Legacy shape: { classOffering: { subject, teacher }, assessments: { ... } }
+        String subjectId;
+        String subjectName;
+        String teacherName;
+        num? avgPct;
+        int releasedCount;
+        List<Map<String, dynamic>> exams;
+
+        if (course.containsKey('classOffering')) {
+          // Legacy shape
+          final co = course['classOffering'] as Map<String, dynamic>? ?? {};
+          final subject = co['subject'] as Map<String, dynamic>? ?? {};
+          final teacher = co['teacher'] as Map<String, dynamic>? ?? {};
+          final assessments =
+              course['assessments'] as Map<String, dynamic>? ?? {};
+          subjectId = subject['id'] as String? ?? '';
+          subjectName = subject['name'] as String? ?? 'Unknown';
+          teacherName =
+              '${teacher['firstName'] ?? ''} ${teacher['lastName'] ?? ''}'
+                  .trim();
+          avgPct = assessments['averagePercent'] as num?;
+          releasedCount = assessments['releasedCount'] as int? ?? 0;
+          exams = (assessments['details'] as List<dynamic>? ?? [])
+              .cast<Map<String, dynamic>>();
+        } else {
+          // Report-card shape
+          subjectId = course['subjectId'] as String? ?? '';
+          subjectName =
+              course['subjectName'] as String? ??
+              course['subject'] as String? ??
+              'Unknown';
+          teacherName = course['teacherName'] as String? ?? '';
+          avgPct = course['averagePercent'] as num?;
+          releasedCount =
+              course['releasedCount'] as int? ??
+              (course['grades'] as List?)?.length ??
+              0;
+          exams = (course['grades'] as List<dynamic>? ?? [])
+              .whereType<Map<String, dynamic>>()
+              .map(
+                (g) => {
+                  'examTitle': g['title'] ?? g['name'] ?? 'Grade',
+                  'score': g['score'],
+                  'maxPoints': g['maxPoints'] ?? g['maxScore'] ?? 100,
+                },
+              )
+              .toList();
+        }
+
         final color = colors[i % colors.length];
 
         return _SubjectResultCard(

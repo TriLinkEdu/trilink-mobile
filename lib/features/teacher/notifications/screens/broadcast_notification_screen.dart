@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/validation/validators.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 
 /// Teacher → Broadcast a notification to a class
 /// (`POST /notifications/broadcast` with `audience: "class"`).
@@ -63,15 +67,11 @@ class _BroadcastNotificationScreenState
 
   Future<void> _send() async {
     if (!(_formKey.currentState?.validate() ?? false)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fix the highlighted fields.')),
-      );
+      AppToast.warning(context, 'Please fix the highlighted fields.');
       return;
     }
     if (_classOfferingId == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Pick a class first.')));
+      AppToast.warning(context, 'Please pick a class first.');
       return;
     }
     final title = _titleCtrl.text.trim();
@@ -85,15 +85,11 @@ class _BroadcastNotificationScreenState
         classOfferingId: _classOfferingId,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Broadcast sent.')));
+      AppToast.success(context, 'Broadcast sent.');
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Broadcast failed: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Broadcast failed: '));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -104,7 +100,10 @@ class _BroadcastNotificationScreenState
     return Scaffold(
       appBar: AppBar(title: const Text('Broadcast to a class')),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 3, showAvatar: false),
+            )
           : _error != null
           ? Center(
               child: Padding(
@@ -167,19 +166,11 @@ class _BroadcastNotificationScreenState
                       ),
                     ),
                     const SizedBox(height: 24),
-                    FilledButton.icon(
+                    AppButton(
+                      label: 'Send broadcast',
+                      icon: Icons.send,
+                      loading: _sending,
                       onPressed: _sending ? null : _send,
-                      icon: _sending
-                          ? const SizedBox(
-                              height: 16,
-                              width: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(Icons.send),
-                      label: Text(_sending ? 'Sending…' : 'Send broadcast'),
                     ),
                   ],
                 ),

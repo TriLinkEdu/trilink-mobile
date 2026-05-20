@@ -23,7 +23,6 @@ class ParentSettingsScreen extends StatefulWidget {
 class _ParentSettingsScreenState extends State<ParentSettingsScreen> {
   bool _pushNotifications = true;
   bool _darkMode = ThemeNotifier.instance.isDark;
-  bool _soundEffects = false;
 
   String _textSize = ThemeNotifier.instance.textScaleLabel;
   String _fontFamily = ThemeNotifier.instance.fontFamily;
@@ -51,8 +50,6 @@ class _ParentSettingsScreenState extends State<ParentSettingsScreen> {
         return RoleThemeFlavor.parent;
     }
   }
-
-  bool get _showSoundEffects => _role != 'teacher';
 
   @override
   void initState() {
@@ -192,22 +189,22 @@ class _ParentSettingsScreenState extends State<ParentSettingsScreen> {
     );
 
     return Scaffold(
-        appBar: AppBar(
-          title: const Text('Settings'),
-          centerTitle: true,
-          automaticallyImplyLeading: false,
-          leading: widget.isTabView || Navigator.of(context).canPop()
-              ? IconButton(
-                  icon: const Icon(Icons.arrow_back_ios_new, size: 20),
-                  onPressed: _handleBack,
-                )
-              : null,
-        ),
-        body: RolePageBackground(
-          flavor: _roleFlavor,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
+      appBar: AppBar(
+        title: const Text('Settings'),
+        centerTitle: true,
+        automaticallyImplyLeading: false,
+        leading: widget.isTabView || Navigator.of(context).canPop()
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+                onPressed: _handleBack,
+              )
+            : null,
+      ),
+      body: RolePageBackground(
+        flavor: _roleFlavor,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
             _SectionCard(
               title: _rolePreferencesTitle,
               isDark: isDark,
@@ -258,17 +255,6 @@ class _ParentSettingsScreenState extends State<ParentSettingsScreen> {
                   valueText: _fontFamily,
                   onTap: _showFontFamilyPicker,
                 ),
-                if (_showSoundEffects) ...[
-                  Divider(height: 1, color: dividerColor),
-                  _AdaptiveToggleTile(
-                    icon: Icons.graphic_eq_outlined,
-                    title: 'Sound Effects',
-                    value: _soundEffects,
-                    onChanged: (value) {
-                      setState(() => _soundEffects = value);
-                    },
-                  ),
-                ],
               ],
             ),
             AppSpacing.gapLg,
@@ -284,10 +270,10 @@ class _ParentSettingsScreenState extends State<ParentSettingsScreen> {
                 minimumSize: const Size.fromHeight(46),
               ),
             ),
-            ],
-          ),
+          ],
         ),
-      );
+      ),
+    );
   }
 }
 

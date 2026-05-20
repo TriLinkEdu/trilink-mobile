@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../auth/services/auth_service.dart';
 
 class TeacherScheduleScreen extends StatefulWidget {
@@ -43,7 +45,8 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
       final yearData = await ApiService().getActiveAcademicYear();
       final yearId = (yearData['id'] ?? yearData['data']?['id']) as String?;
       final yearLabel =
-          (yearData['name'] ?? yearData['label'] ?? yearData['title']) as String?;
+          (yearData['name'] ?? yearData['label'] ?? yearData['title'])
+              as String?;
       if (yearId == null) {
         throw Exception('No active academic year found');
       }
@@ -64,7 +67,7 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -116,7 +119,7 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -137,10 +140,8 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
       orElse: () => <String, dynamic>{},
     );
     if (c.isEmpty) return 'Class';
-    return (c['displayName'] ??
-            c['subjectName'] ??
-            c['name'] ??
-            'Class') as String;
+    return (c['displayName'] ?? c['subjectName'] ?? c['name'] ?? 'Class')
+        as String;
   }
 
   @override
@@ -158,25 +159,28 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 7, showAvatar: false),
+            )
           : _error != null
-              ? _buildError(theme)
-              : RefreshIndicator(
-                  onRefresh: _loadEvents,
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      _buildHeader(theme),
-                      const SizedBox(height: 12),
-                      _buildFilterChips(theme),
-                      const SizedBox(height: 12),
-                      if (_filter == _ScheduleFilter.byClass)
-                        _buildClassDropdown(theme),
-                      const SizedBox(height: 12),
-                      ..._buildEventList(theme),
-                    ],
-                  ),
-                ),
+          ? _buildError(theme)
+          : RefreshIndicator(
+              onRefresh: _loadEvents,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _buildHeader(theme),
+                  const SizedBox(height: 12),
+                  _buildFilterChips(theme),
+                  const SizedBox(height: 12),
+                  if (_filter == _ScheduleFilter.byClass)
+                    _buildClassDropdown(theme),
+                  const SizedBox(height: 12),
+                  ..._buildEventList(theme),
+                ],
+              ),
+            ),
     );
   }
 
@@ -341,10 +345,9 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
           icon: const Icon(Icons.expand_more),
           items: _classOfferings.map((c) {
             final id = c['id'] as String;
-            final label = (c['displayName'] ??
-                    c['subjectName'] ??
-                    c['name'] ??
-                    'Class') as String;
+            final label =
+                (c['displayName'] ?? c['subjectName'] ?? c['name'] ?? 'Class')
+                    as String;
             return DropdownMenuItem<String>(value: id, child: Text(label));
           }).toList(),
           onChanged: (v) {
@@ -473,7 +476,9 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: typeColor.withOpacity(0.12),
                         borderRadius: BorderRadius.circular(8),
@@ -494,9 +499,11 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
                 Row(
                   children: [
                     if (time != null) ...[
-                      Icon(Icons.access_time,
-                          size: 14,
-                          color: theme.colorScheme.onSurfaceVariant),
+                      Icon(
+                        Icons.access_time,
+                        size: 14,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                       const SizedBox(width: 4),
                       Text(
                         time,
@@ -507,9 +514,11 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
                       ),
                       const SizedBox(width: 12),
                     ],
-                    Icon(Icons.class_,
-                        size: 14,
-                        color: theme.colorScheme.onSurfaceVariant),
+                    Icon(
+                      Icons.class_,
+                      size: 14,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                     const SizedBox(width: 4),
                     Flexible(
                       child: Text(

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/validation/validators.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 /// Bulk grade-entry screen.
 ///
@@ -112,9 +116,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen> {
   Future<void> _save() async {
     // Field-level validation (title, type, maxScore, per-student score ≤ max).
     if (!(_formKey.currentState?.validate() ?? false)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fix the highlighted fields.')),
-      );
+      AppToast.warning(context, 'Please fix the highlighted fields.');
       return;
     }
     final title = _titleCtrl.text.trim();
@@ -141,9 +143,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen> {
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Save failed: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Save failed: '));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -155,18 +155,24 @@ class _GradeEntryScreenState extends State<GradeEntryScreen> {
       appBar: AppBar(
         title: Text(_isEdit ? 'Edit assessment' : 'New assessment'),
         actions: [
-          TextButton.icon(
-            onPressed: _saving || _loading ? null : _save,
-            icon: const Icon(Icons.save, color: Colors.white),
-            label: Text(
-              _saving ? 'Saving…' : 'Save',
-              style: const TextStyle(color: Colors.white),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: AppButton(
+              label: 'Save',
+              icon: Icons.save,
+              loading: _saving,
+              onPressed: _saving || _loading ? null : _save,
+              size: ButtonSize.small,
+              width: 100,
             ),
           ),
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 8, showAvatar: false),
+            )
           : _error != null
           ? Center(
               child: Padding(

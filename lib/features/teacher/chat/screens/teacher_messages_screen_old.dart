@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import 'create_group_screen.dart';
 import 'teacher_chat_conversation_screen.dart';
 
@@ -39,7 +40,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }

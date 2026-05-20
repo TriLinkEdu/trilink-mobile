@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
 class ParentFeedbackScreen extends StatefulWidget {
@@ -50,6 +54,10 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadingHistory = false);
+      AppToast.error(
+        context,
+        userMessage(e, fallback: 'Failed to load feedback history.'),
+      );
     }
   }
 
@@ -65,6 +73,10 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadingTeachers = false);
+      AppToast.error(
+        context,
+        userMessage(e, fallback: 'Failed to load teachers.'),
+      );
     }
   }
 
@@ -73,34 +85,20 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
   Future<void> _sendFeedback() async {
     final msg = _messageController.text.trim();
     if (msg.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a message'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppToast.warning(context, 'Please enter a message.');
       return;
     }
     if (msg.length > _maxFeedbackLength) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Message is too long (max $_maxFeedbackLength characters).',
-          ),
-          behavior: SnackBarBehavior.floating,
-        ),
+      AppToast.warning(
+        context,
+        'Message is too long (max $_maxFeedbackLength characters).',
       );
       return;
     }
 
     // Validate teacher selection if category is 'teacher'
     if (_selectedCategory == 'teacher' && _selectedTeacherId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select a teacher'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppToast.warning(context, 'Please select a teacher.');
       return;
     }
 
@@ -116,29 +114,11 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
       if (!mounted) return;
       _messageController.clear();
       setState(() => _selectedTeacherId = null); // Reset teacher selection
-      _loadHistory(); // Reload history after successful submission
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Feedback sent successfully'),
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-      );
+      _loadHistory();
+      AppToast.success(context, 'Feedback sent successfully.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to send: $e'),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-      );
+      AppToast.error(context, userMessage(e, fallback: 'Failed to send: '));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -415,40 +395,11 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
               const SizedBox(height: 24),
 
               // Submit button
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: _sending ? null : _sendFeedback,
-                  icon: _sending
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.send_rounded, size: 18),
-                  label: Text(
-                    _sending ? 'Sending...' : 'Send Feedback',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: Theme.of(
-                      context,
-                    ).colorScheme.surfaceContainerLow,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    elevation: 0,
-                  ),
-                ),
+              AppButton(
+                label: 'Send Feedback',
+                icon: Icons.send_rounded,
+                loading: _sending,
+                onPressed: _sending ? null : _sendFeedback,
               ),
               const SizedBox(height: 32),
 

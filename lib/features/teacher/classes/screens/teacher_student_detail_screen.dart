@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 // import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 
 class TeacherStudentDetailScreen extends StatefulWidget {
   final String studentId;
@@ -163,7 +164,10 @@ class _TeacherStudentDetailScreenState extends State<TeacherStudentDetailScreen>
   Widget _buildGradesTab() {
     final theme = Theme.of(context);
     if (_loadingGrades) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonListTiles(count: 5, showAvatar: false),
+      );
     }
     if (_gradesError != null) {
       return _buildError(_gradesError!, _loadGrades);
@@ -494,7 +498,10 @@ class _TeacherStudentDetailScreenState extends State<TeacherStudentDetailScreen>
   Widget _buildAttendanceTab() {
     final theme = Theme.of(context);
     if (_loadingAttendance) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonListTiles(count: 5, showAvatar: false),
+      );
     }
     if (_attendanceError != null) {
       return _buildError(_attendanceError!, _loadAttendance);

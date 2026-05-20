@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
 class ParentNotificationsScreen extends StatefulWidget {
@@ -37,7 +40,7 @@ class _ParentNotificationsScreenState extends State<ParentNotificationsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -50,9 +53,9 @@ class _ParentNotificationsScreenState extends State<ParentNotificationsScreen> {
       setState(() {
         _notifications[index]['readAt'] = DateTime.now().toIso8601String();
       });
-      _showSnackBar('Marked as read', Icons.check_circle);
+      AppToast.success(context, 'Marked as read.');
     } catch (e) {
-      _showSnackBar('Failed to mark as read', Icons.error, isError: true);
+      AppToast.error(context, userMessage(e, fallback: 'Failed to mark as read: '));
     }
   }
 
@@ -63,9 +66,9 @@ class _ParentNotificationsScreenState extends State<ParentNotificationsScreen> {
       setState(() {
         _notifications[index]['readAt'] = null;
       });
-      _showSnackBar('Marked as unread', Icons.check_circle);
+      AppToast.success(context, 'Marked as unread.');
     } catch (e) {
-      _showSnackBar('Failed to mark as unread', Icons.error, isError: true);
+      AppToast.error(context, userMessage(e, fallback: 'Failed to mark as unread: '));
     }
   }
 
@@ -79,29 +82,10 @@ class _ParentNotificationsScreenState extends State<ParentNotificationsScreen> {
           n['readAt'] = now;
         }
       });
-      _showSnackBar('All notifications marked as read', Icons.done_all);
+      AppToast.success(context, 'All notifications marked as read.');
     } catch (e) {
-      _showSnackBar('Failed to mark all as read', Icons.error, isError: true);
+      AppToast.error(context, userMessage(e, fallback: 'Failed to mark all as read: '));
     }
-  }
-
-  void _showSnackBar(String message, IconData icon, {bool isError = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(icon, color: Theme.of(context).colorScheme.surface, size: 20),
-            const SizedBox(width: 12),
-            Expanded(child: Text(message)),
-          ],
-        ),
-        backgroundColor: isError ? AppColors.error : AppColors.success,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
   }
 
   @override
@@ -139,7 +123,10 @@ class _ParentNotificationsScreenState extends State<ParentNotificationsScreen> {
       body: RolePageBackground(
         flavor: RoleThemeFlavor.parent,
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Padding(
+                padding: EdgeInsets.all(16),
+                child: SkeletonListTiles(count: 7),
+              )
             : _error != null
             ? Center(
                 child: Padding(

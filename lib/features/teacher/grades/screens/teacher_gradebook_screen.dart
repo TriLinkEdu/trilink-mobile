@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/routes/route_names.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 /// Teacher → Gradebook for a class (`GET /grades/class/:id`) with write
 /// actions (release, delete, edit) layered on top.
@@ -89,14 +92,10 @@ class _TeacherGradebookScreenState extends State<TeacherGradebookScreen> {
         classOfferingId: _classOfferingId!,
         title: group['title'] as String,
       );
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Released.')));
+      AppToast.success(context, 'Grades released.');
       _loadGradebook();
     } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Release failed: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Release failed: '));
     }
   }
 
@@ -128,9 +127,7 @@ class _TeacherGradebookScreenState extends State<TeacherGradebookScreen> {
       );
       _loadGradebook();
     } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Delete failed: '));
     }
   }
 
@@ -249,7 +246,10 @@ class _TeacherGradebookScreenState extends State<TeacherGradebookScreen> {
           const Divider(height: 1),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12),
+                    child: SkeletonListTiles(count: 5, showAvatar: false),
+                  )
                 : _error != null
                 ? Center(
                     child: Padding(

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 
 class TeacherGradeAnalyticsScreen extends StatefulWidget {
   const TeacherGradeAnalyticsScreen({super.key});
@@ -69,7 +71,7 @@ class _TeacherGradeAnalyticsScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loadingClasses = false;
       });
     }
@@ -101,8 +103,9 @@ class _TeacherGradeAnalyticsScreenState
         final firstName = (m['firstName'] ?? '') as String;
         final lastName = (m['lastName'] ?? '') as String;
         final fullName = '$firstName $lastName'.trim();
-        _studentNames[id] =
-            fullName.isEmpty ? (m['name'] as String? ?? 'Student') : fullName;
+        _studentNames[id] = fullName.isEmpty
+            ? (m['name'] as String? ?? 'Student')
+            : fullName;
       }
 
       final groupsRaw = gradesData['groups'] as List<dynamic>? ?? [];
@@ -120,14 +123,14 @@ class _TeacherGradeAnalyticsScreenState
         return _AssessmentGroup(
           title: (m['title'] ?? 'Untitled') as String,
           type: ((m['type'] ?? 'other') as String).toLowerCase(),
-          studentCount: (m['studentCount'] as num?)?.toInt() ??
-              entries.length,
+          studentCount: (m['studentCount'] as num?)?.toInt() ?? entries.length,
           entries: entries,
         );
       }).toList();
 
-      _selectedAssessmentTitle =
-          _groups.isNotEmpty ? _groups.first.title : null;
+      _selectedAssessmentTitle = _groups.isNotEmpty
+          ? _groups.first.title
+          : null;
 
       // Compute per-student averages across all groups
       final aggMap = <String, _StudentAgg>{};
@@ -136,7 +139,9 @@ class _TeacherGradeAnalyticsScreenState
           if (e.score == null) continue;
           final pct = (e.score! / e.maxScore) * 100;
           final agg = aggMap.putIfAbsent(
-              e.studentId, () => _StudentAgg(studentId: e.studentId));
+            e.studentId,
+            () => _StudentAgg(studentId: e.studentId),
+          );
           agg.percentages.add(pct);
         }
       }
@@ -150,8 +155,7 @@ class _TeacherGradeAnalyticsScreenState
           average: avg,
           assessmentCount: a.percentages.length,
         );
-      }).toList()
-        ..sort((a, b) => a.average.compareTo(b.average));
+      }).toList()..sort((a, b) => a.average.compareTo(b.average));
 
       setState(() {
         _loadingReport = false;
@@ -159,7 +163,7 @@ class _TeacherGradeAnalyticsScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loadingReport = false;
       });
     }
@@ -177,7 +181,8 @@ class _TeacherGradeAnalyticsScreenState
     return (offering['displayName'] ??
             offering['subjectName'] ??
             offering['name'] ??
-            'Class') as String;
+            'Class')
+        as String;
   }
 
   double get _classAverage {
@@ -203,36 +208,40 @@ class _TeacherGradeAnalyticsScreenState
         ),
       ),
       body: _loadingClasses
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 6),
+            )
           : _classOfferings.isEmpty
-              ? Center(
-                  child: Text(
-                    _error ?? 'No classes assigned',
-                    style: TextStyle(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                )
-              : Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                      child: _buildClassDropdown(theme),
-                    ),
-                    Expanded(
-                      child: _loadingReport
-                          ? const Center(child: CircularProgressIndicator())
-                          : TabBarView(
-                              controller: _tabController,
-                              children: [
-                                _buildOverviewTab(theme),
-                                _buildByAssessmentTab(theme),
-                                _buildStudentsTab(theme),
-                              ],
-                            ),
-                    ),
-                  ],
+          ? Center(
+              child: Text(
+                _error ?? 'No classes assigned',
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            )
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: _buildClassDropdown(theme),
                 ),
+                Expanded(
+                  child: _loadingReport
+                      ? const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: SkeletonListTiles(count: 5, showAvatar: false),
+                        )
+                      : TabBarView(
+                          controller: _tabController,
+                          children: [
+                            _buildOverviewTab(theme),
+                            _buildByAssessmentTab(theme),
+                            _buildStudentsTab(theme),
+                          ],
+                        ),
+                ),
+              ],
+            ),
     );
   }
 
@@ -291,7 +300,9 @@ class _TeacherGradeAnalyticsScreenState
             ),
           ),
           const SizedBox(height: 10),
-          ..._studentAverages.take(5).map((s) => _buildLowPerformerCard(theme, s)),
+          ..._studentAverages
+              .take(5)
+              .map((s) => _buildLowPerformerCard(theme, s)),
         ],
       ),
     );
@@ -302,8 +313,8 @@ class _TeacherGradeAnalyticsScreenState
     final color = avg >= 80
         ? AppColors.success
         : avg >= 60
-            ? AppColors.warning
-            : AppColors.error;
+        ? AppColors.warning
+        : AppColors.error;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -357,8 +368,8 @@ class _TeacherGradeAnalyticsScreenState
               avg >= 70
                   ? Icons.trending_up
                   : avg >= 50
-                      ? Icons.trending_flat
-                      : Icons.trending_down,
+                  ? Icons.trending_flat
+                  : Icons.trending_down,
               color: Colors.white,
               size: 32,
             ),
@@ -561,20 +572,17 @@ class _TeacherGradeAnalyticsScreenState
       orElse: () => _groups.first,
     );
 
-    final scores =
-        selectedGroup.entries.where((e) => e.score != null).toList();
-    final scoresWithPct = scores
-        .map((e) => (
-              entry: e,
-              pct: (e.score! / e.maxScore) * 100,
-            ))
-        .toList()
-      ..sort((a, b) => b.pct.compareTo(a.pct));
+    final scores = selectedGroup.entries.where((e) => e.score != null).toList();
+    final scoresWithPct =
+        scores
+            .map((e) => (entry: e, pct: (e.score! / e.maxScore) * 100))
+            .toList()
+          ..sort((a, b) => b.pct.compareTo(a.pct));
 
     final avgPct = scoresWithPct.isEmpty
         ? 0.0
         : scoresWithPct.map((r) => r.pct).reduce((a, b) => a + b) /
-            scoresWithPct.length;
+              scoresWithPct.length;
     final passing = scoresWithPct.where((r) => r.pct >= 60).length;
 
     return ListView(
@@ -623,11 +631,7 @@ class _TeacherGradeAnalyticsScreenState
           ),
         ),
         const SizedBox(height: 10),
-        ...scoresWithPct.map((r) => _buildAssessmentRow(
-              theme,
-              r.entry,
-              r.pct,
-            )),
+        ...scoresWithPct.map((r) => _buildAssessmentRow(theme, r.entry, r.pct)),
         if (scoresWithPct.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 24),
@@ -659,8 +663,10 @@ class _TeacherGradeAnalyticsScreenState
               child: Row(
                 children: [
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: _typeColor(g.type).withOpacity(0.12),
                       borderRadius: BorderRadius.circular(6),
@@ -676,10 +682,7 @@ class _TeacherGradeAnalyticsScreenState
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      g.title,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: Text(g.title, overflow: TextOverflow.ellipsis),
                   ),
                 ],
               ),
@@ -708,18 +711,14 @@ class _TeacherGradeAnalyticsScreenState
     }
   }
 
-  Widget _buildAssessmentRow(
-    ThemeData theme,
-    _GradeEntry entry,
-    double pct,
-  ) {
+  Widget _buildAssessmentRow(ThemeData theme, _GradeEntry entry, double pct) {
     final name = _studentNames[entry.studentId] ?? 'Student';
     final passed = pct >= 60;
     final color = pct >= 80
         ? AppColors.success
         : pct >= 60
-            ? AppColors.warning
-            : AppColors.error;
+        ? AppColors.warning
+        : AppColors.error;
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -801,8 +800,8 @@ class _TeacherGradeAnalyticsScreenState
     final color = s.average >= 80
         ? AppColors.success
         : s.average >= 60
-            ? AppColors.warning
-            : AppColors.error;
+        ? AppColors.warning
+        : AppColors.error;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),

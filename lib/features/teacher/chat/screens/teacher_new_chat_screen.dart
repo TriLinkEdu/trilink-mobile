@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import 'teacher_chat_conversation_screen.dart';
 
 class TeacherNewChatScreen extends StatefulWidget {
   final String roleFilter;
 
-  const TeacherNewChatScreen({
-    super.key,
-    this.roleFilter = 'student',
-  });
+  const TeacherNewChatScreen({super.key, this.roleFilter = 'student'});
 
   @override
   State<TeacherNewChatScreen> createState() => _TeacherNewChatScreenState();
@@ -17,7 +17,7 @@ class TeacherNewChatScreen extends StatefulWidget {
 
 class _TeacherNewChatScreenState extends State<TeacherNewChatScreen> {
   final TextEditingController _searchController = TextEditingController();
-  
+
   bool _loading = false;
   bool _initiating = false;
   String? _error;
@@ -41,7 +41,7 @@ class _TeacherNewChatScreenState extends State<TeacherNewChatScreen> {
         role: widget.roleFilter,
         q: _searchQuery,
       );
-      
+
       if (!mounted) return;
       setState(() {
         _users = users.map((u) => u as Map<String, dynamic>).toList();
@@ -50,7 +50,7 @@ class _TeacherNewChatScreenState extends State<TeacherNewChatScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -61,9 +61,9 @@ class _TeacherNewChatScreenState extends State<TeacherNewChatScreen> {
 
     try {
       final result = await ApiService().initiateDirectChat(userId);
-      
+
       if (!mounted) return;
-      
+
       final conversation = result['conversation'] as Map<String, dynamic>?;
       final conversationId = conversation?['id'] as String? ?? '';
       final title = conversation?['title'] as String? ?? userName;
@@ -88,14 +88,8 @@ class _TeacherNewChatScreenState extends State<TeacherNewChatScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _initiating = false);
-      
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to start chat: $e'),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+
+      AppToast.error(context, userMessage(e, fallback: 'Failed to start chat: '));
     }
   }
 
@@ -122,13 +116,16 @@ class _TeacherNewChatScreenState extends State<TeacherNewChatScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: theme.colorScheme.background,
+      backgroundColor: theme.colorScheme.surface,
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new,
-              color: AppColors.textPrimary, size: 20),
+          icon: const Icon(
+            Icons.arrow_back_ios_new,
+            color: AppColors.textPrimary,
+            size: 20,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
@@ -183,7 +180,11 @@ class _TeacherNewChatScreenState extends State<TeacherNewChatScreen> {
             ),
             suffixIcon: _searchQuery.isNotEmpty
                 ? IconButton(
-                    icon: Icon(Icons.clear, color: Colors.grey.shade400, size: 20),
+                    icon: Icon(
+                      Icons.clear,
+                      color: Colors.grey.shade400,
+                      size: 20,
+                    ),
                     onPressed: () {
                       _searchController.clear();
                       setState(() => _searchQuery = '');
@@ -201,7 +202,10 @@ class _TeacherNewChatScreenState extends State<TeacherNewChatScreen> {
 
   Widget _buildUserList() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonListTiles(count: 7),
+      );
     }
 
     if (_error != null) {
@@ -350,10 +354,7 @@ class _TeacherNewChatScreenState extends State<TeacherNewChatScreen> {
         ),
         subtitle: Text(
           subtitle,
-          style: TextStyle(
-            fontSize: 13,
-            color: Colors.grey.shade600,
-          ),
+          style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

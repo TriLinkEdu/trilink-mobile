@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
 class StudentAnalyticsScreen extends StatefulWidget {
@@ -98,7 +100,7 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -138,7 +140,10 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonScreen(showStats: true, listCount: 4),
+      );
     }
     if (_error != null) {
       return Center(

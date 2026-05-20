@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../shared/widgets/role_page_background.dart';
 import 'student_analytics_screen.dart';
 
@@ -66,7 +68,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loadingClasses = false;
       });
     }
@@ -79,8 +81,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
       _error = null;
     });
     try {
-      final response =
-          await ApiService().getClassStudents(_selectedClassId!);
+      final response = await ApiService().getClassStudents(_selectedClassId!);
       if (!mounted) return;
       final list = (response['students'] as List<dynamic>? ?? [])
           .cast<Map<String, dynamic>>();
@@ -91,7 +92,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loadingStudents = false;
       });
     }
@@ -103,8 +104,12 @@ class _StudentListScreenState extends State<StudentListScreen> {
     final gradeName = offering['gradeName'] as String? ?? '';
     final sectionName = offering['sectionName'] as String? ?? '';
     final subjectName = offering['subjectName'] as String? ?? '';
-    final classPart = [gradeName, sectionName].where((s) => s.isNotEmpty).join(' ');
-    if (classPart.isNotEmpty && subjectName.isNotEmpty) return '$classPart | $subjectName';
+    final classPart = [
+      gradeName,
+      sectionName,
+    ].where((s) => s.isNotEmpty).join(' ');
+    if (classPart.isNotEmpty && subjectName.isNotEmpty)
+      return '$classPart | $subjectName';
     if (classPart.isNotEmpty) return classPart;
     if (subjectName.isNotEmpty) return subjectName;
     return 'Unnamed Class';
@@ -112,33 +117,31 @@ class _StudentListScreenState extends State<StudentListScreen> {
 
   List<Map<String, dynamic>> get _filtered {
     var result = _students;
-    
+
     // Apply search filter
     if (_searchQuery.isNotEmpty) {
       final q = _searchQuery.toLowerCase();
       result = result.where((s) {
-        final name =
-            '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'.toLowerCase();
+        final name = '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'
+            .toLowerCase();
         final email = (s['email'] as String? ?? '').toLowerCase();
         return name.contains(q) || email.contains(q);
       }).toList();
     }
-    
+
     // Apply sorting
     result.sort((a, b) {
       final aFirst = (a['firstName'] as String? ?? '').toLowerCase();
       final aLast = (a['lastName'] as String? ?? '').toLowerCase();
       final bFirst = (b['firstName'] as String? ?? '').toLowerCase();
       final bLast = (b['lastName'] as String? ?? '').toLowerCase();
-      
+
       final aName = '$aFirst $aLast'.trim();
       final bName = '$bFirst $bLast'.trim();
-      
-      return _sortAscending 
-          ? aName.compareTo(bName) 
-          : bName.compareTo(aName);
+
+      return _sortAscending ? aName.compareTo(bName) : bName.compareTo(aName);
     });
-    
+
     return result;
   }
 
@@ -171,7 +174,10 @@ class _StudentListScreenState extends State<StudentListScreen> {
       body: RolePageBackground(
         flavor: RoleThemeFlavor.teacher,
         child: _loadingClasses
-            ? const Center(child: CircularProgressIndicator())
+            ? const Padding(
+                padding: EdgeInsets.all(16),
+                child: SkeletonListTiles(count: 7),
+              )
             : Column(
                 children: [
                   // Class selector
@@ -180,19 +186,24 @@ class _StudentListScreenState extends State<StudentListScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 4),
+                          horizontal: 14,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: theme.colorScheme.surfaceContainerLow,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                              color: theme.colorScheme.outlineVariant),
+                            color: theme.colorScheme.outlineVariant,
+                          ),
                         ),
                         child: DropdownButtonHideUnderline(
                           child: DropdownButton<String>(
                             value: _selectedClassId,
                             isExpanded: true,
-                            icon: Icon(Icons.keyboard_arrow_down,
-                                color: theme.colorScheme.onSurfaceVariant),
+                            icon: Icon(
+                              Icons.keyboard_arrow_down,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
@@ -211,8 +222,9 @@ class _StudentListScreenState extends State<StudentListScreen> {
                                   _selectedClassId = val;
                                   _selectedClassName = _labelFor(
                                     _classOfferings.firstWhere(
-                                        (c) => c['id'] == val,
-                                        orElse: () => {}),
+                                      (c) => c['id'] == val,
+                                      orElse: () => {},
+                                    ),
                                   );
                                 });
                                 _loadStudents();
@@ -233,8 +245,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
                       ),
                       child: TextField(
                         controller: _searchController,
-                        onChanged: (val) =>
-                            setState(() => _searchQuery = val),
+                        onChanged: (val) => setState(() => _searchQuery = val),
                         decoration: InputDecoration(
                           hintText: 'Search students...',
                           hintStyle: TextStyle(
@@ -251,10 +262,11 @@ class _StudentListScreenState extends State<StudentListScreen> {
                             children: [
                               if (_searchQuery.isNotEmpty)
                                 IconButton(
-                                  icon: Icon(Icons.clear,
-                                      color:
-                                          theme.colorScheme.onSurfaceVariant,
-                                      size: 18),
+                                  icon: Icon(
+                                    Icons.clear,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    size: 18,
+                                  ),
                                   onPressed: () {
                                     _searchController.clear();
                                     setState(() => _searchQuery = '');
@@ -271,14 +283,17 @@ class _StudentListScreenState extends State<StudentListScreen> {
                                 ),
                                 tooltip: _sortAscending ? 'A → Z' : 'Z → A',
                                 onPressed: () {
-                                  setState(() => _sortAscending = !_sortAscending);
+                                  setState(
+                                    () => _sortAscending = !_sortAscending,
+                                  );
                                 },
                               ),
                             ],
                           ),
                           border: InputBorder.none,
-                          contentPadding:
-                              const EdgeInsets.symmetric(vertical: 12),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                          ),
                         ),
                       ),
                     ),
@@ -299,7 +314,10 @@ class _StudentListScreenState extends State<StudentListScreen> {
                         ),
                         const SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: AppColors.primary.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(10),
@@ -308,7 +326,9 @@ class _StudentListScreenState extends State<StudentListScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                _sortAscending ? Icons.arrow_upward : Icons.arrow_downward,
+                                _sortAscending
+                                    ? Icons.arrow_upward
+                                    : Icons.arrow_downward,
                                 size: 12,
                                 color: AppColors.primary,
                               ),
@@ -337,7 +357,10 @@ class _StudentListScreenState extends State<StudentListScreen> {
 
   Widget _buildList(ThemeData theme) {
     if (_loadingStudents) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonListTiles(count: 7),
+      );
     }
 
     if (_error != null) {
@@ -347,8 +370,11 @@ class _StudentListScreenState extends State<StudentListScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.error_outline,
-                  size: 48, color: theme.colorScheme.outlineVariant),
+              Icon(
+                Icons.error_outline,
+                size: 48,
+                color: theme.colorScheme.outlineVariant,
+              ),
               const SizedBox(height: 16),
               Text(
                 'Failed to load students',
@@ -363,8 +389,9 @@ class _StudentListScreenState extends State<StudentListScreen> {
                 _error!,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    fontSize: 13,
-                    color: theme.colorScheme.onSurfaceVariant),
+                  fontSize: 13,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 20),
               ElevatedButton.icon(
@@ -375,7 +402,8 @@ class _StudentListScreenState extends State<StudentListScreen> {
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
               ),
             ],
@@ -391,8 +419,11 @@ class _StudentListScreenState extends State<StudentListScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.people_outline,
-                size: 64, color: theme.colorScheme.outlineVariant),
+            Icon(
+              Icons.people_outline,
+              size: 64,
+              color: theme.colorScheme.outlineVariant,
+            ),
             const SizedBox(height: 16),
             Text(
               _searchQuery.isNotEmpty
@@ -414,8 +445,8 @@ class _StudentListScreenState extends State<StudentListScreen> {
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         itemCount: list.length,
-        separatorBuilder: (_, __) => Divider(
-            color: theme.colorScheme.outlineVariant, height: 1),
+        separatorBuilder: (_, __) =>
+            Divider(color: theme.colorScheme.outlineVariant, height: 1),
         itemBuilder: (_, index) {
           final s = list[index];
           final studentId = s['studentId'] as String? ?? '';

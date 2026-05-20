@@ -13,6 +13,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_exceptions.dart';
 import '../../../../features/auth/services/auth_service.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import 'conversation_info_screen.dart';
 
 final sl = GetIt.instance;
@@ -35,7 +37,8 @@ class TeacherChatConversationScreen extends StatefulWidget {
 }
 
 class _TeacherChatConversationScreenState
-    extends State<TeacherChatConversationScreen> {
+    extends State<TeacherChatConversationScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _messageController = TextEditingController();
   final TextEditingController _editController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
@@ -61,7 +64,7 @@ class _TeacherChatConversationScreenState
 
   // Typing
   Timer? _typingTimer;
-  Map<String, bool> _typingUsers = {};
+  final Map<String, bool> _typingUsers = {};
   final Map<String, Timer> _typingAutoHideTimers = {};
 
   // Edit
@@ -84,13 +87,13 @@ class _TeacherChatConversationScreenState
   // Message key map for scroll-to-message
   final Map<String, GlobalKey> _messageKeys = {};
 
-  // Upload/Download progress
-  double _uploadProgress = 0.0;
-  Map<String, double> _downloadProgress = {};
+  // Download progress
+  final Map<String, double> _downloadProgress = {};
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadMessages();
     _scrollController.addListener(_onScroll);
 
@@ -198,13 +201,11 @@ class _TeacherChatConversationScreenState
     if (message.mediaFileId == null) return;
     try {
       final downloadUrl =
-          '${ApiConstants.fileBaseUrl}/api/files/${message.mediaFileId!}/download';
+          '${ApiConstants.fileBaseUrl}/files/${message.mediaFileId!}/download';
       final token = sl<StorageService>().getAccessTokenSync();
       if (token == null) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Authentication required')),
-        );
+        AppToast.error(context, 'Authentication required.');
         return;
       }
 
@@ -212,18 +213,12 @@ class _TeacherChatConversationScreenState
       final dir = await getDownloadsDirectory();
       if (dir == null) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Cannot access downloads folder')),
-        );
+        AppToast.error(context, 'Cannot access downloads folder.');
         return;
       }
 
       final fileName = message.mediaName ?? 'download';
       final savePath = '${dir.path}/$fileName';
-
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Downloading...')));
 
       final fileId = message.mediaFileId!;
       _showDownloadProgress(fileId, fileName);
@@ -243,16 +238,12 @@ class _TeacherChatConversationScreenState
 
       if (mounted) Navigator.of(context).pop();
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Saved to: $savePath')));
+      AppToast.success(context, 'Saved to: $savePath');
       setState(() => _downloadProgress.remove(fileId));
     } catch (e) {
       if (!mounted) return;
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Download failed: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Download failed: '));
       setState(() => _downloadProgress.remove(message.mediaFileId));
     }
   }
@@ -400,11 +391,12 @@ class _TeacherChatConversationScreenState
       return;
     }
     try {
-      final raw = await ApiService().getConversationMessagesPaginated(
+      final result = await ApiService().getConversationMessagesPaginated(
         widget.conversationId,
         limit: 50,
       );
       if (!mounted) return;
+      final raw = result.messages;
 
       // API returns newest-first; reverse for display (oldest at top)
       final msgs = raw.reversed
@@ -416,7 +408,7 @@ class _TeacherChatConversationScreenState
         _nextCursor = raw.isNotEmpty
             ? (raw.first as Map)['id'] as String?
             : null;
-        _hasMore = raw.length == 50;
+        _hasMore = result.hasMore;
         _loading = false;
       });
       _scrollToBottom(jump: true);
@@ -424,7 +416,7 @@ class _TeacherChatConversationScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -435,12 +427,13 @@ class _TeacherChatConversationScreenState
     setState(() => _loadingMore = true);
 
     try {
-      final raw = await ApiService().getConversationMessagesPaginated(
+      final result = await ApiService().getConversationMessagesPaginated(
         widget.conversationId,
         before: _nextCursor,
         limit: 50,
       );
       if (!mounted) return;
+      final raw = result.messages;
 
       final older = raw.reversed
           .map((m) => ChatMessage.fromJson(m as Map<String, dynamic>))
@@ -455,7 +448,7 @@ class _TeacherChatConversationScreenState
         if (raw.isNotEmpty) {
           _nextCursor = (raw.first as Map)['id'] as String?;
         }
-        _hasMore = raw.length == 50;
+        _hasMore = result.hasMore;
         _loadingMore = false;
       });
 
@@ -554,25 +547,16 @@ class _TeacherChatConversationScreenState
           _blockedNotice = e.message;
         }
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isBlockedError
-                ? 'This conversation is blocked'
-                : 'Failed to send: $e',
-          ),
-          action: isBlockedError
-              ? SnackBarAction(label: 'Check', onPressed: _openConversationInfo)
-              : SnackBarAction(
-                  label: 'Retry',
-                  onPressed: () => _sendMessage(mediaFileId: mediaFileId),
-                ),
-        ),
+      AppToast.error(
+        context,
+        isBlockedError
+            ? 'This conversation is blocked.'
+            : 'Failed to send message.',
       );
     }
   }
 
-  // ── Typing ────────────────────────────────────────────────────────────────
+  // ... rest of the code remains the same ...
 
   void _handleTyping(String value) {
     if (widget.conversationId.isEmpty) return;
@@ -612,13 +596,13 @@ class _TeacherChatConversationScreenState
       }
       if (size != null && size > 50 * 1024 * 1024) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('File too large (max 50 MB)')),
-        );
+        AppToast.warning(context, 'File too large (max 50 MB).');
         return;
       }
 
-      setState(() => _uploading = true);
+      setState(() {
+        _uploading = true;
+      });
       final dio = Dio();
 
       // Build upload
@@ -652,32 +636,19 @@ class _TeacherChatConversationScreenState
         '${ApiConstants.baseUrl}${ApiConstants.chatUpload}',
         data: formData,
         options: Options(headers: {'Authorization': 'Bearer $token'}),
-        onSendProgress: (sent, total) {
-          if (!mounted) return;
-          setState(() {
-            _uploadProgress = total > 0 ? sent / total : 0;
-          });
-        },
+        onSendProgress: (_, __) {},
       );
 
       final mediaFileId = response.data['fileId'] ?? response.data['id'] ?? '';
       if (mediaFileId.isEmpty) throw Exception('No fileId returned');
 
       if (!mounted) return;
-      setState(() {
-        _uploading = false;
-        _uploadProgress = 0;
-      });
+      setState(() => _uploading = false);
       await _sendMessage(mediaFileId: mediaFileId);
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _uploading = false;
-        _uploadProgress = 0;
-      });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Upload failed: $e')));
+      setState(() => _uploading = false);
+      AppToast.error(context, userMessage(e, fallback: 'Upload failed: '));
     }
   }
 
@@ -761,18 +732,29 @@ class _TeacherChatConversationScreenState
   }
 
   Future<void> _toggleReaction(ChatMessage message, String emoji) async {
+    final currentUserId = AuthService().currentUser?.id ?? '';
+    final idx = _messages.indexWhere((m) => m.id == message.id);
+
+    // Optimistic update
+    if (idx != -1) {
+      final updated = _messages[idx].withToggledReaction(emoji, currentUserId);
+      setState(() => _messages[idx] = updated);
+    }
+
     try {
       await ApiService().toggleReaction(
         widget.conversationId,
         message.id,
         emoji,
       );
-      // The server emits message:update with updated reactions
+      // Server emits message:update which _handleIncomingMessageEvent will apply
     } catch (e) {
+      // Revert on failure
+      if (idx != -1 && mounted) {
+        setState(() => _messages[idx] = message);
+      }
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to react: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Failed to react: '));
     }
   }
 
@@ -807,9 +789,7 @@ class _TeacherChatConversationScreenState
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to edit: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Failed to edit: '));
       setState(() => _editingMessageId = '');
     }
   }
@@ -847,9 +827,7 @@ class _TeacherChatConversationScreenState
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to delete: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Failed to delete: '));
     }
   }
 
@@ -872,7 +850,18 @@ class _TeacherChatConversationScreenState
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      SocketService().setPresence('online');
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      SocketService().setPresence('offline');
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _msgSub?.cancel();
     _msgUpdateSub?.cancel();
     _typingSub?.cancel();
@@ -1118,7 +1107,10 @@ class _TeacherChatConversationScreenState
 
   Widget _buildMessagesList() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonListTiles(count: 8),
+      );
     }
     if (_error != null) {
       return Center(
@@ -1249,7 +1241,7 @@ class _TeacherChatConversationScreenState
 
   Widget _buildDateDivider(String date) {
     final theme = Theme.of(context);
-    final divColor = theme.colorScheme.surfaceVariant;
+    final divColor = theme.colorScheme.surfaceContainerHighest;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: Row(
@@ -1400,7 +1392,7 @@ class _TeacherChatConversationScreenState
                         ? theme.colorScheme.surfaceContainerLow
                         : isMe
                         ? AppColors.primary
-                        : theme.colorScheme.surfaceVariant,
+                        : theme.colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.only(
                       topLeft: const Radius.circular(16),
                       topRight: const Radius.circular(16),
@@ -1418,7 +1410,7 @@ class _TeacherChatConversationScreenState
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(8),
                             child: _buildAuthenticatedImage(
-                              '${ApiConstants.fileBaseUrl}/api/files/${message.mediaFileId!}/download',
+                              '${ApiConstants.fileBaseUrl}/files/${message.mediaFileId!}/download',
                               width: 200,
                               height: 150,
                             ),
@@ -1568,7 +1560,7 @@ class _TeacherChatConversationScreenState
   void _openImageFullScreen(ChatMessage message) {
     if (message.mediaFileId == null) return;
     final url =
-        '${ApiConstants.fileBaseUrl}/api/files/${message.mediaFileId!}/download';
+        '${ApiConstants.fileBaseUrl}/files/${message.mediaFileId!}/download';
     showDialog(
       context: context,
       builder: (_) => Dialog(
@@ -1650,7 +1642,7 @@ class _TeacherChatConversationScreenState
 
   Widget _buildInputBar() {
     final theme = Theme.of(context);
-    final inputBg = theme.colorScheme.surfaceVariant;
+    final inputBg = theme.colorScheme.surfaceContainerHighest;
     final isBlocked = _blockedNotice != null;
     final isEditing = _editingMessageId.isNotEmpty;
     ChatMessage? editingMessage;

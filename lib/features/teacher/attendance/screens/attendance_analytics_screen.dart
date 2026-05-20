@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 
 enum _StudentFilter { all, mostAbsent, mostLate, mostPresent, atRisk }
 
@@ -71,7 +73,7 @@ class _AttendanceAnalyticsScreenState extends State<AttendanceAnalyticsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loadingClasses = false;
       });
     }
@@ -121,7 +123,7 @@ class _AttendanceAnalyticsScreenState extends State<AttendanceAnalyticsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loadingReport = false;
       });
     }
@@ -656,7 +658,10 @@ class _AttendanceAnalyticsScreenState extends State<AttendanceAnalyticsScreen> {
   Widget _buildBody() {
     final theme = Theme.of(context);
     if (_loadingClasses) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonListTiles(count: 7),
+      );
     }
 
     if (_error != null && _classOfferings.isEmpty) {
@@ -729,8 +734,8 @@ class _AttendanceAnalyticsScreenState extends State<AttendanceAnalyticsScreen> {
           const SizedBox(height: 20),
           if (_loadingReport)
             const Padding(
-              padding: EdgeInsets.only(top: 80),
-              child: Center(child: CircularProgressIndicator()),
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 5, showAvatar: false),
             )
           else ...[
             _buildSummaryHeader(),

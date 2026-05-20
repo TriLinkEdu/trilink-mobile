@@ -8,7 +8,8 @@ import '../../features/student/chat/models/chat_models.dart';
 
 typedef MessageHandler = void Function(ChatMessageModel message);
 typedef ConversationUpdateHandler = void Function(Map<String, dynamic> raw);
-typedef TypingHandler = void Function(String conversationId, String userId, bool isTyping);
+typedef TypingHandler =
+    void Function(String conversationId, String userId, bool isTyping);
 
 class ChatSocketService {
   final StorageService _storage;
@@ -22,7 +23,7 @@ class ChatSocketService {
   String _currentUserId = '';
 
   ChatSocketService({required StorageService storageService})
-      : _storage = storageService;
+    : _storage = storageService;
 
   bool get isConnected => _socket?.connected == true;
 
@@ -40,16 +41,29 @@ class ChatSocketService {
     _socket = io.io(
       ApiConstants.wsBaseUrl,
       io.OptionBuilder()
+          // websocket-only: avoids polling→upgrade stall on Cloud Run HTTP/2.
           .setTransports(['websocket'])
           .disableAutoConnect()
           .setAuth({'token': token})
-          .setReconnectionAttempts(5)
+          .setPath('/socket.io')
+          .setTimeout(20000)
+          .enableReconnection()
+          .setReconnectionAttempts(8)
           .setReconnectionDelay(2000)
+          .setReconnectionDelayMax(30000)
           .build(),
     );
 
     _socket!.on('connect', (_) {
-      _socket!.emit('auth:hello', {});
+      _socket!.emit('auth:hello', {'token': token});
+    });
+
+    _socket!.on('connect_error', (_) {
+      // Handled by built-in reconnection
+    });
+
+    _socket!.on('error', (_) {
+      // Non-fatal socket error — allow reconnect
     });
 
     _socket!.on('message:new', _handleMessageNew);
@@ -178,8 +192,9 @@ class ChatSocketService {
     return ChatMessageModel(
       id: (raw['id'] ?? '').toString(),
       senderId: senderId,
-      senderName:
-          senderId == _currentUserId ? 'You' : (senderName.isEmpty ? 'User' : senderName),
+      senderName: senderId == _currentUserId
+          ? 'You'
+          : (senderName.isEmpty ? 'User' : senderName),
       content: (raw['text'] ?? '').toString(),
       timestamp: createdAt,
       isRead: senderId == _currentUserId,

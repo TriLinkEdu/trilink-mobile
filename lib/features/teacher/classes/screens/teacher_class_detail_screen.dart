@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/services/api_service.dart';
-import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import 'teacher_student_detail_screen.dart';
 
 class TeacherClassDetailScreen extends StatefulWidget {
@@ -113,7 +114,7 @@ class _TeacherClassDetailScreenState extends State<TeacherClassDetailScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -185,7 +186,10 @@ class _TeacherClassDetailScreenState extends State<TeacherClassDetailScreen>
   Widget _buildStudentsTab() {
     final theme = Theme.of(context);
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonListTiles(count: 7),
+      );
     }
 
     if (_error != null) {

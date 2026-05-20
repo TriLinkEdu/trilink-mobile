@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../chat/screens/parent_message_view_screen.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
@@ -48,7 +51,7 @@ class _ParentTeachersScreenState extends State<ParentTeachersScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -100,7 +103,10 @@ class _ParentTeachersScreenState extends State<ParentTeachersScreen> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonListTiles(count: 6),
+      );
     }
 
     if (_error != null) {
@@ -527,13 +533,7 @@ class _ParentTeachersScreenState extends State<ParentTeachersScreen> {
     } catch (e) {
       if (!mounted) return;
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not open chat: $e'),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppToast.error(context, userMessage(e, fallback: 'Could not open chat: '));
     }
   }
 }

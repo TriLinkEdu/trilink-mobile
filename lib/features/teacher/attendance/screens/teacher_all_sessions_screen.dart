@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 /// Teacher → "All my sessions" feed (`GET /attendance-sessions/my`).
 ///
@@ -60,24 +62,28 @@ class _TeacherAllSessionsScreenState extends State<TeacherAllSessionsScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 7, showAvatar: false),
+            )
           : _error != null
-              ? Center(child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(_error!, textAlign: TextAlign.center),
-                ))
-              : _sessions.isEmpty
-                  ? const _EmptyState()
-                  : RefreshIndicator(
-                      onRefresh: _load,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.all(12),
-                        itemCount: _sessions.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 6),
-                        itemBuilder: (_, i) =>
-                            _SessionTile(session: _sessions[i]),
-                      ),
-                    ),
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(_error!, textAlign: TextAlign.center),
+              ),
+            )
+          : _sessions.isEmpty
+          ? const _EmptyState()
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView.separated(
+                padding: const EdgeInsets.all(12),
+                itemCount: _sessions.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 6),
+                itemBuilder: (_, i) => _SessionTile(session: _sessions[i]),
+              ),
+            ),
     );
   }
 }
@@ -100,14 +106,18 @@ class _SessionTile extends StatelessWidget {
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: theme.colorScheme.primaryContainer,
-          child: Icon(Icons.event_note,
-              color: theme.colorScheme.onPrimaryContainer),
+          child: Icon(
+            Icons.event_note,
+            color: theme.colorScheme.onPrimaryContainer,
+          ),
         ),
         title: Text(
           session['className']?.toString() ??
-              [subj, grade, section]
-                  .where((e) => (e as String).isNotEmpty)
-                  .join(' • '),
+              [
+                subj,
+                grade,
+                section,
+              ].where((e) => (e as String).isNotEmpty).join(' • '),
         ),
         subtitle: Text(
           [
@@ -119,11 +129,7 @@ class _SessionTile extends StatelessWidget {
         trailing: const Icon(Icons.chevron_right),
         onTap: () {
           // Hook into existing attendance detail if/when wired.
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Session id: ${session['sessionId']}'),
-            ),
-          );
+          AppToast.info(context, 'Session id: ${session['sessionId']}');
         },
       ),
     );

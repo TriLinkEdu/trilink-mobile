@@ -435,26 +435,37 @@ class ApiService {
   );
 
   /// Cursor-paginated message fetch.
-  /// [before] is the oldest loaded message ID used as the cursor.
-  Future<List<dynamic>> getConversationMessagesPaginated(
+  /// Returns a record of (messages, hasMore).
+  Future<({List<dynamic> messages, bool hasMore})>
+  getConversationMessagesPaginated(
     String conversationId, {
     String? before,
     int limit = 50,
   }) async {
     try {
-      final response = await _api.get(
+      final queryParameters = <String, dynamic>{
+        'limit': limit.toString(),
+        if (before != null) 'before': before,
+      };
+      final res = await _api.dio.get(
         ApiConstants.conversationMessages(conversationId),
-        queryParameters: {
-          'limit': limit.toString(),
-          if (before != null) 'before': before,
-        },
+        queryParameters: queryParameters,
       );
-      // Backend returns { messages: [...], hasMore: bool }
-      final messages = response['messages'];
-      if (messages is List) return messages;
-      return [];
+      List<dynamic> msgs;
+      bool hasMore = false;
+      if (res.data is List) {
+        msgs = res.data as List<dynamic>;
+      } else if (res.data is Map) {
+        final data = res.data as Map;
+        hasMore = data['hasMore'] as bool? ?? false;
+        final raw = data['messages'] ?? data['data'] ?? data['items'] ?? [];
+        msgs = raw is List ? raw : [];
+      } else {
+        msgs = [];
+      }
+      return (messages: msgs, hasMore: hasMore);
     } catch (_) {
-      return [];
+      return (messages: <dynamic>[], hasMore: false);
     }
   }
 

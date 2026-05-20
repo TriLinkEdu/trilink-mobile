@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 
 /// Parent → full-year transcript
 /// (`GET /report-cards/student/:studentId/academic-year/:academicYearId`).
@@ -70,7 +71,10 @@ class _ParentYearlyReportCardScreenState
         ),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 6, showAvatar: false),
+            )
           : _error != null
           ? Center(child: Text(_error!))
           : RefreshIndicator(

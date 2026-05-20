@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -12,8 +11,6 @@ import 'package:trilink_mobile/core/widgets/branded_refresh.dart';
 import 'package:trilink_mobile/core/widgets/empty_state_widget.dart';
 import 'package:trilink_mobile/core/widgets/illustrations.dart';
 import 'package:trilink_mobile/core/widgets/error_widget.dart';
-import 'package:trilink_mobile/core/widgets/staggered_animation.dart';
-import 'package:trilink_mobile/core/widgets/pressable.dart';
 
 import '../../../../core/widgets/shimmer_loading.dart';
 import '../../shared/widgets/profile_avatar.dart';
@@ -21,9 +18,6 @@ import '../../shared/widgets/student_page_background.dart';
 import '../cubit/chat_cubit.dart';
 import '../models/chat_models.dart';
 import '../repositories/student_chat_repository.dart';
-import 'connections_screen.dart';
-import 'blocked_users_screen.dart';
-import '../widgets/connection_request_dialog.dart';
 
 class StudentChatScreen extends StatelessWidget {
   const StudentChatScreen({super.key});
@@ -97,7 +91,7 @@ class _ChatViewState extends State<_ChatView> {
   void _showNewGroupDialog() async {
     final nameController = TextEditingController();
     final selected = <String>{};
-    
+
     // Fetch real contacts from API
     List<ChatContactModel> contacts = [];
     try {
@@ -152,7 +146,8 @@ class _ChatViewState extends State<_ChatView> {
                         contact.displayName,
                         style: Theme.of(ctx).textTheme.bodyMedium,
                       ),
-                      subtitle: contact.role == 'teacher' && contact.subject != null
+                      subtitle:
+                          contact.role == 'teacher' && contact.subject != null
                           ? Text(
                               contact.subject!,
                               style: Theme.of(ctx).textTheme.bodySmall,
@@ -216,20 +211,39 @@ class _ChatViewState extends State<_ChatView> {
           builder: (ctx, setDialogState) {
             Future<void> search(String q) async {
               if (q.trim().length < 2) {
-                setDialogState(() { contacts = []; loading = false; error = null; });
+                setDialogState(() {
+                  contacts = [];
+                  loading = false;
+                  error = null;
+                });
                 return;
               }
-              setDialogState(() { loading = true; error = null; });
+              setDialogState(() {
+                loading = true;
+                error = null;
+              });
               try {
-                final results = await sl<StudentChatRepository>().searchUsers(q.trim());
-                setDialogState(() { contacts = results; loading = false; });
+                final results = await sl<StudentChatRepository>().searchUsers(
+                  q.trim(),
+                );
+                setDialogState(() {
+                  contacts = results;
+                  loading = false;
+                });
               } catch (_) {
-                setDialogState(() { loading = false; error = 'Search failed. Please try again.'; });
+                setDialogState(() {
+                  loading = false;
+                  error = 'Search failed. Please try again.';
+                });
               }
             }
 
-            final teachers = contacts.where((c) => c.role == 'teacher').toList();
-            final students = contacts.where((c) => c.role == 'student').toList();
+            final teachers = contacts
+                .where((c) => c.role == 'teacher')
+                .toList();
+            final students = contacts
+                .where((c) => c.role == 'student')
+                .toList();
             final hasResults = teachers.isNotEmpty || students.isNotEmpty;
 
             return AlertDialog(
@@ -261,7 +275,12 @@ class _ChatViewState extends State<_ChatView> {
                     else if (error != null)
                       Padding(
                         padding: const EdgeInsets.all(16),
-                        child: Text(error!, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+                        child: Text(
+                          error!,
+                          style: TextStyle(
+                            color: Theme.of(ctx).colorScheme.error,
+                          ),
+                        ),
                       )
                     else
                       Flexible(
@@ -273,58 +292,100 @@ class _ChatViewState extends State<_ChatView> {
                                 padding: const EdgeInsets.all(24),
                                 child: Center(
                                   child: Text(
-                                    contacts.isEmpty ? 'Type at least 2 characters to search' : 'No results',
-                                    style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                                    contacts.isEmpty
+                                        ? 'Type at least 2 characters to search'
+                                        : 'No results',
+                                    style: TextStyle(
+                                      color: Theme.of(
+                                        ctx,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ),
                             if (teachers.isNotEmpty) ...[
                               Padding(
-                                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                                child: Text('TEACHERS', style: Theme.of(ctx).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.bold, color: Theme.of(ctx).colorScheme.primary)),
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  12,
+                                  16,
+                                  4,
+                                ),
+                                child: Text(
+                                  'TEACHERS',
+                                  style: Theme.of(ctx).textTheme.labelSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                        color: Theme.of(
+                                          ctx,
+                                        ).colorScheme.primary,
+                                      ),
+                                ),
                               ),
-                              ...teachers.map((contact) => ListTile(
-                                leading: CircleAvatar(child: Text(contact.firstName[0])),
-                                title: Text(contact.displayName),
-                                subtitle: contact.subject != null ? Text(contact.subject!) : null,
-                                onTap: () async {
-                                  Navigator.pop(dialogContext);
-                                  await _initiateDirectMessage(contact);
-                                },
-                              )),
+                              ...teachers.map(
+                                (contact) => ListTile(
+                                  leading: CircleAvatar(
+                                    child: Text(contact.firstName[0]),
+                                  ),
+                                  title: Text(contact.displayName),
+                                  subtitle: contact.subject != null
+                                      ? Text(contact.subject!)
+                                      : null,
+                                  onTap: () async {
+                                    Navigator.pop(dialogContext);
+                                    await _initiateDirectMessage(contact);
+                                  },
+                                ),
+                              ),
                             ],
                             if (students.isNotEmpty) ...[
                               Padding(
-                                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                                child: Text('CLASSMATES', style: Theme.of(ctx).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.bold, color: Theme.of(ctx).colorScheme.primary)),
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  12,
+                                  16,
+                                  4,
+                                ),
+                                child: Text(
+                                  'CLASSMATES',
+                                  style: Theme.of(ctx).textTheme.labelSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                        color: Theme.of(
+                                          ctx,
+                                        ).colorScheme.primary,
+                                      ),
+                                ),
                               ),
-                              ...students.map((contact) => ListTile(
-                                leading: CircleAvatar(child: Text(contact.firstName[0])),
-                                title: Text(contact.fullName),
-                                trailing: const Icon(Icons.person_add_outlined, size: 20),
-                                onTap: () async {
-                                  Navigator.pop(dialogContext);
-                                  if (contact.id == _currentUserId) {
-                                    if (!mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('You cannot connect with yourself.')),
-                                    );
-                                    return;
-                                  }
-                                  final result = await showDialog<bool>(
-                                    context: context,
-                                    builder: (_) => ConnectionRequestDialog(
-                                      contact: contact,
-                                      repository: sl<StudentChatRepository>(),
-                                    ),
-                                  );
-                                  if (result == true && mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text('Connection request sent to ${contact.fullName}')),
-                                    );
-                                  }
-                                },
-                              )),
+                              ...students.map(
+                                (contact) => ListTile(
+                                  leading: CircleAvatar(
+                                    child: Text(contact.firstName[0]),
+                                  ),
+                                  title: Text(contact.fullName),
+                                  trailing: const Icon(
+                                    Icons.message_outlined,
+                                    size: 20,
+                                  ),
+                                  onTap: () async {
+                                    Navigator.pop(dialogContext);
+                                    if (contact.id == _currentUserId) {
+                                      if (!mounted) return;
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'You cannot message yourself.',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    await _initiateDirectMessage(contact);
+                                  },
+                                ),
+                              ),
                             ],
                           ],
                         ),
@@ -349,9 +410,9 @@ class _ChatViewState extends State<_ChatView> {
     try {
       if (contact.id == _currentUserId && _currentUserId.isNotEmpty) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('You cannot message yourself.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('You cannot message yourself.')));
         return;
       }
       final conversation = await context.read<ChatCubit>().createConversation(
@@ -367,7 +428,9 @@ class _ChatViewState extends State<_ChatView> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to start conversation. Please try again.')),
+        const SnackBar(
+          content: Text('Unable to start conversation. Please try again.'),
+        ),
       );
     }
   }
@@ -375,7 +438,7 @@ class _ChatViewState extends State<_ChatView> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    
+
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -443,6 +506,7 @@ class _ChatViewState extends State<_ChatView> {
                       items: groups,
                       onTapItem: _openConversation,
                       isGroup: true,
+                      onAction: _showNewGroupDialog,
                     ),
                   ),
                   BrandedRefreshIndicator(
@@ -452,6 +516,7 @@ class _ChatViewState extends State<_ChatView> {
                       items: inbox,
                       onTapItem: _openConversation,
                       isGroup: false,
+                      onAction: _showNewDmDialog,
                     ),
                   ),
                 ],
@@ -487,8 +552,14 @@ class _ChatList extends StatelessWidget {
   final List<ChatConversationModel> items;
   final ValueChanged<ChatConversationModel> onTapItem;
   final bool isGroup;
+  final VoidCallback? onAction;
 
-  const _ChatList({required this.items, required this.onTapItem, this.isGroup = false});
+  const _ChatList({
+    required this.items,
+    required this.onTapItem,
+    this.isGroup = false,
+    this.onAction,
+  });
 
   String _previewText(ChatConversationModel conversation) {
     final msg = conversation.lastMessage;
@@ -521,25 +592,16 @@ class _ChatList extends StatelessWidget {
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: Center(
-                  child: EmptyStateWidget(
-                    illustration: ChatBubblesIllustration(),
-                    icon: Icons.chat_bubble_outline_rounded,
-                    title: isGroup ? 'No groups yet' : 'No messages yet',
-                    subtitle: isGroup 
-                        ? 'Join or create a study group.'
-                        : 'Start a conversation with your classmates or teachers.',
-                    actionLabel: isGroup ? 'Create Group' : 'Find Connections',
-                    onAction: () {
-                      if (isGroup) {
-                        // Action could be showNewGroupDialog, but requires passing from parent.
-                      } else {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const ConnectionsScreen()),
-                        );
-                      }
-                    },
-                  ),
+                child: EmptyStateWidget(
+                  illustration: ChatBubblesIllustration(),
+                  icon: Icons.chat_bubble_outline_rounded,
+                  title: isGroup ? 'No groups yet' : 'No messages yet',
+                  subtitle: isGroup
+                      ? 'Join or create a study group.'
+                      : 'Start a conversation with your classmates or teachers.',
+                  actionLabel: isGroup ? 'Create Group' : 'New Message',
+                  onAction: onAction,
+                ),
               ),
             ),
           );
@@ -555,7 +617,7 @@ class _ChatList extends StatelessWidget {
         final item = items[index];
         void openConversation() => onTapItem(item);
         final hasUnread = item.unreadCount > 0;
-        
+
         return InkWell(
           onTap: openConversation,
           child: Container(
@@ -592,7 +654,9 @@ class _ChatList extends StatelessWidget {
                             child: Text(
                               item.title,
                               style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: hasUnread ? FontWeight.w800 : FontWeight.w600,
+                                fontWeight: hasUnread
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -601,8 +665,12 @@ class _ChatList extends StatelessWidget {
                           Text(
                             _timeLabel(item),
                             style: theme.textTheme.labelSmall?.copyWith(
-                              color: hasUnread ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
-                              fontWeight: hasUnread ? FontWeight.bold : FontWeight.normal,
+                              color: hasUnread
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.onSurfaceVariant,
+                              fontWeight: hasUnread
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
                             ),
                           ),
                         ],
@@ -616,19 +684,28 @@ class _ChatList extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: hasUnread ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
-                                fontWeight: hasUnread ? FontWeight.w600 : FontWeight.normal,
+                                color: hasUnread
+                                    ? theme.colorScheme.onSurface
+                                    : theme.colorScheme.onSurfaceVariant,
+                                fontWeight: hasUnread
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
                               ),
                             ),
                           ),
                           if (hasUnread) ...[
                             AppSpacing.hGapSm,
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
                               decoration: BoxDecoration(
                                 color: theme.colorScheme.primary,
                                 borderRadius: AppRadius.borderFull,
-                                boxShadow: AppShadows.glow(theme.colorScheme.primary),
+                                boxShadow: AppShadows.glow(
+                                  theme.colorScheme.primary,
+                                ),
                               ),
                               child: Text(
                                 '${item.unreadCount}',

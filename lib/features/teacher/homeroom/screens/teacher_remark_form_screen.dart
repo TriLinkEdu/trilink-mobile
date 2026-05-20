@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/validation/validators.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 
 /// Teacher → Add / update a homeroom remark (`POST /report-cards/remarks`).
 ///
@@ -69,22 +73,17 @@ class _TeacherRemarkFormScreenState extends State<TeacherRemarkFormScreen> {
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fix the highlighted fields.')),
-      );
+      AppToast.warning(context, 'Please fix the highlighted fields.');
       return;
     }
     if (_termId == null || _termId!.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Pick a term first.')));
+      AppToast.warning(context, 'Please pick a term first.');
       return;
     }
     if (_remarkCtrl.text.trim().isEmpty && _conductCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Enter a remark or a conduct grade before saving.'),
-        ),
+      AppToast.warning(
+        context,
+        'Enter a remark or conduct grade before saving.',
       );
       return;
     }
@@ -101,15 +100,11 @@ class _TeacherRemarkFormScreenState extends State<TeacherRemarkFormScreen> {
             : _conductCtrl.text.trim(),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Remark saved.')));
+      AppToast.success(context, 'Remark saved.');
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Save failed: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Save failed: '));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -120,7 +115,10 @@ class _TeacherRemarkFormScreenState extends State<TeacherRemarkFormScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('Remark — ${widget.studentName}')),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 4, showAvatar: false),
+            )
           : _error != null
           ? Center(
               child: Padding(
@@ -182,19 +180,11 @@ class _TeacherRemarkFormScreenState extends State<TeacherRemarkFormScreen> {
                       validator: Validators.conductGrade(),
                     ),
                     const SizedBox(height: 24),
-                    FilledButton.icon(
+                    AppButton(
+                      label: 'Save remark',
+                      icon: Icons.save,
+                      loading: _saving,
                       onPressed: _saving ? null : _submit,
-                      icon: _saving
-                          ? const SizedBox(
-                              height: 16,
-                              width: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(Icons.save),
-                      label: Text(_saving ? 'Saving…' : 'Save remark'),
                     ),
                   ],
                 ),

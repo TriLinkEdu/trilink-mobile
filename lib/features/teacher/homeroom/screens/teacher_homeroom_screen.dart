@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
 import '../../../../core/routes/route_names.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../parent/report_cards/screens/parent_report_card_screen.dart';
 
 /// Teacher → Homeroom class screen.
@@ -88,10 +90,9 @@ class _TeacherHomeroomScreenState extends State<TeacherHomeroomScreen> {
     final gradeId = a['gradeId'] as String? ?? '';
     final sectionId = a['sectionId'] as String? ?? '';
     if (gradeId.isEmpty || sectionId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Homeroom assignment is missing grade/section.'),
-        ),
+      AppToast.warning(
+        context,
+        'Homeroom assignment is missing grade/section.',
       );
       return;
     }
@@ -118,7 +119,10 @@ class _TeacherHomeroomScreenState extends State<TeacherHomeroomScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 7),
+            )
           : _error != null
           ? _ErrorBanner(message: _error!, onRetry: _load)
           : RefreshIndicator(

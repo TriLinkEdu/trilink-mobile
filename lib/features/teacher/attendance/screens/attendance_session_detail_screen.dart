@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 // ─── Model ────────────────────────────────────────────────────────────────────
 
@@ -65,13 +67,15 @@ class _AttendanceSessionDetailScreenState
     final raw = (widget.session['marks'] as List<dynamic>? ?? [])
         .cast<Map<String, dynamic>>();
     _marks = raw
-        .map((m) => _EditableMark(
-              studentId: m['studentId'] as String? ?? '',
-              firstName: m['studentFirstName'] as String? ?? '',
-              lastName: m['studentLastName'] as String? ?? '',
-              status: (m['status'] as String? ?? 'present').toLowerCase(),
-              note: m['note'] as String? ?? '',
-            ))
+        .map(
+          (m) => _EditableMark(
+            studentId: m['studentId'] as String? ?? '',
+            firstName: m['studentFirstName'] as String? ?? '',
+            lastName: m['studentLastName'] as String? ?? '',
+            status: (m['status'] as String? ?? 'present').toLowerCase(),
+            note: m['note'] as String? ?? '',
+          ),
+        )
         .toList();
   }
 
@@ -98,7 +102,8 @@ class _AttendanceSessionDetailScreenState
     return _marks.where((m) {
       final matchesFilter = _filter == 'all' || m.status == _filter;
       final matchesSearch =
-          _search.isEmpty || m.name.toLowerCase().contains(_search.toLowerCase());
+          _search.isEmpty ||
+          m.name.toLowerCase().contains(_search.toLowerCase());
       return matchesFilter && matchesSearch;
     }).toList();
   }
@@ -215,9 +220,7 @@ class _AttendanceSessionDetailScreenState
 
   Future<void> _saveChanges() async {
     if (_sessionId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Session ID not found')),
-      );
+      AppToast.error(context, 'Session ID not found.');
       return;
     }
 
@@ -226,21 +229,23 @@ class _AttendanceSessionDetailScreenState
       // Send ALL marks (bulk upsert — backend handles it)
       final payload = _marks
           .where((m) => m.studentId.isNotEmpty)
-          .map((m) => {
-                'studentId': m.studentId,
-                'status': m.status,
-                'note': m.note,
-              })
+          .map(
+            (m) => {
+              'studentId': m.studentId,
+              'status': m.status,
+              'note': m.note,
+            },
+          )
           .toList();
 
       await ApiService().saveAttendanceMarks(_sessionId, payload);
 
       // Sync changes back into the session map so the list stays accurate
-      final sessionMarks =
-          widget.session['marks'] as List<dynamic>? ?? [];
+      final sessionMarks = widget.session['marks'] as List<dynamic>? ?? [];
       for (final mark in _marks) {
         final idx = sessionMarks.indexWhere(
-            (m) => (m as Map<String, dynamic>)['studentId'] == mark.studentId);
+          (m) => (m as Map<String, dynamic>)['studentId'] == mark.studentId,
+        );
         if (idx >= 0) {
           (sessionMarks[idx] as Map<String, dynamic>)['status'] = mark.status;
           (sessionMarks[idx] as Map<String, dynamic>)['note'] = mark.note;
@@ -253,20 +258,10 @@ class _AttendanceSessionDetailScreenState
         m.changed = false;
       }
       setState(() => _editMode = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Attendance updated successfully'),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      AppToast.success(context, 'Attendance updated successfully.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to save: $e'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      AppToast.error(context, userMessage(e, fallback: 'Failed to save: '));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -279,7 +274,8 @@ class _AttendanceSessionDetailScreenState
       builder: (ctx) => AlertDialog(
         title: const Text('Discard changes?'),
         content: const Text(
-            'You have unsaved changes. Are you sure you want to discard them?'),
+          'You have unsaved changes. Are you sure you want to discard them?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -350,23 +346,24 @@ class _AttendanceSessionDetailScreenState
                 onPressed: () => setState(() => _editMode = true),
                 icon: const Icon(Icons.edit_outlined, size: 18),
                 label: const Text('Edit'),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.primary,
-                ),
+                style: TextButton.styleFrom(foregroundColor: AppColors.primary),
               )
             else ...[
               TextButton(
                 onPressed: _saving ? null : _cancelEdit,
                 style: TextButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+                  foregroundColor: Theme.of(
+                    context,
+                  ).colorScheme.onSurfaceVariant,
                 ),
                 child: const Text('Cancel'),
               ),
               TextButton(
                 onPressed: (_saving || !_hasChanges) ? null : _saveChanges,
                 style: TextButton.styleFrom(
-                  foregroundColor:
-                      _hasChanges ? AppColors.success : Theme.of(context).colorScheme.onSurfaceVariant,
+                  foregroundColor: _hasChanges
+                      ? AppColors.success
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 child: _saving
                     ? const SizedBox(
@@ -389,12 +386,13 @@ class _AttendanceSessionDetailScreenState
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 10),
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 color: AppColors.primary.withValues(alpha: 0.08),
                 child: Row(
                   children: [
-                    Icon(Icons.edit_note,
-                        size: 16, color: AppColors.primary),
+                    Icon(Icons.edit_note, size: 16, color: AppColors.primary),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -419,8 +417,11 @@ class _AttendanceSessionDetailScreenState
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.event_note,
-                          color: AppColors.primary, size: 20),
+                      Icon(
+                        Icons.event_note,
+                        color: AppColors.primary,
+                        size: 20,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -488,14 +489,20 @@ class _AttendanceSessionDetailScreenState
                         )
                       : null,
                   contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 10),
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: theme.colorScheme.outlineVariant),
+                    borderSide: BorderSide(
+                      color: theme.colorScheme.outlineVariant,
+                    ),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: theme.colorScheme.outlineVariant),
+                    borderSide: BorderSide(
+                      color: theme.colorScheme.outlineVariant,
+                    ),
                   ),
                   filled: true,
                   fillColor: theme.colorScheme.surfaceContainerLow,
@@ -558,23 +565,25 @@ class _AttendanceSessionDetailScreenState
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.search_off,
-                              size: 48, color: theme.colorScheme.outlineVariant),
+                          Icon(
+                            Icons.search_off,
+                            size: 48,
+                            color: theme.colorScheme.outlineVariant,
+                          ),
                           const SizedBox(height: 12),
                           Text(
                             'No students match',
-                            style:
-                                TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                            style: TextStyle(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ],
                       ),
                     )
                   : ListView.separated(
-                      padding:
-                          const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                       itemCount: filtered.length,
-                      separatorBuilder: (_, __) =>
-                          const SizedBox(height: 8),
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
                       itemBuilder: (context, i) {
                         final mark = filtered[i];
                         return _StudentMarkRow(
@@ -679,7 +688,9 @@ class _StudentMarkRowState extends State<_StudentMarkRow> {
                     if (mark.changed)
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.primary.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(4),
@@ -721,18 +732,24 @@ class _StudentMarkRowState extends State<_StudentMarkRow> {
               onTap: () => setState(() => _noteExpanded = !_noteExpanded),
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 10, vertical: 7),
+                  horizontal: 10,
+                  vertical: 7,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.secondary.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                      color: AppColors.secondary.withValues(alpha: 0.25)),
+                    color: AppColors.secondary.withValues(alpha: 0.25),
+                  ),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.info_outline,
-                        size: 14, color: AppColors.secondary),
+                    Icon(
+                      Icons.info_outline,
+                      size: 14,
+                      color: AppColors.secondary,
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -760,9 +777,11 @@ class _StudentMarkRowState extends State<_StudentMarkRow> {
                       const SizedBox(width: 4),
                       GestureDetector(
                         onTap: widget.onEditNote,
-                        child: Icon(Icons.edit,
-                            size: 14,
-                            color: theme.colorScheme.onSurfaceVariant),
+                        child: Icon(
+                          Icons.edit,
+                          size: 14,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ],
@@ -819,8 +838,7 @@ class _StatusDropdown extends StatelessWidget {
         child: DropdownButton<String>(
           value: value,
           isDense: true,
-          icon: Icon(Icons.keyboard_arrow_down,
-              size: 16, color: statusColor),
+          icon: Icon(Icons.keyboard_arrow_down, size: 16, color: statusColor),
           style: TextStyle(
             color: statusColor,
             fontWeight: FontWeight.w600,
@@ -828,31 +846,33 @@ class _StatusDropdown extends StatelessWidget {
           ),
           dropdownColor: Theme.of(context).colorScheme.surface,
           items: _statuses
-              .map((s) => DropdownMenuItem(
-                    value: s,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: _colorFor(s),
-                            shape: BoxShape.circle,
-                          ),
+              .map(
+                (s) => DropdownMenuItem(
+                  value: s,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: _colorFor(s),
+                          shape: BoxShape.circle,
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          s[0].toUpperCase() + s.substring(1),
-                          style: TextStyle(
-                            color: _colorFor(s),
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        s[0].toUpperCase() + s.substring(1),
+                        style: TextStyle(
+                          color: _colorFor(s),
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
                         ),
-                      ],
-                    ),
-                  ))
+                      ),
+                    ],
+                  ),
+                ),
+              )
               .toList(),
           onChanged: (v) {
             if (v != null) onChanged(v);
@@ -978,7 +998,9 @@ class _FilterChip extends StatelessWidget {
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: 0.15) : theme.colorScheme.surface,
+          color: selected
+              ? color.withValues(alpha: 0.15)
+              : theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: selected ? color : theme.colorScheme.outlineVariant,

@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/widgets/offline_banner.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_toast.dart';
 import 'attendance_session_detail_screen.dart';
 
 // ─── Enums & Models ──────────────────────────────────────────────────────────
@@ -295,27 +298,18 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen>
       await ApiService().saveAttendanceMarks(sessionId, marks);
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _todaySessionId != null
-                ? 'Attendance updated successfully'
-                : 'Attendance submitted successfully',
-          ),
-          backgroundColor: AppColors.success,
-        ),
+      AppToast.success(
+        context,
+        _todaySessionId != null
+            ? 'Attendance updated successfully'
+            : 'Attendance submitted successfully',
       );
 
       await _loadSession();
       await _loadHistory();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to save attendance: $e'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      AppToast.error(context, userMessage(e, fallback: 'Failed to save attendance: '));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -403,7 +397,10 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen>
       color: theme.colorScheme.surface,
       child: OfflineBanner(
         child: _loadingClasses
-            ? const Center(child: CircularProgressIndicator())
+            ? const Padding(
+                padding: EdgeInsets.all(16),
+                child: SkeletonListTiles(count: 7),
+              )
             : _classError != null
             ? _buildError(_classError!, _loadClasses)
             : _classOfferings.isEmpty
@@ -616,7 +613,9 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen>
                             Container(
                               padding: const EdgeInsets.all(6),
                               decoration: BoxDecoration(
-                                color: AppColors.success.withValues(alpha: 0.15),
+                                color: AppColors.success.withValues(
+                                  alpha: 0.15,
+                                ),
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
@@ -692,13 +691,16 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen>
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: theme.colorScheme.primary,
                                 side: BorderSide(
-                                    color: theme.colorScheme.primary
-                                        .withValues(alpha: 0.5)),
+                                  color: theme.colorScheme.primary.withValues(
+                                    alpha: 0.5,
+                                  ),
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(10),
                                 ),
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 10),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                ),
                               ),
                             ),
                           ),
@@ -1355,8 +1357,8 @@ class _StudentAttendanceTileState extends State<_StudentAttendanceTile> {
     final theme = Theme.of(context);
     final student = widget.student;
     final readOnly = widget.readOnly;
-    final hasNote = student.status == AttendanceStatus.excused &&
-        student.note.isNotEmpty;
+    final hasNote =
+        student.status == AttendanceStatus.excused && student.note.isNotEmpty;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
@@ -1420,7 +1422,8 @@ class _StudentAttendanceTileState extends State<_StudentAttendanceTile> {
                     icon: Icons.check_circle_outline,
                     color: AppColors.success,
                     selected: student.status == AttendanceStatus.present,
-                    onTap: () => widget.onStatusChanged(AttendanceStatus.present),
+                    onTap: () =>
+                        widget.onStatusChanged(AttendanceStatus.present),
                   ),
                   const SizedBox(width: 6),
                   _StatusButton(
@@ -1436,7 +1439,8 @@ class _StudentAttendanceTileState extends State<_StudentAttendanceTile> {
                     icon: Icons.cancel_outlined,
                     color: AppColors.error,
                     selected: student.status == AttendanceStatus.absent,
-                    onTap: () => widget.onStatusChanged(AttendanceStatus.absent),
+                    onTap: () =>
+                        widget.onStatusChanged(AttendanceStatus.absent),
                   ),
                   const SizedBox(width: 6),
                   _StatusButton(
@@ -1444,7 +1448,8 @@ class _StudentAttendanceTileState extends State<_StudentAttendanceTile> {
                     icon: Icons.note_outlined,
                     color: AppColors.secondary,
                     selected: student.status == AttendanceStatus.excused,
-                    onTap: () => widget.onStatusChanged(AttendanceStatus.excused),
+                    onTap: () =>
+                        widget.onStatusChanged(AttendanceStatus.excused),
                   ),
                 ],
               ),
@@ -1454,18 +1459,24 @@ class _StudentAttendanceTileState extends State<_StudentAttendanceTile> {
                 onTap: () => setState(() => _noteExpanded = !_noteExpanded),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 7),
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.secondary.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                        color: AppColors.secondary.withValues(alpha: 0.25)),
+                      color: AppColors.secondary.withValues(alpha: 0.25),
+                    ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.info_outline,
-                          size: 14, color: AppColors.secondary),
+                      Icon(
+                        Icons.info_outline,
+                        size: 14,
+                        color: AppColors.secondary,
+                      ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
