@@ -24,6 +24,9 @@ class ChatMessageModel {
   final String? replyToId;
   final String? replyToText;
   final String? replyToSender;
+  
+  // Reactions: emoji -> list of user IDs
+  final Map<String, List<String>> reactions;
 
   const ChatMessageModel({
     required this.id,
@@ -45,6 +48,7 @@ class ChatMessageModel {
     this.replyToId,
     this.replyToText,
     this.replyToSender,
+    this.reactions = const {},
   });
 
   factory ChatMessageModel.fromJson(Map<String, dynamic> json) {
@@ -84,7 +88,15 @@ class ChatMessageModel {
       replyToId: json['replyToId'] as String?,
       replyToText: (json['replyTo'] as Map<String, dynamic>?)?['text'] as String?,
       replyToSender: (json['replyTo'] as Map<String, dynamic>?)?['senderName'] as String?,
+      reactions: _parseReactions(json['reactions']),
     );
+  }
+  
+  static Map<String, List<String>> _parseReactions(dynamic raw) {
+    if (raw == null) return {};
+    final map = raw as Map<String, dynamic>;
+    return map.map((emoji, users) => 
+      MapEntry(emoji, (users as List).cast<String>()));
   }
 
   Map<String, dynamic> toJson() => {
@@ -107,6 +119,7 @@ class ChatMessageModel {
         'replyToId': replyToId,
         'replyToText': replyToText,
         'replyToSender': replyToSender,
+        'reactions': reactions,
       };
 
   ChatMessageModel copyWith({
@@ -129,6 +142,7 @@ class ChatMessageModel {
     String? replyToId,
     String? replyToText,
     String? replyToSender,
+    Map<String, List<String>>? reactions,
   }) =>
       ChatMessageModel(
         id: id ?? this.id,
@@ -150,7 +164,14 @@ class ChatMessageModel {
         replyToId: replyToId ?? this.replyToId,
         replyToText: replyToText ?? this.replyToText,
         replyToSender: replyToSender ?? this.replyToSender,
+        reactions: reactions ?? this.reactions,
       );
+  
+  // Reaction helpers
+  int getReactionCount(String emoji) => reactions[emoji]?.length ?? 0;
+  bool hasUserReacted(String emoji, String userId) => 
+      reactions[emoji]?.contains(userId) ?? false;
+  List<String> get allEmojis => reactions.keys.toList();
 }
 
 class MessageReadReceipt {

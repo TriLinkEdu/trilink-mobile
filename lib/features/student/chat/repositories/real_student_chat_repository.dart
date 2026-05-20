@@ -309,6 +309,14 @@ class RealStudentChatRepository implements StudentChatRepository {
   }
 
   @override
+  Future<void> toggleReaction(String conversationId, String messageId, String emoji) async {
+    await _api.post(
+      '${ApiConstants.conversationMessages(conversationId)}/$messageId/reactions',
+      data: {'emoji': emoji},
+    );
+  }
+
+  @override
   Future<ChatMessageModel> sendFileMessage(
     String conversationId,
     String filePath,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -521,6 +522,14 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              leading: const Icon(Icons.add_reaction_outlined),
+              title: const Text('React'),
+              onTap: () {
+                Navigator.pop(context);
+                _showReactionPicker(message);
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.reply),
               title: const Text('Reply'),
               onTap: () {
@@ -601,6 +610,21 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
             child: const Text('Delete'),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showReactionPicker(ChatMessageModel message) {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => SizedBox(
+        height: 300,
+        child: EmojiPicker(
+          onEmojiSelected: (category, emoji) {
+            context.read<ChatConversationCubit>().toggleReaction(message.id, emoji.emoji);
+            Navigator.pop(context);
+          },
+        ),
       ),
     );
   }

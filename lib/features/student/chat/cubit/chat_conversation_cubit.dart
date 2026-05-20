@@ -200,6 +200,15 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
     }
   }
 
+  Future<void> toggleReaction(String messageId, String emoji) async {
+    if (state.status != ConversationStatus.loaded) return;
+    try {
+      await _repository.toggleReaction(conversationId, messageId, emoji);
+    } catch (e) {
+      emit(state.copyWith(errorMessage: 'Failed to add reaction'));
+    }
+  }
+
   void setReplyingTo(ChatMessageModel? message) => emit(state.copyWith(replyingTo: message));
 
   void cancelReply() => emit(state.copyWith(replyingTo: null));

@@ -249,6 +249,24 @@ class GroupChatBubble extends StatelessWidget {
                               : theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
+                      // Reactions
+                      if (message.reactions.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 4,
+                          children: message.allEmojis.map((emoji) {
+                            final count = message.getReactionCount(emoji);
+                            return Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text('$emoji $count', style: const TextStyle(fontSize: 12)),
+                            );
+                          }).toList(),
+                        ),
+                      ],
                     ],
                   ),
                   ),

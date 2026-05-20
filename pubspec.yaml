@@ -51,8 +51,7 @@ dependencies:
   pdfx: ^2.9.1
   syncfusion_flutter_pdf: ^26.2.14
   syncfusion_flutter_core: ^26.2.14
-  sqflite: ^2.3.3
-  connectivity_plus: ^6.1.1
+  emoji_picker_flutter: ^1.6.3
 
 dev_dependencies:
   flutter_test:
