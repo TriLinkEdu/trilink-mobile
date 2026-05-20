@@ -74,3 +74,69 @@
 - ❌ Push notifications missing
 
 **Recommendation:** Push notifications can be added later. The core real-time chat is fully functional!
+
+
+---
+
+# Phase 2 Progress
+
+## Task 1: Message Edit/Delete ✅ COMPLETE
+
+**Status:** Fully implemented!
+
+### Implementation:
+- ✅ `editMessage()` and `deleteMessage()` in repository
+- ✅ Cubit methods for edit/delete
+- ✅ Long-press menu on messages
+- ✅ Edit dialog with text input
+- ✅ Delete confirmation dialog
+- ✅ Backend endpoints verified (PATCH/DELETE `/conversations/:id/messages/:msgId`)
+
+---
+
+## Task 2: Reply/Quote Messages ✅ COMPLETE
+
+**Status:** Fully implemented!
+
+### Implementation:
+- ✅ Reply fields added to `ChatMessageModel` (replyToId, replyToText, replyToSender)
+- ✅ `setReplyingTo()` and `clearReplyingTo()` in cubit
+- ✅ Reply preview above input area
+- ✅ Reply preview in message bubble
+- ✅ Backend field mapping fixed (nested `replyTo` object with `text` and `senderName`)
+
+---
+
+## Task 3: File Attachments ✅ ALREADY WORKING
+
+**Status:** Fully implemented!
+
+### Implementation:
+- ✅ File picker integration
+- ✅ `sendFileMessage()` in cubit
+- ✅ File display in bubble with icon, name, size
+- ✅ Download on tap
+
+---
+
+## Task 4: Backend Field Verification ✅ COMPLETE
+
+**Status:** All endpoints verified and fixed!
+
+### Fixes:
+- ✅ Edit message uses `text` field (not `content`)
+- ✅ Reply fields parsed from nested `replyTo.text` and `replyTo.senderName`
+- ✅ Send message uses `replyToId` parameter
+
+---
+
+## Summary
+
+**Phase 2 Status: 100% Complete (4/4 tasks)**
+
+- ✅ Edit/delete messages working
+- ✅ Reply/quote messages working
+- ✅ File attachments working
+- ✅ Backend integration verified
+
+**Next:** Phase 3 - Polish & UX improvements
