@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 
 /// Parent → Student mastery snapshot
 /// (`GET /reports/students/:studentId/mastery`).
@@ -66,7 +67,10 @@ class _StudentMasteryScreenState extends State<StudentMasteryScreen> {
         ),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 5, showAvatar: false),
+            )
           : _error != null
           ? Center(child: Text(_error!))
           : RefreshIndicator(

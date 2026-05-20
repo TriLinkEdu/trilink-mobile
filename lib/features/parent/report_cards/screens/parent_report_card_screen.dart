@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
 import '../../../../core/routes/route_names.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../shared/widgets/role_page_background.dart';
 
 /// Parent → per-term report card for a child
 /// (`GET /report-cards/student/:studentId/term/:termId`).
@@ -118,136 +121,460 @@ class _ParentReportCardScreenState extends State<ParentReportCardScreen> {
             ),
         ],
       ),
-      body: Column(
-        children: [
-          if (_terms.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: DropdownButtonFormField<String>(
-                value: _termId,
-                decoration: const InputDecoration(
-                  labelText: 'Term',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: _terms
-                    .map(
-                      (t) => DropdownMenuItem(
-                        value: t['id'] as String?,
-                        child: Text(t['name'] as String? ?? 'Term'),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) {
-                  setState(() => _termId = v);
-                  _load();
-                },
-              ),
-            ),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null
-                ? Center(child: Text(_error!))
-                : RefreshIndicator(
-                    onRefresh: _load,
-                    child: ListView(
-                      padding: const EdgeInsets.all(12),
-                      children: [
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Overall',
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${_data['overallPercent'] ?? '-'}%  •  ${_data['overallLetterGrade'] ?? '-'}',
-                                  style: theme.textTheme.titleMedium,
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'Attendance: ${attendance['attendancePercent'] ?? '-'}%  '
-                                  '(${attendance['present'] ?? 0}/${attendance['total'] ?? 0} days)',
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
+      body: RolePageBackground(
+        flavor: RoleThemeFlavor.parent,
+        child: Column(
+          children: [
+            if (_terms.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: theme.colorScheme.outlineVariant),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButtonFormField<String>(
+                      value: _termId,
+                      decoration: InputDecoration(
+                        labelText: 'Select Term',
+                        border: InputBorder.none,
+                        prefixIcon: Icon(
+                          Icons.calendar_today_outlined,
+                          size: 16,
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
-                        const SizedBox(height: 12),
-                        ...subjects.map(_subjectCard),
-                        const SizedBox(height: 12),
-                        if (remark.isNotEmpty)
-                          Card(
-                            color: theme.colorScheme.surfaceContainerHighest,
-                            child: Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Homeroom remark',
-                                    style: theme.textTheme.labelLarge?.copyWith(
-                                      color: theme.colorScheme.primary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(remark['remark']?.toString() ?? '—'),
-                                  if ((remark['conductGrade']?.toString() ?? '')
-                                      .isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 8),
-                                      child: Text(
-                                        'Conduct: ${remark['conductGrade']}',
-                                      ),
-                                    ),
-                                ],
-                              ),
+                        isDense: true,
+                      ),
+                      items: _terms
+                          .map(
+                            (t) => DropdownMenuItem(
+                              value: t['id'] as String?,
+                              child: Text(t['name'] as String? ?? 'Term'),
                             ),
-                          ),
-                      ],
+                          )
+                          .toList(),
+                      onChanged: (v) {
+                        setState(() => _termId = v);
+                        _load();
+                      },
                     ),
                   ),
+                ),
+              ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: _loading
+                  ? const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: SkeletonListTiles(count: 6, showAvatar: false),
+                    )
+                  : _error != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.wifi_off_rounded,
+                              size: 48,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              _error!,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            ElevatedButton.icon(
+                              onPressed: _load,
+                              icon: const Icon(Icons.refresh, size: 16),
+                              label: const Text('Retry'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        children: [
+                          _buildOverallCard(theme, attendance),
+                          const SizedBox(height: 16),
+                          if (subjects.isNotEmpty)
+                            ...subjects.map(_subjectCard).toList(),
+                          if (subjects.isEmpty)
+                            Center(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 32,
+                                ),
+                                child: Text(
+                                  'No subject data for this term.',
+                                  style: TextStyle(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          const SizedBox(height: 8),
+                          if (remark.isNotEmpty)
+                            _buildRemarkCard(theme, remark),
+                        ],
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOverallCard(ThemeData theme, Map attendance) {
+    final pctRaw = _data['overallPercent'];
+    final pct = pctRaw is num ? pctRaw.toDouble() : null;
+    final letter = _data['overallLetterGrade']?.toString() ?? '-';
+    final attPct = attendance['attendancePercent'];
+    final present = attendance['present'] ?? 0;
+    final total = attendance['total'] ?? 0;
+
+    Color scoreColor = theme.colorScheme.onSurface;
+    if (pct != null) {
+      if (pct >= 80)
+        scoreColor = AppColors.success;
+      else if (pct >= 60)
+        scoreColor = AppColors.warning;
+      else
+        scoreColor = AppColors.error;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: theme.shadowColor.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Overall Performance',
+            style: TextStyle(
+              fontSize: 13,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                pct != null ? '${pct.toStringAsFixed(0)}%' : '--',
+                style: TextStyle(
+                  fontSize: 48,
+                  fontWeight: FontWeight.bold,
+                  color: scoreColor,
+                ),
+              ),
+              const SizedBox(width: 12),
+              if (letter != '-')
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scoreColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    letter,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: scoreColor,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.calendar_today_outlined,
+                  size: 14,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Attendance: ${attPct != null ? '$attPct%' : '-'}  ($present/$total days)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
+  Widget _buildRemarkCard(ThemeData theme, Map remark) {
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.2),
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: theme.shadowColor.withValues(alpha: 0.03),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.rate_review_outlined,
+                  color: AppColors.primary,
+                  size: 16,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Homeroom Remark',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            remark['remark']?.toString() ?? '—',
+            style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface),
+          ),
+          if ((remark['conductGrade']?.toString() ?? '').isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.success.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                'Conduct: ${remark['conductGrade']}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.success,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _subjectCard(Map<String, dynamic> s) {
+    final theme = Theme.of(context);
     final summary = (s['summary'] as Map?) ?? const {};
     final entries = ((s['entries'] as List?) ?? const [])
         .whereType<Map<String, dynamic>>()
         .toList();
-    return Card(
+    final avgPct = summary['averagePercent'] as num?;
+    final letter = summary['letterGrade']?.toString() ?? '';
+
+    Color scoreColor = theme.colorScheme.onSurface;
+    if (avgPct != null) {
+      if (avgPct >= 80)
+        scoreColor = AppColors.success;
+      else if (avgPct >= 60)
+        scoreColor = AppColors.warning;
+      else
+        scoreColor = AppColors.error;
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: theme.shadowColor.withValues(alpha: 0.03),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: ExpansionTile(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        collapsedShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
         title: Text(
           s['subjectName']?.toString() ?? '-',
-          style: const TextStyle(fontWeight: FontWeight.w600),
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+            color: theme.colorScheme.onSurface,
+          ),
         ),
-        subtitle: Text(
-          'Avg ${summary['averagePercent'] ?? '-'}%  •  ${summary['letterGrade'] ?? '-'}',
-        ),
-        children: entries
-            .map(
-              (e) => ListTile(
-                dense: true,
-                title: Text(e['title']?.toString() ?? '-'),
-                subtitle: Text('${e['type'] ?? '-'}'),
-                trailing: Text(
-                  '${e['score'] ?? '—'}/${e['maxScore'] ?? '-'}  '
-                  '(${e['percent'] ?? '-'}%)',
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Row(
+            children: [
+              Text(
+                avgPct != null ? '${avgPct.toStringAsFixed(0)}%' : '--',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: scoreColor,
                 ),
               ),
-            )
-            .toList(),
+              if (letter.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scoreColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    letter,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: scoreColor,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        children: entries.isEmpty
+            ? [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    'No grade entries',
+                    style: TextStyle(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ]
+            : entries.map((e) {
+                final score = e['score'];
+                final maxScore = e['maxScore'] ?? e['maxPoints'] ?? 100;
+                final pct = e['percent'] as num?;
+                Color c = theme.colorScheme.onSurface;
+                if (pct != null) {
+                  c = pct >= 80
+                      ? AppColors.success
+                      : pct >= 60
+                      ? AppColors.warning
+                      : AppColors.error;
+                }
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              e['title']?.toString() ?? '-',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                            Text(
+                              (e['type']?.toString() ?? '').toUpperCase(),
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        score != null ? '$score/$maxScore' : '—',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: c,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
       ),
     );
   }

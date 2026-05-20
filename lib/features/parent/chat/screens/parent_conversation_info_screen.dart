@@ -2,7 +2,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/models/conversation_summary.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../features/auth/services/auth_service.dart';
 
 class ParentConversationInfoScreen extends StatefulWidget {
@@ -42,30 +46,29 @@ class _ParentConversationInfoScreenState
       _error = null;
     });
     try {
-      final results = await Future.wait([
-        ApiService().getConversationMembers(widget.conversationId),
-        ApiService().getConversationMedia(widget.conversationId),
-        ApiService().getConversation(widget.conversationId),
-      ]);
+      // /conversations/:id/members and /media both return 404 on this backend.
+      // Members are embedded directly in the conversation object.
+      final convRaw = await ApiService().getConversation(widget.conversationId);
 
-      final rawMembers = results[0] as List<dynamic>;
-      final mediaRaw = results[1] as List<dynamic>;
-      final convRaw = results[2] as Map<String, dynamic>;
-
-      final members = rawMembers
-          .map((m) => ConversationMember.fromJson(m as Map<String, dynamic>))
-          .toList();
-
-      // For direct conversations, find the other user (NOT current user)
-      final currentUserId = AuthService().currentUser?.id ?? '';
       final convMembers = (convRaw['members'] as List<dynamic>? ?? [])
           .cast<Map<String, dynamic>>();
       final convParticipants = (convRaw['participants'] as List<dynamic>? ?? [])
           .cast<Map<String, dynamic>>();
-      final all = [...convMembers, ...convParticipants];
+      final allRaw = [...convMembers, ...convParticipants];
 
+      final seen = <String>{};
+      final members = <ConversationMember>[];
+      for (final m in allRaw) {
+        final id = m['id'] as String? ?? m['userId'] as String? ?? '';
+        if (id.isNotEmpty && seen.add(id)) {
+          members.add(ConversationMember.fromJson(m));
+        }
+      }
+
+      // For direct conversations, find the other user (NOT current user)
+      final currentUserId = AuthService().currentUser?.id ?? '';
       String? otherUserId;
-      for (final m in all) {
+      for (final m in allRaw) {
         final id = m['id'] as String? ?? m['userId'] as String? ?? '';
         if (id.isNotEmpty && id != currentUserId) {
           otherUserId = id;
@@ -82,13 +85,13 @@ class _ParentConversationInfoScreenState
         _otherUserId = otherUserId;
         _isBlocked = isBlocked;
         _blockedMe = blockedMe;
-        _media = mediaRaw;
+        _media = [];
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -97,22 +100,12 @@ class _ParentConversationInfoScreenState
   Future<void> _toggleBlock() async {
     // Validate other user ID exists and is not empty
     if (_otherUserId == null || _otherUserId!.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to block: User information missing'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppToast.error(context, 'Unable to block: user information missing.');
       return;
     }
 
     if (_blockedMe) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('You are blocked by this user'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppToast.warning(context, 'You are blocked by this user.');
       return;
     }
 
@@ -144,25 +137,21 @@ class _ParentConversationInfoScreenState
     );
     if (confirmed != true) return;
     try {
+      final wasBlocked = _isBlocked;
       if (_isBlocked) {
         await ApiService().unblockUser(_otherUserId!);
       } else {
         await ApiService().blockUser(_otherUserId!);
       }
       if (!mounted) return;
-      setState(() => _isBlocked = !_isBlocked);
-
-      final message = _isBlocked
-          ? 'User blocked successfully'
-          : 'User unblocked successfully';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: Colors.green),
-      );
+      final message = wasBlocked
+          ? 'User unblocked successfully'
+          : 'User blocked successfully';
+      AppToast.success(context, message);
+      await _loadData();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed: $e'), backgroundColor: AppColors.error),
-      );
+      AppToast.error(context, userMessage(e, fallback: 'Failed: '));
     }
   }
 
@@ -191,7 +180,10 @@ class _ParentConversationInfoScreenState
         centerTitle: true,
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 4),
+            )
           : _error != null
           ? Center(
               child: Column(
@@ -202,9 +194,12 @@ class _ParentConversationInfoScreenState
                     style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 12),
-                  ElevatedButton(
+                  AppButton(
+                    label: 'Retry',
+                    icon: Icons.refresh,
                     onPressed: _loadData,
-                    child: const Text('Retry'),
+                    width: 140,
+                    size: ButtonSize.small,
                   ),
                 ],
               ),
@@ -370,7 +365,7 @@ class _ParentConversationInfoScreenState
                       final type = item?['mediaType'] as String? ?? '';
                       return Container(
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceVariant,
+                          color: theme.colorScheme.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Center(

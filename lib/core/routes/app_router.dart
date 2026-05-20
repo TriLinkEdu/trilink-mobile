@@ -56,7 +56,6 @@ import '../../features/parent/reports/screens/report_comparison_screen.dart';
 import '../../features/parent/upcoming/screens/parent_upcoming_screen.dart';
 import '../../features/parent/report_cards/screens/parent_report_card_screen.dart';
 import '../../features/parent/report_cards/screens/parent_yearly_report_card_screen.dart';
-import '../../features/parent/student_info/screens/student_mastery_screen.dart';
 import '../../features/shared/screens/theme_customization_screen.dart';
 import '../../features/shared/screens/route_not_found_screen.dart';
 import '../../features/shared/screens/global_search_screen.dart';
@@ -323,14 +322,6 @@ class AppRouter {
           builder: (_) => ParentYearlyReportCardScreen(
             studentId: args?['studentId'] ?? '',
             academicYearId: args?['academicYearId'] ?? '',
-            childName: args?['childName'],
-          ),
-        );
-      case RouteNames.parentMastery:
-        final args = settings.arguments as Map<String, String>?;
-        return MaterialPageRoute(
-          builder: (_) => StudentMasteryScreen(
-            studentId: args?['studentId'] ?? '',
             childName: args?['childName'],
           ),
         );

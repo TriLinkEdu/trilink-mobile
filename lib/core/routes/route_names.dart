@@ -120,7 +120,6 @@ class RouteNames {
   static const String parentUpcoming = '/parent/upcoming';
   static const String parentReportCard = '/parent/report-card';
   static const String parentYearlyReportCard = '/parent/report-card/yearly';
-  static const String parentMastery = '/parent/mastery';
 
   // Shared
   static const String themeCustomization = '/settings/theme-customization';

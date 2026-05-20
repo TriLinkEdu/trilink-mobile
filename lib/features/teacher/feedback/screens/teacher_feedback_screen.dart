@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 
 class TeacherFeedbackScreen extends StatefulWidget {
   const TeacherFeedbackScreen({super.key});
@@ -62,7 +66,7 @@ class _TeacherFeedbackScreenState extends State<TeacherFeedbackScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -186,69 +190,40 @@ class _TeacherFeedbackScreenState extends State<TeacherFeedbackScreen>
                   ],
                 ),
                 const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: submitting
-                        ? null
-                        : () async {
-                            final msg = messageCtrl.text.trim();
-                            if (msg.isEmpty) return;
-                            setModalState(() => submitting = true);
-                            try {
-                              await ApiService().submitFeedback({
-                                'category': 'school',
-                                'message': msg,
-                                'isAnonymous': isAnonymous,
-                              });
-                              if (!ctx.mounted) return;
-                              Navigator.pop(ctx);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: const Text(
-                                    'Feedback sent to school administration',
-                                  ),
-                                  backgroundColor: Colors.green,
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
-                              _load();
-                            } catch (e) {
-                              setModalState(() => submitting = false);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Failed to send: $e'),
-                                  backgroundColor: Theme.of(
-                                    context,
-                                  ).colorScheme.error,
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
-                            }
-                          },
-                    icon: submitting
-                        ? SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Theme.of(context).colorScheme.onPrimary,
-                            ),
-                          )
-                        : const Icon(Icons.send_rounded, size: 18),
-                    label: const Text(
-                      'Send Feedback',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
+                AppButton(
+                  loading: submitting,
+                  onPressed: submitting
+                      ? null
+                      : () async {
+                          final msg = messageCtrl.text.trim();
+                          if (msg.isEmpty) {
+                            AppToast.warning(
+                              context,
+                              'Please write a message first.',
+                            );
+                            return;
+                          }
+                          setModalState(() => submitting = true);
+                          try {
+                            await ApiService().submitFeedback({
+                              'category': 'school',
+                              'message': msg,
+                              'isAnonymous': isAnonymous,
+                            });
+                            if (!ctx.mounted) return;
+                            Navigator.pop(ctx);
+                            AppToast.success(
+                              context,
+                              'Feedback sent to school administration.',
+                            );
+                            _load();
+                          } catch (e) {
+                            setModalState(() => submitting = false);
+                            AppToast.error(context, userMessage(e, fallback: 'Failed to send: '));
+                          }
+                        },
+                  label: 'Send Feedback',
+                  icon: Icons.send_rounded,
                 ),
               ],
             ),
@@ -396,7 +371,10 @@ class _TeacherFeedbackScreenState extends State<TeacherFeedbackScreen>
 
   Widget _buildBody(ThemeData theme) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonListTiles(count: 5),
+      );
     }
 
     if (_error != null) {

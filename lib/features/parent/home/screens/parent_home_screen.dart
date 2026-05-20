@@ -3,6 +3,9 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/utils/app_exit_helper.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../../features/auth/services/auth_service.dart';
 import '../../../shared/widgets/role_page_background.dart';
 import '../../dashboard/screens/parent_dashboard_screen.dart';
@@ -42,6 +45,10 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
+      AppToast.error(
+        context,
+        userMessage(e, fallback: 'Failed to load your children.'),
+      );
     }
   }
 
@@ -125,7 +132,10 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
   Widget _buildHomeBody(String firstName) {
     return SafeArea(
       child: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(20),
+              child: SkeletonScreen(showStats: false, listCount: 4),
+            )
           : Column(
               children: [
                 _buildHeader(),
@@ -142,7 +152,7 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
   Widget _buildHeader() {
     final theme = Theme.of(context);
     final user = AuthService().currentUser;
-    
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       child: Row(
@@ -152,19 +162,17 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
           CircleAvatar(
             radius: 20,
             backgroundColor: theme.colorScheme.primaryContainer,
-            backgroundImage: (user?.profileImageFileId != null &&
+            backgroundImage:
+                (user?.profileImageFileId != null &&
                     user!.profileImageFileId!.isNotEmpty)
                 ? NetworkImage(
-                    '${ApiConstants.fileBaseUrl}/api/files/${user.profileImageFileId}/download',
+                    '${ApiConstants.fileBaseUrl}/files/${user.profileImageFileId}/download',
                   )
                 : null,
-            child: (user?.profileImageFileId == null ||
+            child:
+                (user?.profileImageFileId == null ||
                     user!.profileImageFileId!.isEmpty)
-                ? Icon(
-                    Icons.person,
-                    size: 24,
-                    color: theme.colorScheme.primary,
-                  )
+                ? Icon(Icons.person, size: 24, color: theme.colorScheme.primary)
                 : null,
           ),
           Text(
@@ -205,10 +213,7 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
                 color: AppColors.error,
                 shape: BoxShape.circle,
               ),
-              constraints: const BoxConstraints(
-                minWidth: 18,
-                minHeight: 18,
-              ),
+              constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
               child: Text(
                 _unreadCount > 99 ? '99+' : '$_unreadCount',
                 style: TextStyle(

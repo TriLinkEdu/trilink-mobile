@@ -2,10 +2,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/services/socket_service.dart';
 import '../../../../core/models/conversation_summary.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../features/auth/services/auth_service.dart';
 import 'parent_message_view_screen.dart';
 
 class ParentChatScreen extends StatefulWidget {
@@ -35,8 +40,9 @@ class _ParentChatScreenState extends State<ParentChatScreen>
     _tabController = TabController(length: 2, vsync: this);
     _loadData();
 
-    _convUpdateSub =
-        SocketService().conversationUpdateStream.listen(_onConversationUpdate);
+    _convUpdateSub = SocketService().conversationUpdateStream.listen(
+      _onConversationUpdate,
+    );
     _msgNewSub = SocketService().messageNewStream.listen(_onMessageNew);
     SocketService().setPresence('online');
   }
@@ -91,8 +97,8 @@ class _ParentChatScreenState extends State<ParentChatScreen>
 
       if (!mounted) return;
 
-      final users = results[0] as List<dynamic>;
-      final convRaw = results[1] as List<dynamic>;
+      final users = results[0];
+      final convRaw = results[1];
 
       final List<_ContactUser> admins = [];
       final List<_ContactUser> teachers = [];
@@ -117,10 +123,14 @@ class _ParentChatScreenState extends State<ParentChatScreen>
         _conversations = conversations;
         _loading = false;
       });
+
+      for (final conv in conversations) {
+        SocketService().joinConversation(conv.id);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -171,24 +181,23 @@ class _ParentChatScreenState extends State<ParentChatScreen>
     } catch (e) {
       if (!mounted) return;
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to start conversation: $e'),
-          backgroundColor: Colors.red,
-        ),
+      AppToast.error(
+        context,
+        userMessage(e, fallback: 'Failed to start conversation: '),
       );
     }
   }
 
   Future<void> _openConversation(ConversationSummary conv) async {
     setState(() => _openConversationId = conv.id);
+    final currentUserId = AuthService().currentUser?.id ?? '';
 
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ParentMessageViewScreen(
           conversationId: conv.id,
-          teacherName: conv.title,
+          teacherName: conv.displayTitle(currentUserId),
           subject: '',
         ),
       ),
@@ -216,7 +225,10 @@ class _ParentChatScreenState extends State<ParentChatScreen>
             _buildTabBar(),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: SkeletonListTiles(count: 6),
+                    )
                   : _error != null
                   ? Center(
                       child: Column(
@@ -227,9 +239,12 @@ class _ParentChatScreenState extends State<ParentChatScreen>
                             style: const TextStyle(color: AppColors.error),
                           ),
                           const SizedBox(height: 12),
-                          ElevatedButton(
+                          AppButton(
+                            label: 'Retry',
+                            icon: Icons.refresh,
                             onPressed: _loadData,
-                            child: const Text('Retry'),
+                            width: 140,
+                            size: ButtonSize.small,
                           ),
                         ],
                       ),
@@ -383,10 +398,10 @@ class _ParentChatScreenState extends State<ParentChatScreen>
           if (recentConvs.isNotEmpty) ...[
             _sectionLabel('RECENT'),
             const SizedBox(height: 8),
-            ...recentConvs.map((c) => _ConversationTile(
-                  conv: c,
-                  onTap: () => _openConversation(c),
-                )),
+            ...recentConvs.map(
+              (c) =>
+                  _ConversationTile(conv: c, onTap: () => _openConversation(c)),
+            ),
             const SizedBox(height: 16),
             _sectionLabel('ALL ADMINS'),
             const SizedBox(height: 8),
@@ -398,15 +413,18 @@ class _ParentChatScreenState extends State<ParentChatScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.admin_panel_settings_outlined,
-                        size: 48,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    Icon(
+                      Icons.admin_panel_settings_outlined,
+                      size: 48,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                     const SizedBox(height: 12),
-                    Text('No administrators available',
-                        style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant)),
+                    Text(
+                      'No administrators available',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -441,10 +459,10 @@ class _ParentChatScreenState extends State<ParentChatScreen>
           if (recentConvs.isNotEmpty) ...[
             _sectionLabel('RECENT'),
             const SizedBox(height: 8),
-            ...recentConvs.map((c) => _ConversationTile(
-                  conv: c,
-                  onTap: () => _openConversation(c),
-                )),
+            ...recentConvs.map(
+              (c) =>
+                  _ConversationTile(conv: c, onTap: () => _openConversation(c)),
+            ),
             const SizedBox(height: 16),
             _sectionLabel('ALL TEACHERS'),
             const SizedBox(height: 8),
@@ -456,15 +474,18 @@ class _ParentChatScreenState extends State<ParentChatScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.school_outlined,
-                        size: 48,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    Icon(
+                      Icons.school_outlined,
+                      size: 48,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                     const SizedBox(height: 12),
-                    Text('No teachers available',
-                        style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant)),
+                    Text(
+                      'No teachers available',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -723,6 +744,8 @@ class _ConversationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final unread = conv.unreadCount;
+    final currentUserId = AuthService().currentUser?.id ?? '';
+    final displayName = conv.displayTitle(currentUserId);
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -751,7 +774,7 @@ class _ConversationTile extends StatelessWidget {
               radius: 22,
               backgroundColor: AppColors.primary.withValues(alpha: 0.12),
               child: Text(
-                conv.title.isNotEmpty ? conv.title[0].toUpperCase() : '?',
+                displayName.isNotEmpty ? displayName[0].toUpperCase() : '?',
                 style: const TextStyle(
                   color: AppColors.primary,
                   fontWeight: FontWeight.bold,
@@ -768,7 +791,7 @@ class _ConversationTile extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          conv.title,
+                          displayName,
                           style: TextStyle(
                             fontWeight: unread > 0
                                 ? FontWeight.w700
@@ -811,7 +834,9 @@ class _ConversationTile extends StatelessWidget {
                         if (unread > 0)
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: AppColors.primary,
                               borderRadius: BorderRadius.circular(10),

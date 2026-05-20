@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/offline_banner.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../chat/screens/parent_message_view_screen.dart';
+import '../../chat/screens/parent_child_chat_history_screen.dart';
 import 'parent_subject_list_screen.dart';
 import 'parent_subject_detail_screen.dart';
 import 'parent_teachers_screen.dart';
-import '../../chat/screens/parent_child_chat_history_screen.dart';
 import 'parent_results_screen.dart';
 import '../../reports/screens/weekly_report_screen.dart';
 import '../../../shared/widgets/role_page_background.dart';
@@ -106,7 +110,7 @@ class _ParentStudentInfoScreenState extends State<ParentStudentInfoScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -140,7 +144,10 @@ class _ParentStudentInfoScreenState extends State<ParentStudentInfoScreen> {
       body: RolePageBackground(
         flavor: RoleThemeFlavor.parent,
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const SingleChildScrollView(
+                padding: EdgeInsets.all(20),
+                child: SkeletonScreen(showStats: true, listCount: 4),
+              )
             : _error != null
             ? _buildError()
             : RefreshIndicator(
@@ -1053,13 +1060,7 @@ class _ParentStudentInfoScreenState extends State<ParentStudentInfoScreen> {
     } catch (e) {
       if (!mounted) return;
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not open chat: $e'),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppToast.error(context, userMessage(e, fallback: 'Could not open chat: '));
     }
   }
 }

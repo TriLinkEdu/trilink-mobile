@@ -1,121 +1,75 @@
 import 'package:flutter/material.dart';
-import '../../../../core/di/injection_container.dart';
-import '../../../../core/widgets/error_widget.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../shared/widgets/student_page_background.dart';
-import '../models/chat_models.dart';
-import '../repositories/student_chat_repository.dart';
 
-class BlockedUsersScreen extends StatefulWidget {
+class BlockedUsersScreen extends StatelessWidget {
   const BlockedUsersScreen({super.key});
 
   @override
-  State<BlockedUsersScreen> createState() => _BlockedUsersScreenState();
-}
-
-class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
-  final _repository = sl<StudentChatRepository>();
-  bool _loading = true;
-  List<BlockedUserModel> _blocked = [];
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadBlocked();
-  }
-
-  Future<void> _loadBlocked() async {
-    setState(() => _loading = true);
-    try {
-      final data = await _repository.fetchBlockedUsers();
-      setState(() {
-        _blocked = data;
-        _loading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
-    }
-  }
-
-  Future<void> _unblock(BlockedUserModel user) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Unblock User?'),
-        content: Text('Unblock ${user.blockedName ?? 'this user'}?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text('Unblock'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      try {
-        await _repository.unblockUser(user.blockedId);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('User unblocked')),
-        );
-        _loadBlocked();
-      } catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to unblock')),
-        );
-      }
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text('Blocked Users'),
+        title: const Text('Blocked Users'),
+        backgroundColor: theme.colorScheme.surface,
+        elevation: 0,
+        foregroundColor: theme.colorScheme.onSurface,
       ),
       body: StudentPageBackground(
-        child: _loading
-            ? Center(child: CircularProgressIndicator())
-            : _error != null
-                ? AppErrorWidget(message: _error!, onRetry: _loadBlocked)
-                : _blocked.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.block, size: 64, color: Colors.grey),
-                            SizedBox(height: 16),
-                            Text('No blocked users'),
-                          ],
-                        ),
-                      )
-                    : ListView.builder(
-                        padding: EdgeInsets.all(16),
-                        itemCount: _blocked.length,
-                        itemBuilder: (context, index) {
-                          final user = _blocked[index];
-                          return Card(
-                            margin: EdgeInsets.only(bottom: 12),
-                            child: ListTile(
-                              leading: CircleAvatar(
-                                child: Text(user.blockedName?[0] ?? 'U'),
-                              ),
-                              title: Text(user.blockedName ?? 'Unknown'),
-                              trailing: OutlinedButton(
-                                onPressed: () => _unblock(user),
-                                child: Text('Unblock'),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.block_outlined,
+                    size: 48,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'Block by Conversation',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'To block someone, open their conversation, tap the info icon (\u2139\ufe0f), and select "Block".',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: theme.colorScheme.onSurfaceVariant,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.arrow_back, size: 16),
+                  label: const Text('Go Back'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(color: AppColors.primary),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

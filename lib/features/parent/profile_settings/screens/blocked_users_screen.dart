@@ -1,105 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/services/api_service.dart';
-import '../../../../features/auth/services/auth_service.dart';
 
-class BlockedUsersScreen extends StatefulWidget {
+class BlockedUsersScreen extends StatelessWidget {
   const BlockedUsersScreen({super.key});
-
-  @override
-  State<BlockedUsersScreen> createState() => _BlockedUsersScreenState();
-}
-
-class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
-  bool _loading = true;
-  String? _error;
-  List<Map<String, dynamic>> _blockedUsers = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _loadBlockedUsers();
-  }
-
-  Future<void> _loadBlockedUsers() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final raw = await ApiService().getBlockedUsers();
-      final users = raw.cast<Map<String, dynamic>>().toList();
-      if (!mounted) return;
-      setState(() {
-        _blockedUsers = users;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      // For 403 or other permission errors, show empty list instead of error
-      setState(() {
-        _blockedUsers = [];
-        _error = null;
-        _loading = false;
-      });
-    }
-  }
-
-  Future<void> _unblockUser(Map<String, dynamic> user) async {
-    final userId =
-        user['id'] as String? ??
-        user['blockedId'] as String? ??
-        user['userId'] as String?;
-    if (userId == null) return;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Unblock User'),
-        content: Text(
-          'Unblock this user? They will be able to message you again.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Unblock'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-
-    try {
-      await ApiService().unblockUser(userId);
-      if (!mounted) return;
-      setState(
-        () => _blockedUsers.removeWhere((u) {
-          final id = u['id'] ?? u['blockedId'] ?? u['userId'];
-          return id == userId;
-        }),
-      );
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('User unblocked')));
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to unblock: $e'),
-          backgroundColor: AppColors.error,
-        ),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -125,101 +28,60 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
         ),
         centerTitle: true,
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _error!,
-                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton(
-                    onPressed: _loadBlockedUsers,
-                    child: const Text('Retry'),
-                  ),
-                ],
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.block_outlined,
+                  size: 48,
+                  color: AppColors.primary,
+                ),
               ),
-            )
-          : _blockedUsers.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.check_circle,
-                    size: 48,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'No blocked users',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Users you block won\'t be able to message you',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 20),
+              Text(
+                'Block by Conversation',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: theme.colorScheme.onSurface,
+                ),
               ),
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: _blockedUsers.length,
-              itemBuilder: (_, i) {
-                final user = _blockedUsers[i];
-                final name =
-                    '${user['firstName'] ?? ''} ${user['lastName'] ?? ''}'
-                        .trim();
-                final role = user['role'] as String? ?? 'User';
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(12),
+              const SizedBox(height: 12),
+              Text(
+                'To block someone, open their conversation, tap the info icon, and select "Block".',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: theme.colorScheme.onSurfaceVariant,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 24),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back, size: 16),
+                label: const Text('Go Back'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: const BorderSide(color: AppColors.primary),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: AppColors.error.withValues(alpha: 0.12),
-                      child: Icon(Icons.block, color: AppColors.error),
-                    ),
-                    title: Text(
-                      name.isNotEmpty ? name : 'Unknown User',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                    subtitle: Text(
-                      role.toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    trailing: IconButton(
-                      icon: Icon(
-                        Icons.close,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      onPressed: () => _unblockUser(user),
-                      tooltip: 'Unblock',
-                    ),
-                  ),
-                );
-              },
-            ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

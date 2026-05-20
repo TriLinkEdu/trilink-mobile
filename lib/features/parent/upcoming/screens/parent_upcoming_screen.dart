@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../shared/widgets/role_page_background.dart';
 
 /// Parent → consolidated "Upcoming" view for a child
 /// (`GET /parent-students/children/:studentId/upcoming`).
@@ -53,6 +56,7 @@ class _ParentUpcomingScreenState extends State<ParentUpcomingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final summary = (_data['summary'] as Map?) ?? const {};
     final exams = ((_data['exams'] as List?) ?? const [])
         .whereType<Map<String, dynamic>>()
@@ -60,77 +64,254 @@ class _ParentUpcomingScreenState extends State<ParentUpcomingScreen> {
     final assignments = ((_data['assignments'] as List?) ?? const [])
         .whereType<Map<String, dynamic>>()
         .toList();
+
     return Scaffold(
       appBar: AppBar(
-          title: Text(widget.childName?.isNotEmpty == true
-              ? 'Upcoming — ${widget.childName}'
-              : 'Upcoming')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(_error!, textAlign: TextAlign.center),
-                ))
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      _SummaryCard(summary: summary),
-                      const SizedBox(height: 20),
-                      _SectionHeader(
-                        title: 'Exams',
-                        count: exams.length,
-                      ),
-                      if (exams.isEmpty)
-                        const _EmptyHint('No upcoming exams.'),
-                      ...exams.map(_examTile),
-                      const SizedBox(height: 20),
-                      _SectionHeader(
-                        title: 'Assignments',
-                        count: assignments.length,
-                      ),
-                      if (assignments.isEmpty)
-                        const _EmptyHint('No outstanding assignments.'),
-                      ...assignments.map(_assignmentTile),
-                    ],
-                  ),
+        backgroundColor: theme.colorScheme.surface,
+        elevation: 0,
+        leading: Navigator.canPop(context)
+            ? IconButton(
+                icon: Icon(
+                  Icons.arrow_back_ios_new,
+                  color: theme.colorScheme.onSurface,
+                  size: 20,
                 ),
+                onPressed: () => Navigator.pop(context),
+              )
+            : null,
+        title: Text(
+          widget.childName?.isNotEmpty == true
+              ? 'Upcoming — ${widget.childName}'
+              : 'Upcoming',
+          style: TextStyle(
+            color: theme.colorScheme.onSurface,
+            fontWeight: FontWeight.bold,
+            fontSize: 17,
+          ),
+        ),
+        centerTitle: true,
+      ),
+      body: RolePageBackground(
+        flavor: RoleThemeFlavor.parent,
+        child: _loading
+            ? const Padding(
+                padding: EdgeInsets.all(16),
+                child: SkeletonListTiles(count: 6, showAvatar: false),
+              )
+            : _error != null
+            ? _buildError()
+            : RefreshIndicator(
+                onRefresh: _load,
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    _SummaryCard(summary: summary),
+                    const SizedBox(height: 20),
+                    _SectionHeader(
+                      title: 'Exams',
+                      count: exams.length,
+                      icon: Icons.assignment_outlined,
+                      color: AppColors.error,
+                    ),
+                    const SizedBox(height: 8),
+                    if (exams.isEmpty)
+                      const _EmptyHint('No upcoming exams.')
+                    else
+                      ...exams.map(_examTile),
+                    const SizedBox(height: 20),
+                    _SectionHeader(
+                      title: 'Assignments',
+                      count: assignments.length,
+                      icon: Icons.task_alt_outlined,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(height: 8),
+                    if (assignments.isEmpty)
+                      const _EmptyHint('No outstanding assignments.')
+                    else
+                      ...assignments.map(_assignmentTile),
+                    const SizedBox(height: 20),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.wifi_off_rounded,
+              size: 48,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: _load,
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('Retry'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _examTile(Map<String, dynamic> e) {
-    return Card(
-      child: ListTile(
-        title: Text(e['title']?.toString() ?? '(untitled)'),
-        subtitle: Text(
-          [
-            if ((e['subjectName']?.toString() ?? '').isNotEmpty)
-              e['subjectName'],
-            if ((e['gradeName']?.toString() ?? '').isNotEmpty) e['gradeName'],
-            if ((e['opensAt']?.toString() ?? '').isNotEmpty)
-              'Opens ${e['opensAt'].toString().split('T').first}',
-          ].whereType<String>().join(' • '),
+    final theme = Theme.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: theme.shadowColor.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.assignment_outlined,
+                color: AppColors.error,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    e['title']?.toString() ?? '(untitled)',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    [
+                      if ((e['subjectName']?.toString() ?? '').isNotEmpty)
+                        e['subjectName'],
+                      if ((e['opensAt']?.toString() ?? '').isNotEmpty)
+                        'Opens ${e['opensAt'].toString().split('T').first}',
+                    ].whereType<String>().join(' • '),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            _StatusChip(status: e['status']?.toString() ?? 'upcoming'),
+          ],
         ),
-        trailing: _StatusChip(status: e['status']?.toString() ?? 'upcoming'),
       ),
     );
   }
 
   Widget _assignmentTile(Map<String, dynamic> a) {
-    return Card(
-      child: ListTile(
-        title: Text(a['title']?.toString() ?? '(untitled)'),
-        subtitle: Text(
-          [
-            if ((a['subjectName']?.toString() ?? '').isNotEmpty)
-              a['subjectName'],
-            if ((a['deadline']?.toString() ?? '').isNotEmpty)
-              'Due ${a['deadline'].toString().split('T').first}',
-          ].whereType<String>().join(' • '),
+    final theme = Theme.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: theme.shadowColor.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.task_alt_outlined,
+                color: AppColors.primary,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    a['title']?.toString() ?? '(untitled)',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    [
+                      if ((a['subjectName']?.toString() ?? '').isNotEmpty)
+                        a['subjectName'],
+                      if ((a['deadline']?.toString() ?? '').isNotEmpty)
+                        'Due ${a['deadline'].toString().split('T').first}',
+                    ].whereType<String>().join(' • '),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            _StatusChip(status: a['status']?.toString() ?? 'pending'),
+          ],
         ),
-        trailing: _StatusChip(status: a['status']?.toString() ?? 'pending'),
       ),
     );
   }
@@ -143,41 +324,89 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    Widget cell(String label, dynamic value) {
+
+    Widget cell(String label, dynamic value, Color color) {
       return Expanded(
         child: Column(
           children: [
-            Text('${value ?? 0}',
-                style: theme.textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              '${value ?? 0}',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
+            ),
             const SizedBox(height: 2),
-            Text(label,
-                style: theme.textTheme.labelSmall
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                color: theme.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+              ),
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
       );
     }
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            Row(children: [
-              cell('Exams', summary['examsTotal']),
-              cell('Upcoming', summary['examsUpcoming']),
-              cell('Missed', summary['examsMissed']),
-            ]),
-            const Divider(),
-            Row(children: [
-              cell('Assignments', summary['assignmentsTotal']),
-              cell('Pending', summary['assignmentsPending']),
-              cell('Overdue', summary['assignmentsOverdue']),
-            ]),
-          ],
-        ),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: theme.shadowColor.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              cell('Total Exams', summary['examsTotal'], AppColors.error),
+              _VerticalDivider(),
+              cell('Upcoming', summary['examsUpcoming'], AppColors.warning),
+              _VerticalDivider(),
+              cell(
+                'Missed',
+                summary['examsMissed'],
+                theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+          Divider(height: 20, color: theme.colorScheme.outlineVariant),
+          Row(
+            children: [
+              cell(
+                'Assignments',
+                summary['assignmentsTotal'],
+                AppColors.primary,
+              ),
+              _VerticalDivider(),
+              cell('Pending', summary['assignmentsPending'], AppColors.warning),
+              _VerticalDivider(),
+              cell('Overdue', summary['assignmentsOverdue'], AppColors.error),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VerticalDivider extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 1,
+      height: 36,
+      color: Theme.of(context).colorScheme.outlineVariant,
     );
   }
 }
@@ -211,9 +440,14 @@ class _StatusChip extends StatelessWidget {
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Text(status,
-          style: TextStyle(
-              color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+      child: Text(
+        status,
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }
@@ -221,24 +455,54 @@ class _StatusChip extends StatelessWidget {
 class _SectionHeader extends StatelessWidget {
   final String title;
   final int count;
-  const _SectionHeader({required this.title, required this.count});
+  final IconData icon;
+  final Color color;
+  const _SectionHeader({
+    required this.title,
+    required this.count,
+    required this.icon,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Text(title,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(width: 8),
-          Text('($count)',
-              style: TextStyle(color: Theme.of(context).colorScheme.outline)),
-        ],
-      ),
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, size: 16, color: color),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: theme.colorScheme.onSurface,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            '$count',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

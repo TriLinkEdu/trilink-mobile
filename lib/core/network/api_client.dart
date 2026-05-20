@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import '../constants/api_constants.dart';
 import '../services/storage_service.dart';
+import '../services/socket_service.dart';
 import '../services/sync_queue_service.dart';
 import '../services/telemetry_service.dart';
 import 'api_exceptions.dart';
@@ -95,6 +96,8 @@ class ApiClient {
             await _storage.saveUser(data['user'] as Map<String, dynamic>);
           }
           _isRefreshing = false;
+          // Reconnect socket with the new token
+          SocketService().connect(data['accessToken'] as String);
           final opts = err.requestOptions;
           opts.headers['Authorization'] = 'Bearer ${data['accessToken']}';
           final retry = await dio.fetch(opts);
@@ -179,10 +182,13 @@ class ApiClient {
     try {
       final res = await dio.get(path, queryParameters: queryParameters);
       if (res.data is List) return res.data as List<dynamic>;
-      // Handle wrapped responses like {"data": [...], "meta": {...}}
+      // Handle wrapped responses: {"data":[...]}, {"messages":[...]},
+      // {"items":[...]}, {"results":[...]}
       if (res.data is Map<String, dynamic>) {
-        final payload = res.data['data'];
-        if (payload is List) return payload;
+        for (final key in ['data', 'messages', 'items', 'results']) {
+          final payload = res.data[key];
+          if (payload is List) return payload;
+        }
       }
       return [];
     } on DioException catch (e) {

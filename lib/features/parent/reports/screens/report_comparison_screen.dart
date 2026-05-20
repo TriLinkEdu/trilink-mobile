@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
 class ReportComparisonScreen extends StatefulWidget {
@@ -60,7 +62,7 @@ class _ReportComparisonScreenState extends State<ReportComparisonScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -74,7 +76,10 @@ class _ReportComparisonScreenState extends State<ReportComparisonScreen> {
       body: RolePageBackground(
         flavor: RoleThemeFlavor.parent,
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Padding(
+                padding: EdgeInsets.all(16),
+                child: SkeletonListTiles(count: 5, showAvatar: false),
+              )
             : _error != null
             ? Center(
                 child: Column(

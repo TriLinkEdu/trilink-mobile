@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
 class ParentSubjectDetailScreen extends StatefulWidget {
@@ -170,7 +171,10 @@ class _ParentSubjectDetailScreenState extends State<ParentSubjectDetailScreen>
 
   Widget _buildGradesTab() {
     if (_loadingGrades) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonListTiles(count: 5, showAvatar: false),
+      );
     }
 
     if (_gradesError != null) {
@@ -184,6 +188,14 @@ class _ParentSubjectDetailScreenState extends State<ParentSubjectDetailScreen>
     // Apply type filter
     final entries = _gradeTypeFilter == 'all'
         ? allEntries
+        : _gradeTypeFilter == 'other'
+        ? allEntries.where((e) {
+            final t = (e['type'] as String? ?? '').toLowerCase();
+            return t != 'exam' &&
+                t != 'quiz' &&
+                t != 'assignment' &&
+                t != 'project';
+          }).toList()
         : allEntries
               .where(
                 (e) =>
@@ -208,6 +220,13 @@ class _ParentSubjectDetailScreenState extends State<ParentSubjectDetailScreen>
           (e) => (e['type'] as String? ?? '').toLowerCase() == 'assignment',
         )
         .length;
+    final projectCount = allEntries
+        .where((e) => (e['type'] as String? ?? '').toLowerCase() == 'project')
+        .length;
+    final otherCount = allEntries.where((e) {
+      final t = (e['type'] as String? ?? '').toLowerCase();
+      return t != 'exam' && t != 'quiz' && t != 'assignment' && t != 'project';
+    }).length;
 
     return RefreshIndicator(
       onRefresh: _loadGrades,
@@ -259,6 +278,24 @@ class _ParentSubjectDetailScreenState extends State<ParentSubjectDetailScreen>
                     AppColors.primary,
                     () => setState(() => _gradeTypeFilter = 'assignment'),
                   ),
+                  const SizedBox(width: 8),
+                  _buildFilterChip(
+                    'Projects',
+                    'project',
+                    _gradeTypeFilter,
+                    projectCount,
+                    AppColors.subjectPurple,
+                    () => setState(() => _gradeTypeFilter = 'project'),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildFilterChip(
+                    'Other',
+                    'other',
+                    _gradeTypeFilter,
+                    otherCount,
+                    AppColors.subjectTeal,
+                    () => setState(() => _gradeTypeFilter = 'other'),
+                  ),
                 ],
               ),
             ),
@@ -291,7 +328,10 @@ class _ParentSubjectDetailScreenState extends State<ParentSubjectDetailScreen>
 
   Widget _buildAttendanceTab() {
     if (_loadingAttendance) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonListTiles(count: 5, showAvatar: false),
+      );
     }
 
     if (_attendanceError != null) {

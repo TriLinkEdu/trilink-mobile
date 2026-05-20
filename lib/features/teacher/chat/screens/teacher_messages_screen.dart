@@ -2,9 +2,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/models/conversation_summary.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/services/socket_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/constants/api_constants.dart';
+import '../../../../features/auth/services/auth_service.dart';
 import 'create_group_screen.dart';
 import 'teacher_chat_conversation_screen.dart';
 
@@ -26,7 +28,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
   String _searchQuery = '';
 
   // Presence map: userId → isOnline
-  Map<String, bool> _presenceMap = {};
+  final Map<String, bool> _presenceMap = {};
 
   // Real-time stream subscriptions
   StreamSubscription? _msgNewSub;
@@ -39,15 +41,17 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
     _loadData();
 
     // Subscribe to real-time events
     _msgNewSub = SocketService().messageNewStream.listen(_onMessageNew);
-    _convUpdateSub =
-        SocketService().conversationUpdateStream.listen(_onConversationUpdate);
-    _presenceSub =
-        SocketService().presenceUpdateStream.listen(_onPresenceUpdate);
+    _convUpdateSub = SocketService().conversationUpdateStream.listen(
+      _onConversationUpdate,
+    );
+    _presenceSub = SocketService().presenceUpdateStream.listen(
+      _onPresenceUpdate,
+    );
 
     // Announce presence
     SocketService().setPresence('online');
@@ -75,14 +79,13 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
     if (idx == -1) return;
 
     setState(() {
-      _conversations[idx] =
-          _conversations[idx].copyWith(
-            unreadCount: _conversations[idx].unreadCount + 1,
-            lastMessageText: event['text'] as String? ??
-                _conversations[idx].lastMessageText,
-            lastMessageAt: event['createdAt'] as String? ??
-                _conversations[idx].lastMessageAt,
-          );
+      _conversations[idx] = _conversations[idx].copyWith(
+        unreadCount: _conversations[idx].unreadCount + 1,
+        lastMessageText:
+            event['text'] as String? ?? _conversations[idx].lastMessageText,
+        lastMessageAt:
+            event['createdAt'] as String? ?? _conversations[idx].lastMessageAt,
+      );
     });
   }
 
@@ -124,15 +127,18 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
       if (!mounted) return;
       setState(() {
         _conversations = raw
-            .map((c) =>
-                ConversationSummary.fromJson(c as Map<String, dynamic>))
+            .map((c) => ConversationSummary.fromJson(c as Map<String, dynamic>))
             .toList();
         _loading = false;
       });
+
+      for (final conversation in _conversations) {
+        SocketService().joinConversation(conversation.id);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -151,36 +157,47 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
     final filtered = _filteredConversations;
 
     // Helper: get all user roles from a conversation's member/participant data
-    List<String> _memberRoles(ConversationSummary c) {
+    List<String> memberRoles(ConversationSummary c) {
       final all = [...c.participants, ...c.members];
       return all.map((m) => m.role.toLowerCase()).toList();
     }
 
     switch (type) {
+      case 'recent':
+        final sorted = List<ConversationSummary>.from(filtered);
+        sorted.sort((a, b) {
+          final aTime = a.lastMessageAt ?? '';
+          final bTime = b.lastMessageAt ?? '';
+          return bTime.compareTo(aTime);
+        });
+        return sorted;
+
       case 'student':
         return filtered.where((c) {
           if (c.type != 'direct') return false;
-          final roles = _memberRoles(c);
+          final roles = memberRoles(c);
           // Has a student role member
           if (roles.contains('student')) return true;
           // No parent/admin role — default direct chats go to Students
           if (!roles.contains('parent') &&
               !roles.contains('admin') &&
-              !roles.contains('superadmin')) return true;
+              !roles.contains('superadmin')) {
+            return true;
+          }
           return false;
         }).toList();
 
       case 'parent':
         return filtered.where((c) {
           if (c.type != 'direct') return false;
-          final roles = _memberRoles(c);
+          final roles = memberRoles(c);
           return roles.contains('parent');
         }).toList();
 
       case 'admin':
         return filtered.where((c) {
           if (c.type != 'direct') return false;
-          final roles = _memberRoles(c);
+          final roles = memberRoles(c);
           return roles.contains('admin') || roles.contains('superadmin');
         }).toList();
 
@@ -234,6 +251,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
               child: TabBarView(
                 controller: _tabController,
                 children: [
+                  _buildChatList('recent'),
                   _buildChatList('student'),
                   _buildChatList('parent'),
                   _buildChatList('admin'),
@@ -260,6 +278,11 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
 
   Widget _buildHeader() {
     final theme = Theme.of(context);
+    final user = AuthService().currentUser;
+    final initials = user != null
+        ? '${user.firstName.isNotEmpty ? user.firstName[0] : ''}${user.lastName.isNotEmpty ? user.lastName[0] : ''}'
+              .toUpperCase()
+        : '?';
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
       child: Row(
@@ -284,9 +307,14 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
           ),
           CircleAvatar(
             radius: 20,
-            backgroundColor: theme.colorScheme.surfaceContainerLow,
-            backgroundImage: const NetworkImage(
-              'https://i.pravatar.cc/80?img=32',
+            backgroundColor: AppColors.primary.withValues(alpha: 0.15),
+            child: Text(
+              initials,
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+              ),
             ),
           ),
         ],
@@ -321,6 +349,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
           ),
           labelPadding: const EdgeInsets.symmetric(horizontal: 16),
           tabs: [
+            _buildTab(Icons.access_time_outlined, 'Recent'),
             _buildTab(Icons.school_outlined, 'Students'),
             _buildTab(Icons.people_outline, 'Parents'),
             _buildTab(Icons.admin_panel_settings_outlined, 'Admin'),
@@ -346,8 +375,9 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
           decoration: InputDecoration(
             hintText: 'Search students, parents, or groups...',
             hintStyle: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 14),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 14,
+            ),
             prefixIcon: Icon(
               Icons.search,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -411,8 +441,9 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
                 child: Text(
                   'No conversations yet',
                   style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 15),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 15,
+                  ),
                 ),
               ),
             ),
@@ -442,6 +473,8 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
 
   Widget _buildConversationTile(ConversationSummary summary) {
     final isGroup = summary.type == 'group';
+    final currentUserId = AuthService().currentUser?.id ?? '';
+    final displayName = summary.displayTitle(currentUserId);
     final members = summary.members.isNotEmpty
         ? summary.members
         : summary.participants;
@@ -466,7 +499,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
           context,
           MaterialPageRoute(
             builder: (_) => TeacherChatConversationScreen(
-              threadName: summary.title,
+              threadName: displayName,
               conversationId: summary.id,
             ),
           ),
@@ -476,8 +509,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
         final idx = _conversations.indexWhere((c) => c.id == summary.id);
         if (idx != -1 && mounted) {
           setState(() {
-            _conversations[idx] =
-                _conversations[idx].copyWith(unreadCount: 0);
+            _conversations[idx] = _conversations[idx].copyWith(unreadCount: 0);
             _openConversationId = null;
           });
         }
@@ -519,7 +551,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
                     children: [
                       Expanded(
                         child: Text(
-                          summary.title,
+                          displayName,
                           style: TextStyle(
                             fontWeight: unread > 0
                                 ? FontWeight.w700
@@ -535,8 +567,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
                         _timeAgo(summary.lastMessageAt),
                         style: TextStyle(
                           fontSize: 12,
-                          color:
-                              Theme.of(context).colorScheme.onSurfaceVariant,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -551,9 +582,9 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
                             fontSize: 13,
                             color: unread > 0
                                 ? Theme.of(context).colorScheme.onSurface
-                                : Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
+                                : Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                             fontWeight: unread > 0
                                 ? FontWeight.w500
                                 : FontWeight.normal,
@@ -566,7 +597,9 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
                         const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: AppColors.primary,
                             borderRadius: BorderRadius.circular(10),
@@ -600,7 +633,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
     if (isGroup) {
       return CircleAvatar(
         radius: 24,
-        backgroundColor: AppColors.primary.withOpacity(0.15),
+        backgroundColor: AppColors.primary.withValues(alpha: 0.15),
         child: Icon(Icons.group, color: AppColors.primary, size: 22),
       );
     }
@@ -611,10 +644,10 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
 
     if (imageFileId != null && imageFileId.isNotEmpty) {
       final imageUrl =
-          '${ApiConstants.fileBaseUrl}/api/files/$imageFileId/download';
+          '${ApiConstants.fileBaseUrl}/files/$imageFileId/download';
       return CircleAvatar(
         radius: 24,
-        backgroundColor: AppColors.primary.withOpacity(0.15),
+        backgroundColor: AppColors.primary.withValues(alpha: 0.15),
         backgroundImage: NetworkImage(imageUrl),
         onBackgroundImageError: (_, __) {},
         child: null,
@@ -624,12 +657,12 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
     // Fallback: initials avatar
     final initials = firstMember != null
         ? '${firstMember.firstName.isNotEmpty ? firstMember.firstName[0] : ''}${firstMember.lastName.isNotEmpty ? firstMember.lastName[0] : ''}'
-            .toUpperCase()
+              .toUpperCase()
         : '?';
 
     return CircleAvatar(
       radius: 24,
-      backgroundColor: AppColors.primary.withOpacity(0.15),
+      backgroundColor: AppColors.primary.withValues(alpha: 0.15),
       child: Text(
         initials,
         style: TextStyle(

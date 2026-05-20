@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 
 class TeacherCalendarScreen extends StatefulWidget {
   const TeacherCalendarScreen({super.key});
@@ -53,22 +56,21 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
       // Get current month date range
       final firstDay = DateTime(_currentMonth.year, _currentMonth.month, 1);
       final lastDay = DateTime(_currentMonth.year, _currentMonth.month + 1, 0);
-      
-      final from = '${firstDay.year}-${firstDay.month.toString().padLeft(2, '0')}-${firstDay.day.toString().padLeft(2, '0')}';
-      final to = '${lastDay.year}-${lastDay.month.toString().padLeft(2, '0')}-${lastDay.day.toString().padLeft(2, '0')}';
-      
-      final raw = await ApiService().getCalendarEvents(
-        from: from,
-        to: to,
-      );
-      
+
+      final from =
+          '${firstDay.year}-${firstDay.month.toString().padLeft(2, '0')}-${firstDay.day.toString().padLeft(2, '0')}';
+      final to =
+          '${lastDay.year}-${lastDay.month.toString().padLeft(2, '0')}-${lastDay.day.toString().padLeft(2, '0')}';
+
+      final raw = await ApiService().getCalendarEvents(from: from, to: to);
+
       setState(() {
         _allEvents = raw
             .map((e) => _CalendarEvent.fromJson(e as Map<String, dynamic>))
             .toList();
       });
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = userMessage(e));
     } finally {
       setState(() => _loading = false);
     }
@@ -95,7 +97,9 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
   void _showEventDialog({_CalendarEvent? existing}) {
     final isEdit = existing != null;
     final titleController = TextEditingController(text: existing?.title ?? '');
-    final locationController = TextEditingController(text: existing?.location ?? '');
+    final locationController = TextEditingController(
+      text: existing?.location ?? '',
+    );
     final types = ['Lecture', 'Meeting', 'Availability', 'Exam', 'Other'];
     String selectedType = isEdit
         ? (types.firstWhere(
@@ -164,20 +168,29 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
                       controller: titleController,
                       decoration: InputDecoration(
                         hintText: 'Event title',
-                        hintStyle: TextStyle(color: sheetTheme.colorScheme.onSurfaceVariant),
+                        hintStyle: TextStyle(
+                          color: sheetTheme.colorScheme.onSurfaceVariant,
+                        ),
                         filled: true,
-                        fillColor: sheetTheme.colorScheme.surfaceContainerLowest,
+                        fillColor:
+                            sheetTheme.colorScheme.surfaceContainerLowest,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: sheetTheme.colorScheme.outlineVariant),
+                          borderSide: BorderSide(
+                            color: sheetTheme.colorScheme.outlineVariant,
+                          ),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: sheetTheme.colorScheme.outlineVariant),
+                          borderSide: BorderSide(
+                            color: sheetTheme.colorScheme.outlineVariant,
+                          ),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: AppColors.primary),
+                          borderSide: const BorderSide(
+                            color: AppColors.primary,
+                          ),
                         ),
                       ),
                     ),
@@ -186,20 +199,29 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
                       controller: locationController,
                       decoration: InputDecoration(
                         hintText: 'Location / description',
-                        hintStyle: TextStyle(color: sheetTheme.colorScheme.onSurfaceVariant),
+                        hintStyle: TextStyle(
+                          color: sheetTheme.colorScheme.onSurfaceVariant,
+                        ),
                         filled: true,
-                        fillColor: sheetTheme.colorScheme.surfaceContainerLowest,
+                        fillColor:
+                            sheetTheme.colorScheme.surfaceContainerLowest,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: sheetTheme.colorScheme.outlineVariant),
+                          borderSide: BorderSide(
+                            color: sheetTheme.colorScheme.outlineVariant,
+                          ),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: sheetTheme.colorScheme.outlineVariant),
+                          borderSide: BorderSide(
+                            color: sheetTheme.colorScheme.outlineVariant,
+                          ),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: AppColors.primary),
+                          borderSide: const BorderSide(
+                            color: AppColors.primary,
+                          ),
                         ),
                       ),
                     ),
@@ -219,21 +241,30 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
                               ),
                               const SizedBox(height: 6),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: sheetTheme.colorScheme.surfaceContainerLowest,
+                                  color: sheetTheme
+                                      .colorScheme
+                                      .surfaceContainerLowest,
                                   borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: sheetTheme.colorScheme.outlineVariant),
+                                  border: Border.all(
+                                    color:
+                                        sheetTheme.colorScheme.outlineVariant,
+                                  ),
                                 ),
                                 child: DropdownButtonHideUnderline(
                                   child: DropdownButton<String>(
                                     value: selectedType,
                                     isExpanded: true,
                                     items: types
-                                        .map((e) => DropdownMenuItem(
-                                              value: e,
-                                              child: Text(e),
-                                            ))
+                                        .map(
+                                          (e) => DropdownMenuItem(
+                                            value: e,
+                                            child: Text(e),
+                                          ),
+                                        )
                                         .toList(),
                                     onChanged: (v) {
                                       setSheetState(() => selectedType = v!);
@@ -273,9 +304,14 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
                                     vertical: 14,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: sheetTheme.colorScheme.surfaceContainerLowest,
+                                    color: sheetTheme
+                                        .colorScheme
+                                        .surfaceContainerLowest,
                                     borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: sheetTheme.colorScheme.outlineVariant),
+                                    border: Border.all(
+                                      color:
+                                          sheetTheme.colorScheme.outlineVariant,
+                                    ),
                                   ),
                                   child: Text(
                                     startTime.format(ctx),
@@ -309,23 +345,23 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
                                       '${startTime.hour.toString().padLeft(2, '0')}:${startTime.minute.toString().padLeft(2, '0')}';
 
                                   if (isEdit) {
-                                    await ApiService().updateCalendarEvent(
-                                      existing.id,
-                                      {
-                                        'title': titleController.text.trim(),
-                                        'date': dateStr,
-                                        'time': timeStr,
-                                        'type': selectedType.toLowerCase(),
-                                        'description': locationController.text.trim(),
-                                      },
-                                    );
+                                    await ApiService()
+                                        .updateCalendarEvent(existing.id, {
+                                          'title': titleController.text.trim(),
+                                          'date': dateStr,
+                                          'time': timeStr,
+                                          'type': selectedType.toLowerCase(),
+                                          'description': locationController.text
+                                              .trim(),
+                                        });
                                   } else {
                                     await ApiService().createCalendarEvent({
                                       'title': titleController.text.trim(),
                                       'date': dateStr,
                                       'time': timeStr,
                                       'type': selectedType.toLowerCase(),
-                                      'description': locationController.text.trim(),
+                                      'description': locationController.text
+                                          .trim(),
                                     });
                                   }
                                   if (!ctx.mounted) return;
@@ -334,9 +370,7 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
                                 } catch (e) {
                                   setSheetState(() => submitting = false);
                                   if (!ctx.mounted) return;
-                                  ScaffoldMessenger.of(ctx).showSnackBar(
-                                    SnackBar(content: Text('Error: $e')),
-                                  );
+                                  AppToast.error(ctx, 'Error: $e');
                                 }
                               },
                         style: ElevatedButton.styleFrom(
@@ -400,9 +434,7 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
       _loadData();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error deleting event: $e')),
-      );
+      AppToast.error(context, userMessage(e, fallback: 'Error deleting event: '));
     }
   }
 
@@ -425,7 +457,10 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
       ),
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Padding(
+                padding: EdgeInsets.all(16),
+                child: SkeletonListTiles(count: 7, showAvatar: false),
+              )
             : _error != null
             ? Center(
                 child: Column(
@@ -440,7 +475,9 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
                     Text(
                       _error!,
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     OutlinedButton(
@@ -762,11 +799,13 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
               ),
             )
           else
-            ...events.map((e) => _EventCard(
-                  event: e,
-                  onEdit: () => _showEventDialog(existing: e),
-                  onDelete: () => _deleteEvent(e),
-                )),
+            ...events.map(
+              (e) => _EventCard(
+                event: e,
+                onEdit: () => _showEventDialog(existing: e),
+                onDelete: () => _deleteEvent(e),
+              ),
+            ),
         ],
       ),
     );
@@ -822,7 +861,7 @@ class _CalendarEvent {
     DateTime? parsedDate;
     final dateStr = json['date'] as String?;
     final timeStr = json['time'] as String?;
-    
+
     if (dateStr != null && dateStr.isNotEmpty) {
       if (timeStr != null && timeStr.isNotEmpty) {
         // Combine date and time: YYYY-MM-DD + HH:MM
@@ -862,11 +901,7 @@ class _EventCard extends StatelessWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
-  const _EventCard({
-    required this.event,
-    this.onEdit,
-    this.onDelete,
-  });
+  const _EventCard({required this.event, this.onEdit, this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -953,9 +988,16 @@ class _EventCard extends StatelessWidget {
                                 value: 'delete',
                                 child: Row(
                                   children: [
-                                    Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                                    Icon(
+                                      Icons.delete_outline,
+                                      size: 18,
+                                      color: Colors.red,
+                                    ),
                                     SizedBox(width: 8),
-                                    Text('Delete', style: TextStyle(color: Colors.red)),
+                                    Text(
+                                      'Delete',
+                                      style: TextStyle(color: Colors.red),
+                                    ),
                                   ],
                                 ),
                               ),

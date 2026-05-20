@@ -3,7 +3,10 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/routes/route_names.dart';
 import '../../../../core/widgets/offline_banner.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/utils/app_exit_helper.dart';
 import '../../../../features/auth/services/auth_service.dart';
@@ -95,7 +98,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -126,7 +129,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -190,7 +193,10 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
           child: OfflineBanner(
             child: SafeArea(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const SingleChildScrollView(
+                      padding: EdgeInsets.all(20),
+                      child: SkeletonScreen(showStats: true, listCount: 5),
+                    )
                   : _error != null
                   ? Center(
                       child: Column(
@@ -370,7 +376,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                       (user?.profileImageFileId != null &&
                           user!.profileImageFileId!.isNotEmpty)
                       ? NetworkImage(
-                          '${ApiConstants.fileBaseUrl}/api/files/${user.profileImageFileId}/download',
+                          '${ApiConstants.fileBaseUrl}/files/${user.profileImageFileId}/download',
                         )
                       : null,
                   child:
@@ -672,27 +678,6 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                   },
                 ),
                 _DrawerItem(
-                  icon: Icons.insights_outlined,
-                  label: 'Subject Mastery',
-                  onTap: () {
-                    Navigator.pop(context);
-                    final childId = _children.isNotEmpty
-                        ? (_children[_selectedChildIndex]['studentId']
-                                  as String? ??
-                              _children[_selectedChildIndex]['id'] as String? ??
-                              '')
-                        : '';
-                    Navigator.pushNamed(
-                      context,
-                      RouteNames.parentMastery,
-                      arguments: <String, String>{
-                        'studentId': childId,
-                        'childName': _childName,
-                      },
-                    );
-                  },
-                ),
-                _DrawerItem(
                   icon: Icons.assessment_outlined,
                   label: 'Weekly Report',
                   onTap: () {
@@ -788,8 +773,16 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     final attPercent = attOverall['attendancePercent'] as num?;
     final pendingAssignments =
         upcomingSummary['assignmentsPending'] as int? ?? 0;
-    final availableExams = upcomingSummary['examsAvailable'] as int? ?? 0;
-    final pendingTasks = pendingAssignments + availableExams;
+
+    // Count exams with status "available" or "upcoming"
+    final exams = (upcoming['exams'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>();
+    final upcomingAndAvailableExams = exams.where((exam) {
+      final status = exam['status'] as String? ?? '';
+      return status == 'available' || status == 'upcoming';
+    }).length;
+
+    final pendingTasks = pendingAssignments + upcomingAndAvailableExams;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

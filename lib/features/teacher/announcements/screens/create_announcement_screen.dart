@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 
 class CreateAnnouncementScreen extends StatefulWidget {
   final Map<String, dynamic>? existing;
@@ -247,38 +250,31 @@ class _CreateAnnouncementScreenState extends State<CreateAnnouncementScreen> {
 
       if (!mounted) return;
       final classCount = _selectedClassIds.length;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _isEdit
-                ? 'Announcement updated'
-                : _scheduleForLater
-                ? 'Scheduled for ${DateFormat('MMM d, h:mm a').format(_scheduledDateTime!)}'
-                : (!_allSelected && classCount > 1)
-                ? 'Sent to $classCount classes'
-                : 'Announcement sent!',
-          ),
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-        ),
+      AppToast.success(
+        context,
+        _isEdit
+            ? 'Announcement updated.'
+            : _scheduleForLater
+            ? 'Scheduled for ${DateFormat('MMM d, h:mm a').format(_scheduledDateTime!)}'
+            : (!_allSelected && classCount > 1)
+            ? 'Sent to $classCount classes.'
+            : 'Announcement sent!',
       );
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      _snack('Error: $e', isError: true);
+      AppToast.error(context, userMessage(e, fallback: 'Error: '));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
   }
 
   void _snack(String msg, {bool isError = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: isError ? AppColors.error : null,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    if (isError) {
+      AppToast.error(context, msg);
+    } else {
+      AppToast.info(context, msg);
+    }
   }
 
   String _classLabel(Map<String, dynamic> c) {
@@ -503,11 +499,9 @@ class _CreateAnnouncementScreenState extends State<CreateAnnouncementScreen> {
   Widget _buildClassChecklist() {
     final theme = Theme.of(context);
     if (_loadingClasses) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(12),
-          child: CircularProgressIndicator(),
-        ),
+      return const Padding(
+        padding: EdgeInsets.all(12),
+        child: SkeletonListTiles(count: 4, showAvatar: false),
       );
     }
     if (_classOfferings.isEmpty) {

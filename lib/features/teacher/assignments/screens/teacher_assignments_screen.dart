@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/routes/route_names.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 /// Teacher → list of assignments (`GET /assignments/teacher/mine`).
 ///
@@ -100,15 +103,11 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen> {
         await ApiService().unpublishAssignment(a['id'] as String);
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(publish ? 'Published.' : 'Unpublished.')),
-      );
+      AppToast.success(context, publish ? 'Published.' : 'Unpublished.');
       _refresh();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Failed: '));
     }
   }
 
@@ -136,9 +135,7 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen> {
       _refresh();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Delete failed: '));
     }
   }
 
@@ -178,7 +175,10 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen> {
           const Divider(height: 1),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: SkeletonListTiles(count: 6, showAvatar: false),
+                  )
                 : _error != null
                 ? Center(
                     child: Padding(

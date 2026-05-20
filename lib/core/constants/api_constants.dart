@@ -36,9 +36,9 @@ class ApiConstants {
   }
 
   static const String productionBaseUrl =
-      'https://trilink-backend-ms68.onrender.com/api';
+      'https://trilink-api-529400497723.us-central1.run.app/api';
   static const String productionDocsUrl =
-      'https://trilink-backend-ms68.onrender.com/api-docs';
+      'https://trilink-api-529400497723.us-central1.run.app/api-docs';
 
   // Optional override for special cases:
   // --dart-define=API_BASE_URL=...
@@ -54,13 +54,16 @@ class ApiConstants {
         : localBaseUrl;
   }
 
-  // WebSocket base URL (no /api suffix — Socket.IO connects at root)
+  // WebSocket base URL (no /api suffix — Socket.IO connects at root).
+  // Keep https:// scheme: socket_io_client maps https:// → secure WebSocket
+  // internally. Do NOT convert to wss:// as it breaks polling HTTP requests.
   static String get wsBaseUrl {
     final base = baseUrl;
     return base.endsWith('/api') ? base.substring(0, base.length - 4) : base;
   }
 
-  // Base URL for file downloads (preserves /api suffix since FilesController is behind it)
+  // Base URL for file downloads (includes /api suffix).
+  // Use with paths like /files/$id/download (NOT /api/files/...).
   static String get fileBaseUrl {
     const overrideUrl = String.fromEnvironment(
       'API_BASE_URL',
@@ -69,7 +72,6 @@ class ApiConstants {
     if (overrideUrl.isNotEmpty) {
       return overrideUrl;
     }
-
     if (environment == ApiEnvironment.production) {
       return productionBaseUrl;
     }

@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 
 class MediaGalleryScreen extends StatefulWidget {
   final String conversationId;
@@ -41,37 +42,18 @@ class _MediaGalleryScreenState extends State<MediaGalleryScreen>
       );
       if (!mounted) return;
 
-      // raw is a grouped object: { images: [...], videos: [...], audio: [...], files: [...] }
       List<Map<String, dynamic>> images = [];
       List<Map<String, dynamic>> files = [];
 
-      if (raw is List) {
-        // Flat list fallback
-        for (final item in raw) {
-          final m = item as Map<String, dynamic>;
-          final type = m['mediaType'] as String? ?? '';
-          if (type == 'image' || type == 'video') {
-            images.add(m);
-          } else {
-            files.add(m);
-          }
+      for (final item in raw) {
+        final m = item as Map<String, dynamic>;
+        final type = m['mediaType'] as String? ?? '';
+        if (type == 'image' || type == 'video') {
+          images.add(m);
+        } else {
+          files.add(m);
         }
-      } else if (raw is Map) {
-        final grouped = raw as Map<String, dynamic>;
-        images = [
-          ...(grouped['images'] as List<dynamic>? ?? [])
-              .cast<Map<String, dynamic>>(),
-          ...(grouped['videos'] as List<dynamic>? ?? [])
-              .cast<Map<String, dynamic>>(),
-        ];
-        files = [
-          ...(grouped['files'] as List<dynamic>? ?? [])
-              .cast<Map<String, dynamic>>(),
-          ...(grouped['audio'] as List<dynamic>? ?? [])
-              .cast<Map<String, dynamic>>(),
-        ];
       }
-
       setState(() {
         _images = images;
         _files = files;
@@ -86,7 +68,7 @@ class _MediaGalleryScreenState extends State<MediaGalleryScreen>
   String _mediaUrl(Map<String, dynamic> item) {
     final fileId = item['mediaFileId'] as String?;
     if (fileId != null && fileId.isNotEmpty) {
-      return '${ApiConstants.fileBaseUrl}/api/files/$fileId/download';
+      return '${ApiConstants.fileBaseUrl}/files/$fileId/download';
     }
     return item['mediaUrl'] as String? ?? '';
   }
@@ -126,7 +108,10 @@ class _MediaGalleryScreenState extends State<MediaGalleryScreen>
         ),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 7),
+            )
           : TabBarView(
               controller: _tabController,
               children: [_buildMediaGrid(), _buildFilesList()],

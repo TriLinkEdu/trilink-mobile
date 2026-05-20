@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 
 /// Teacher → Class ranking for a term
 /// (`GET /report-cards/class/:gradeId/:sectionId/term/:termId`).
@@ -105,10 +106,12 @@ class _ClassRankingScreenState extends State<ClassRankingScreen> {
                   isDense: true,
                 ),
                 items: _terms
-                    .map((t) => DropdownMenuItem(
-                          value: t['id'] as String?,
-                          child: Text(t['name'] as String? ?? 'Term'),
-                        ))
+                    .map(
+                      (t) => DropdownMenuItem(
+                        value: t['id'] as String?,
+                        child: Text(t['name'] as String? ?? 'Term'),
+                      ),
+                    )
                     .toList(),
                 onChanged: (v) {
                   setState(() => _termId = v);
@@ -118,35 +121,37 @@ class _ClassRankingScreenState extends State<ClassRankingScreen> {
             ),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: SkeletonListTiles(count: 7, showAvatar: false),
+                  )
                 : _error != null
-                    ? Center(child: Text(_error!))
-                    : students.isEmpty
-                        ? const Center(child: Text('No data for this term.'))
-                        : ListView.separated(
-                            padding: const EdgeInsets.all(12),
-                            itemCount: students.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 4),
-                            itemBuilder: (_, i) {
-                              final s = students[i];
-                              return Card(
-                                child: ListTile(
-                                  leading: CircleAvatar(
-                                    child: Text('${s['rank'] ?? '-'}'),
-                                  ),
-                                  title: Text(
-                                    '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}',
-                                  ),
-                                  subtitle: Text(
-                                    'Grade ${s['overallLetterGrade'] ?? '-'}  •  '
-                                    'Avg ${s['overallPercent'] ?? '-'}%  •  '
-                                    'Att ${s['attendancePercent'] ?? '-'}%',
-                                  ),
-                                ),
-                              );
-                            },
+                ? Center(child: Text(_error!))
+                : students.isEmpty
+                ? const Center(child: Text('No data for this term.'))
+                : ListView.separated(
+                    padding: const EdgeInsets.all(12),
+                    itemCount: students.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 4),
+                    itemBuilder: (_, i) {
+                      final s = students[i];
+                      return Card(
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            child: Text('${s['rank'] ?? '-'}'),
                           ),
+                          title: Text(
+                            '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}',
+                          ),
+                          subtitle: Text(
+                            'Grade ${s['overallLetterGrade'] ?? '-'}  •  '
+                            'Avg ${s['overallPercent'] ?? '-'}%  •  '
+                            'Att ${s['attendancePercent'] ?? '-'}%',
+                          ),
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import 'teacher_chat_conversation_screen.dart';
 
 class CreateGroupScreen extends StatefulWidget {
@@ -69,15 +72,11 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   Future<void> _createGroup() async {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a group name')),
-      );
+      AppToast.warning(context, 'Please enter a group name.');
       return;
     }
     if (_selectedIds.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select at least one member')),
-      );
+      AppToast.warning(context, 'Please select at least one member.');
       return;
     }
 
@@ -95,12 +94,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
 
       final conversationId = result['id'] as String? ?? '';
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Group created successfully'),
-          backgroundColor: Colors.green,
-        ),
-      );
+      AppToast.success(context, 'Group created successfully.');
 
       // Navigate directly into the new group conversation
       if (conversationId.isNotEmpty) {
@@ -119,9 +113,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _creating = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to create group: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Failed to create group: '));
     }
   }
 
@@ -290,11 +282,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
 
                   // User list
                   if (_loadingUsers)
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: CircularProgressIndicator(),
-                      ),
+                    const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: SkeletonListTiles(count: 6),
                     )
                   else if (_loadError != null)
                     Center(
@@ -393,7 +383,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           children: [
             CircleAvatar(
               radius: 20,
-              backgroundColor: color.withOpacity(0.16),
+              backgroundColor: color.withValues(alpha: 0.16),
               child: Text(
                 _initials(user),
                 style: TextStyle(
@@ -463,7 +453,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         color: theme.colorScheme.surface,
         boxShadow: [
           BoxShadow(
-            color: theme.shadowColor.withOpacity(0.14),
+            color: theme.shadowColor.withValues(alpha: 0.14),
             blurRadius: 8,
             offset: const Offset(0, -2),
           ),

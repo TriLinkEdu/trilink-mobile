@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 class TeacherNotificationsScreen extends StatefulWidget {
   const TeacherNotificationsScreen({super.key});
@@ -35,7 +39,7 @@ class _TeacherNotificationsScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -52,9 +56,7 @@ class _TeacherNotificationsScreenState
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to mark all read: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Failed to mark all read: '));
     }
   }
 
@@ -211,7 +213,10 @@ class _TeacherNotificationsScreenState
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonListTiles(count: 7),
+      );
     }
     if (_error != null) {
       return Center(
@@ -223,7 +228,13 @@ class _TeacherNotificationsScreenState
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
             const SizedBox(height: 12),
-            ElevatedButton(onPressed: _loadData, child: const Text('Retry')),
+            AppButton(
+              label: 'Retry',
+              icon: Icons.refresh,
+              onPressed: _loadData,
+              width: 140,
+              size: ButtonSize.small,
+            ),
           ],
         ),
       );

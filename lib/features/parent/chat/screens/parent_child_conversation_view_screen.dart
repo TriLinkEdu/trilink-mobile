@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/services/socket_service.dart';
 
 class ParentChildConversationViewScreen extends StatefulWidget {
   final String studentId;
@@ -27,17 +30,63 @@ class _ParentChildConversationViewScreenState
   String? _error;
   List<Map<String, dynamic>> _messages = [];
   final ScrollController _scrollController = ScrollController();
+  StreamSubscription? _msgSub;
+  StreamSubscription? _msgUpdateSub;
 
   @override
   void initState() {
     super.initState();
     _loadMessages();
+    if (widget.conversationId.isNotEmpty) {
+      _msgSub = SocketService().messageNewStream.listen(_onMessageEvent);
+      _msgUpdateSub = SocketService().messageUpdateStream.listen(
+        _onMessageEvent,
+      );
+      SocketService().joinConversation(widget.conversationId);
+    }
   }
 
   @override
   void dispose() {
+    _msgSub?.cancel();
+    _msgUpdateSub?.cancel();
+    if (widget.conversationId.isNotEmpty) {
+      SocketService().leaveConversation(widget.conversationId);
+    }
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onMessageEvent(Map<String, dynamic> event) {
+    final conversationId = event['conversationId'] as String?;
+    if (conversationId != widget.conversationId) return;
+
+    final payload = event['message'];
+    final Map<String, dynamic> raw = payload is Map
+        ? Map<String, dynamic>.from(payload)
+        : Map<String, dynamic>.from(event);
+
+    raw['conversationId'] = raw['conversationId'] ?? conversationId;
+
+    final messageId = raw['id']?.toString() ?? '';
+    if (messageId.isEmpty) return;
+
+    final idx = _messages.indexWhere((m) => m['id']?.toString() == messageId);
+    if (idx != -1) {
+      setState(() => _messages[idx] = raw);
+      return;
+    }
+
+    setState(() => _messages.add(raw));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   Future<void> _loadMessages() async {
@@ -55,11 +104,10 @@ class _ParentChildConversationViewScreenState
 
       if (!mounted) return;
 
-      final messages =
-          (response['messages'] as List<dynamic>? ?? [])
-              .cast<Map<String, dynamic>>()
-              .reversed  // backend returns DESC (newest first) — reverse for display
-              .toList();
+      final messages = (response['messages'] as List<dynamic>? ?? [])
+          .cast<Map<String, dynamic>>()
+          .reversed // backend returns DESC (newest first) — reverse for display
+          .toList();
 
       setState(() {
         _messages = messages;
@@ -75,7 +123,7 @@ class _ParentChildConversationViewScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -85,7 +133,9 @@ class _ParentChildConversationViewScreenState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final appBarColor = Color.alphaBlend(
-      AppColors.primary.withValues(alpha: theme.brightness == Brightness.dark ? 0.18 : 0.07),
+      AppColors.primary.withValues(
+        alpha: theme.brightness == Brightness.dark ? 0.18 : 0.07,
+      ),
       theme.colorScheme.surface,
     );
     return Scaffold(
@@ -101,8 +151,11 @@ class _ParentChildConversationViewScreenState
           ),
         ),
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new,
-              color: theme.colorScheme.onSurface, size: 20),
+          icon: Icon(
+            Icons.arrow_back_ios_new,
+            color: theme.colorScheme.onSurface,
+            size: 20,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: Column(
@@ -152,7 +205,7 @@ class _ParentChildConversationViewScreenState
     }
 
     final widgets = <Widget>[];
-    
+
     // Add info banner
     widgets.add(
       Container(
@@ -170,10 +223,7 @@ class _ParentChildConversationViewScreenState
             Expanded(
               child: Text(
                 'You are viewing ${widget.childName}\'s conversation in read-only mode.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.amber.shade900,
-                ),
+                style: TextStyle(fontSize: 12, color: Colors.amber.shade900),
               ),
             ),
           ],
@@ -204,7 +254,9 @@ class _ParentChildConversationViewScreenState
       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
       child: Row(
         children: [
-          Expanded(child: Divider(color: Theme.of(context).colorScheme.outlineVariant)),
+          Expanded(
+            child: Divider(color: Theme.of(context).colorScheme.outlineVariant),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text(
@@ -216,7 +268,9 @@ class _ParentChildConversationViewScreenState
               ),
             ),
           ),
-          Expanded(child: Divider(color: Theme.of(context).colorScheme.outlineVariant)),
+          Expanded(
+            child: Divider(color: Theme.of(context).colorScheme.outlineVariant),
+          ),
         ],
       ),
     );
@@ -232,23 +286,24 @@ class _ParentChildConversationViewScreenState
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(
-        mainAxisAlignment:
-            isChild ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isChild
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!isChild) ...[
             CircleAvatar(
               radius: 18,
               backgroundColor: AppColors.secondary.withValues(alpha: 0.2),
-              child: Icon(Icons.person,
-                  size: 18, color: AppColors.secondary),
+              child: Icon(Icons.person, size: 18, color: AppColors.secondary),
             ),
             const SizedBox(width: 8),
           ],
           Flexible(
             child: Column(
-              crossAxisAlignment:
-                  isChild ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              crossAxisAlignment: isChild
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -258,7 +313,7 @@ class _ParentChildConversationViewScreenState
                   decoration: BoxDecoration(
                     color: isChild
                         ? AppColors.primary
-                        : Theme.of(context).colorScheme.surfaceVariant,
+                        : Theme.of(context).colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.only(
                       topLeft: const Radius.circular(16),
                       topRight: const Radius.circular(16),
@@ -277,7 +332,9 @@ class _ParentChildConversationViewScreenState
                     text,
                     style: TextStyle(
                       fontSize: 14,
-                      color: isChild ? Colors.white : Theme.of(context).colorScheme.onSurface,
+                      color: isChild
+                          ? Colors.white
+                          : Theme.of(context).colorScheme.onSurface,
                       height: 1.4,
                     ),
                   ),
@@ -324,7 +381,11 @@ class _ParentChildConversationViewScreenState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.error_outline, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            Icon(
+              Icons.error_outline,
+              size: 48,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
             const SizedBox(height: 16),
             Text(
               'Failed to load messages',
@@ -338,7 +399,10 @@ class _ParentChildConversationViewScreenState
             Text(
               _error!,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: 13,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 20),
             ElevatedButton.icon(
@@ -364,8 +428,11 @@ class _ParentChildConversationViewScreenState
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.chat_bubble_outline,
-              size: 64, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          Icon(
+            Icons.chat_bubble_outline,
+            size: 64,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
           const SizedBox(height: 16),
           Text(
             'No messages',
@@ -379,7 +446,10 @@ class _ParentChildConversationViewScreenState
           Text(
             'This conversation has no messages yet.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            style: TextStyle(
+              fontSize: 13,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),

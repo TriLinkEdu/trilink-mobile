@@ -75,10 +75,12 @@ class ChatMessage {
     final rawReactions = json['reactions'];
     if (rawReactions is Map) {
       reactions = rawReactions.entries
-          .map((e) => MessageReaction(
-                emoji: e.key as String,
-                userIds: (e.value as List<dynamic>? ?? []).cast<String>(),
-              ))
+          .map(
+            (e) => MessageReaction(
+              emoji: e.key as String,
+              userIds: (e.value as List<dynamic>? ?? []).cast<String>(),
+            ),
+          )
           .toList();
     } else if (rawReactions is List) {
       reactions = rawReactions
@@ -103,7 +105,8 @@ class ChatMessage {
           ? deletedPlaceholder
           : (json['text'] as String? ?? json['content'] as String? ?? ''),
       createdAt: json['createdAt'] as String? ?? '',
-      updatedAt: json['updatedAt'] as String? ?? json['createdAt'] as String? ?? '',
+      updatedAt:
+          json['updatedAt'] as String? ?? json['createdAt'] as String? ?? '',
       replyToId: json['replyToId'] as String?,
       replyTo: replyTo,
       mediaFileId: json['mediaFileId'] as String?,
@@ -112,31 +115,33 @@ class ChatMessage {
       mediaMimeType: json['mediaMimeType'] as String?,
       mediaSize: _parseInt(json['mediaSize']),
       reactions: reactions,
-      isDeleted: json['deletedAt'] != null || (json['isDeleted'] as bool? ?? false),
-      isEdited: json['editedAt'] != null || (json['isEdited'] as bool? ?? false),
+      isDeleted:
+          json['deletedAt'] != null || (json['isDeleted'] as bool? ?? false),
+      isEdited:
+          json['editedAt'] != null || (json['isEdited'] as bool? ?? false),
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'conversationId': conversationId,
-        'senderId': senderId,
-        'senderName': senderName,
-        'senderAvatarFileId': senderAvatarFileId,
-        'text': text,
-        'createdAt': createdAt,
-        'updatedAt': updatedAt,
-        'replyToId': replyToId,
-        'replyTo': replyTo,
-        'mediaFileId': mediaFileId,
-        'mediaType': mediaType,
-        'mediaName': mediaName,
-        'mediaMimeType': mediaMimeType,
-        'mediaSize': mediaSize,
-        'reactions': reactions.map((r) => r.toJson()).toList(),
-        'isDeleted': isDeleted,
-        'isEdited': isEdited,
-      };
+    'id': id,
+    'conversationId': conversationId,
+    'senderId': senderId,
+    'senderName': senderName,
+    'senderAvatarFileId': senderAvatarFileId,
+    'text': text,
+    'createdAt': createdAt,
+    'updatedAt': updatedAt,
+    'replyToId': replyToId,
+    'replyTo': replyTo,
+    'mediaFileId': mediaFileId,
+    'mediaType': mediaType,
+    'mediaName': mediaName,
+    'mediaMimeType': mediaMimeType,
+    'mediaSize': mediaSize,
+    'reactions': reactions.map((r) => r.toJson()).toList(),
+    'isDeleted': isDeleted,
+    'isEdited': isEdited,
+  };
 
   ChatMessage copyWith({
     String? id,
@@ -157,27 +162,49 @@ class ChatMessage {
     List<MessageReaction>? reactions,
     bool? isDeleted,
     bool? isEdited,
-  }) =>
-      ChatMessage(
-        id: id ?? this.id,
-        conversationId: conversationId ?? this.conversationId,
-        senderId: senderId ?? this.senderId,
-        senderName: senderName ?? this.senderName,
-        senderAvatarFileId: senderAvatarFileId ?? this.senderAvatarFileId,
-        text: text ?? this.text,
-        createdAt: createdAt ?? this.createdAt,
-        updatedAt: updatedAt ?? this.updatedAt,
-        replyToId: replyToId ?? this.replyToId,
-        replyTo: replyTo ?? this.replyTo,
-        mediaFileId: mediaFileId ?? this.mediaFileId,
-        mediaType: mediaType ?? this.mediaType,
-        mediaName: mediaName ?? this.mediaName,
-        mediaMimeType: mediaMimeType ?? this.mediaMimeType,
-        mediaSize: mediaSize ?? this.mediaSize,
-        reactions: reactions ?? this.reactions,
-        isDeleted: isDeleted ?? this.isDeleted,
-        isEdited: isEdited ?? this.isEdited,
-      );
+  }) => ChatMessage(
+    id: id ?? this.id,
+    conversationId: conversationId ?? this.conversationId,
+    senderId: senderId ?? this.senderId,
+    senderName: senderName ?? this.senderName,
+    senderAvatarFileId: senderAvatarFileId ?? this.senderAvatarFileId,
+    text: text ?? this.text,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    replyToId: replyToId ?? this.replyToId,
+    replyTo: replyTo ?? this.replyTo,
+    mediaFileId: mediaFileId ?? this.mediaFileId,
+    mediaType: mediaType ?? this.mediaType,
+    mediaName: mediaName ?? this.mediaName,
+    mediaMimeType: mediaMimeType ?? this.mediaMimeType,
+    mediaSize: mediaSize ?? this.mediaSize,
+    reactions: reactions ?? this.reactions,
+    isDeleted: isDeleted ?? this.isDeleted,
+    isEdited: isEdited ?? this.isEdited,
+  );
+
+  /// Returns a copy with the given emoji toggled for [userId].
+  ChatMessage withToggledReaction(String emoji, String userId) {
+    final existing = reactions.indexWhere((r) => r.emoji == emoji);
+    final updated = List<MessageReaction>.from(reactions);
+    if (existing == -1) {
+      updated.add(MessageReaction(emoji: emoji, userIds: [userId]));
+    } else {
+      final r = updated[existing];
+      final ids = List<String>.from(r.userIds);
+      if (ids.contains(userId)) {
+        ids.remove(userId);
+      } else {
+        ids.add(userId);
+      }
+      if (ids.isEmpty) {
+        updated.removeAt(existing);
+      } else {
+        updated[existing] = MessageReaction(emoji: emoji, userIds: ids);
+      }
+    }
+    return copyWith(reactions: updated);
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -203,24 +230,24 @@ class ChatMessage {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        conversationId,
-        senderId,
-        senderName,
-        senderAvatarFileId,
-        text,
-        createdAt,
-        updatedAt,
-        replyToId,
-        mediaFileId,
-        mediaType,
-        mediaName,
-        mediaMimeType,
-        mediaSize,
-        Object.hashAll(reactions),
-        isDeleted,
-        isEdited,
-      );
+    id,
+    conversationId,
+    senderId,
+    senderName,
+    senderAvatarFileId,
+    text,
+    createdAt,
+    updatedAt,
+    replyToId,
+    mediaFileId,
+    mediaType,
+    mediaName,
+    mediaMimeType,
+    mediaSize,
+    Object.hashAll(reactions),
+    isDeleted,
+    isEdited,
+  );
 }
 
 bool _listEquals<T>(List<T> a, List<T> b) {

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 
 /// Teacher → Submissions list for one assignment.
 /// Backed by `GET /assignments/:id/submissions`, with grade & release actions.
@@ -37,7 +40,9 @@ class _AssignmentSubmissionsScreenState
       _error = null;
     });
     try {
-      final list = await ApiService().getAssignmentSubmissions(widget.assignmentId);
+      final list = await ApiService().getAssignmentSubmissions(
+        widget.assignmentId,
+      );
       if (!mounted) return;
       setState(() {
         _items = list.whereType<Map<String, dynamic>>().toList();
@@ -53,10 +58,12 @@ class _AssignmentSubmissionsScreenState
   }
 
   Future<void> _grade(Map<String, dynamic> s) async {
-    final scoreCtrl =
-        TextEditingController(text: (s['score']?.toString() ?? ''));
-    final feedbackCtrl =
-        TextEditingController(text: (s['feedback']?.toString() ?? ''));
+    final scoreCtrl = TextEditingController(
+      text: (s['score']?.toString() ?? ''),
+    );
+    final feedbackCtrl = TextEditingController(
+      text: (s['feedback']?.toString() ?? ''),
+    );
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
@@ -73,27 +80,28 @@ class _AssignmentSubmissionsScreenState
             TextField(
               controller: feedbackCtrl,
               maxLines: 4,
-              decoration:
-                  const InputDecoration(labelText: 'Feedback (optional)'),
+              decoration: const InputDecoration(
+                labelText: 'Feedback (optional)',
+              ),
             ),
           ],
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Save')),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save'),
+          ),
         ],
       ),
     );
     if (ok != true) return;
     final score = num.tryParse(scoreCtrl.text.trim());
     if (score == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Score must be a number.')),
-      );
+      AppToast.warning(context, 'Score must be a number.');
       return;
     }
     setState(() => _busy = true);
@@ -101,14 +109,14 @@ class _AssignmentSubmissionsScreenState
       await ApiService().gradeSubmission(
         s['id'] as String,
         score: score,
-        feedback:
-            feedbackCtrl.text.trim().isEmpty ? null : feedbackCtrl.text.trim(),
+        feedback: feedbackCtrl.text.trim().isEmpty
+            ? null
+            : feedbackCtrl.text.trim(),
       );
       _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Failed: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Failed: '));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -121,8 +129,7 @@ class _AssignmentSubmissionsScreenState
       _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Failed: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Failed: '));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -133,14 +140,11 @@ class _AssignmentSubmissionsScreenState
     try {
       final res = await ApiService().releaseAllSubmissions(widget.assignmentId);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Released ${res['released'] ?? 0}.')),
-      );
+      AppToast.success(context, 'Released ${res['released'] ?? 0}.');
       _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Failed: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Failed: '));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -161,60 +165,63 @@ class _AssignmentSubmissionsScreenState
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: SkeletonListTiles(count: 6),
+            )
           : _error != null
-              ? Center(child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(_error!, textAlign: TextAlign.center),
-                ))
-              : _items.isEmpty
-                  ? const Center(child: Text('No submissions yet.'))
-                  : RefreshIndicator(
-                      onRefresh: _load,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.all(12),
-                        itemCount: _items.length,
-                        separatorBuilder: (_, __) =>
-                            const SizedBox(height: 6),
-                        itemBuilder: (_, i) {
-                          final s = _items[i];
-                          final student = s['student'] as Map?;
-                          final name =
-                              '${student?['firstName'] ?? ''} ${student?['lastName'] ?? ''}'
-                                  .trim();
-                          final score = s['score'];
-                          final released = s['releasedAt'] != null;
-                          return Card(
-                            child: ListTile(
-                              title: Text(name.isEmpty ? '—' : name),
-                              subtitle: Text(
-                                'Status: ${s['status'] ?? '-'}'
-                                '${score != null ? '  •  Score: $score' : ''}'
-                                '${released ? '  •  Released' : ''}',
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    tooltip: 'Grade',
-                                    onPressed:
-                                        _busy ? null : () => _grade(s),
-                                    icon: const Icon(Icons.edit),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Release',
-                                    onPressed: _busy || score == null || released
-                                        ? null
-                                        : () => _release(s),
-                                    icon: const Icon(Icons.send),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(_error!, textAlign: TextAlign.center),
+              ),
+            )
+          : _items.isEmpty
+          ? const Center(child: Text('No submissions yet.'))
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView.separated(
+                padding: const EdgeInsets.all(12),
+                itemCount: _items.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 6),
+                itemBuilder: (_, i) {
+                  final s = _items[i];
+                  final student = s['student'] as Map?;
+                  final name =
+                      '${student?['firstName'] ?? ''} ${student?['lastName'] ?? ''}'
+                          .trim();
+                  final score = s['score'];
+                  final released = s['releasedAt'] != null;
+                  return Card(
+                    child: ListTile(
+                      title: Text(name.isEmpty ? '—' : name),
+                      subtitle: Text(
+                        'Status: ${s['status'] ?? '-'}'
+                        '${score != null ? '  •  Score: $score' : ''}'
+                        '${released ? '  •  Released' : ''}',
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Grade',
+                            onPressed: _busy ? null : () => _grade(s),
+                            icon: const Icon(Icons.edit),
+                          ),
+                          IconButton(
+                            tooltip: 'Release',
+                            onPressed: _busy || score == null || released
+                                ? null
+                                : () => _release(s),
+                            icon: const Icon(Icons.send),
+                          ),
+                        ],
                       ),
                     ),
+                  );
+                },
+              ),
+            ),
     );
   }
 }

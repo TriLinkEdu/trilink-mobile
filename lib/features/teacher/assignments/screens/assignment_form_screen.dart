@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/validation/validators.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 /// Teacher → Create or edit a draft assignment (`POST /assignments` or
 /// `PATCH /assignments/:id`).
@@ -89,15 +92,11 @@ class _AssignmentFormScreenState extends State<AssignmentFormScreen> {
 
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fix the highlighted fields.')),
-      );
+      AppToast.warning(context, 'Please fix the highlighted fields.');
       return;
     }
     if (_classOfferingId == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Pick a class.')));
+      AppToast.warning(context, 'Please pick a class.');
       return;
     }
     final deadlineError = Validators.dateNotInPast(
@@ -105,9 +104,7 @@ class _AssignmentFormScreenState extends State<AssignmentFormScreen> {
       label: 'Deadline',
     );
     if (deadlineError != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(deadlineError)));
+      AppToast.warning(context, deadlineError);
       return;
     }
     setState(() => _saving = true);
@@ -141,9 +138,7 @@ class _AssignmentFormScreenState extends State<AssignmentFormScreen> {
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Save failed: $e')));
+      AppToast.error(context, userMessage(e, fallback: 'Save failed: '));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -270,25 +265,11 @@ class _AssignmentFormScreenState extends State<AssignmentFormScreen> {
                 onChanged: (v) => setState(() => _termId = v),
               ),
             const SizedBox(height: 24),
-            FilledButton.icon(
+            AppButton(
+              label: _isEdit ? 'Save changes' : 'Create draft',
+              icon: Icons.save,
+              loading: _saving,
               onPressed: _saving ? null : _save,
-              icon: _saving
-                  ? const SizedBox(
-                      height: 16,
-                      width: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.save),
-              label: Text(
-                _saving
-                    ? 'Saving…'
-                    : _isEdit
-                    ? 'Save changes'
-                    : 'Create draft',
-              ),
             ),
           ],
         ),

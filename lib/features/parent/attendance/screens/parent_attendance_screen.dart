@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
 class ParentAttendanceScreen extends StatefulWidget {
@@ -83,7 +84,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
