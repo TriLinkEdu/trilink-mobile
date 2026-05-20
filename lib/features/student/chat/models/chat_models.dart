@@ -82,8 +82,8 @@ class ChatMessageModel {
       senderRole: json['senderRole'] as String?,
       senderGrade: json['senderGrade'] as String?,
       replyToId: json['replyToId'] as String?,
-      replyToText: json['replyToText'] as String?,
-      replyToSender: json['replyToSender'] as String?,
+      replyToText: (json['replyTo'] as Map<String, dynamic>?)?['text'] as String?,
+      replyToSender: (json['replyTo'] as Map<String, dynamic>?)?['senderName'] as String?,
     );
   }
 

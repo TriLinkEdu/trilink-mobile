@@ -294,7 +294,7 @@ class RealStudentChatRepository implements StudentChatRepository {
   ) async {
     final response = await _api.patch(
       '${ApiConstants.conversationMessages(conversationId)}/$messageId',
-      data: {'content': newContent},
+      data: {'text': newContent},
     );
     final user = await _storage.getUser();
     final me = (user?['id'] ?? '').toString();
@@ -465,6 +465,9 @@ class RealStudentChatRepository implements StudentChatRepository {
           : senderProfileImage,
       senderRole: senderRole.isEmpty ? null : senderRole,
       senderGrade: senderGrade.isEmpty ? null : senderGrade,
+      replyToId: raw['replyToId'] as String?,
+      replyToText: (raw['replyTo'] as Map<String, dynamic>?)?['text'] as String?,
+      replyToSender: (raw['replyTo'] as Map<String, dynamic>?)?['senderName'] as String?,
     );
   }
 
