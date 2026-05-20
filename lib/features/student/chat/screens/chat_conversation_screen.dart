@@ -289,16 +289,59 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
               tag: 'chat-avatar-${widget.conversationId}',
               child: Material(
                 type: MaterialType.transparency,
-                child: ProfileAvatar(
-                  radius: 18,
-                  profileImagePath: widget.avatarPath,
-                  fallbackText: widget.title,
+                child: BlocBuilder<ChatConversationCubit, ChatConversationState>(
+                  builder: (context, state) {
+                    final isOnline = !widget.isGroup && 
+                        state.members.isNotEmpty && 
+                        state.members.any((m) => m.isOnline);
+                    return Stack(
+                      children: [
+                        ProfileAvatar(
+                          radius: 18,
+                          profileImagePath: widget.avatarPath,
+                          fallbackText: widget.title,
+                        ),
+                        if (isOnline)
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: Container(
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                color: Colors.green,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white, width: 2),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
             AppSpacing.hGapSm,
             Expanded(
-              child: Text(widget.title, overflow: TextOverflow.ellipsis),
+              child: BlocBuilder<ChatConversationCubit, ChatConversationState>(
+                builder: (context, state) {
+                  final isOnline = !widget.isGroup && 
+                      state.members.isNotEmpty && 
+                      state.members.any((m) => m.isOnline);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(widget.title, overflow: TextOverflow.ellipsis),
+                      if (isOnline)
+                        const Text(
+                          'Online',
+                          style: TextStyle(fontSize: 12, color: Colors.green),
+                        ),
+                    ],
+                  );
+                },
+              ),
             ),
           ],
         ),

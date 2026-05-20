@@ -313,6 +313,7 @@ class ChatMemberModel {
   final String firstName;
   final String lastName;
   final String? profileImagePath;
+  final bool isOnline;
 
   const ChatMemberModel({
     required this.userId,
@@ -320,6 +321,7 @@ class ChatMemberModel {
     required this.firstName,
     required this.lastName,
     this.profileImagePath,
+    this.isOnline = false,
   });
 
   String get displayName => '$firstName $lastName'.trim();
@@ -332,6 +334,7 @@ class ChatMemberModel {
       firstName: (user['firstName'] ?? '').toString(),
       lastName: (user['lastName'] ?? '').toString(),
       profileImagePath: (user['profileImageFileId'] ?? '').toString(),
+      isOnline: user['isOnline'] as bool? ?? false,
     );
   }
 }
