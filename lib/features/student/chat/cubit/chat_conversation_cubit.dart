@@ -14,16 +14,11 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
   DateTime? _lastLoadedAt;
   bool _socketJoined = false;
 
-  // No TTL - rely on cache-first loading with background refresh
-
   ChatConversationCubit(this._repository, this._socket, this.conversationId)
       : super(const ChatConversationState());
 
   Future<void> loadIfNeeded() async {
-    // Skip if already loaded (state has data)
-    if (state.status == ConversationStatus.loaded && state.messages.isNotEmpty) {
-      return;
-    }
+    if (state.status == ConversationStatus.loaded && state.messages.isNotEmpty) return;
 
     final cached = _repository.getCachedMessages(conversationId);
     if (cached != null && cached.isNotEmpty) {
@@ -39,9 +34,7 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
         _socket.markRead(conversationId, cached.last.id);
       }
       _silentRefreshMessages();
-      if (state.members.isEmpty) {
-        unawaited(loadMembers());
-      }
+      if (state.members.isEmpty) unawaited(loadMembers());
       return;
     }
 
@@ -49,7 +42,6 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
   }
 
   Future<void> loadMessages({bool showLoading = true}) async {
-    // 1. Render from local cache instantly — no spinner if data exists.
     final cached = _repository.getCachedMessages(conversationId);
     if (cached != null && cached.isNotEmpty) {
       emit(ChatConversationState(
@@ -65,27 +57,14 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
       emit(state.copyWith(status: ConversationStatus.loading));
     }
 
-    // 2. Background-refresh from network — updates silently if cache was shown.
     try {
       final networkMessages = await _repository.fetchMessages(conversationId, offset: 0, limit: 50);
       if (!isClosed) {
-        // Merge network response with current state to avoid losing socket-arrived messages
         final mergedMap = <String, ChatMessageModel>{};
-        
-        // Add current state messages (including socket-arrived ones)
-        for (final msg in state.messages) {
-          mergedMap[msg.id] = msg;
-        }
-        
-        // Add network messages (overwrites any with same ID)
-        for (final msg in networkMessages) {
-          mergedMap[msg.id] = msg;
-        }
-        
-        // Convert to list and sort by timestamp
+        for (final msg in state.messages) mergedMap[msg.id] = msg;
+        for (final msg in networkMessages) mergedMap[msg.id] = msg;
         final merged = mergedMap.values.toList()
           ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-        
         emit(ChatConversationState(
           status: ConversationStatus.loaded,
           messages: merged,
@@ -97,69 +76,26 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
         if (merged.isNotEmpty) _socket.markRead(conversationId, merged.last.id);
       }
     } catch (e) {
-      // Suppress network error when cached data is already displayed.
       if (!isClosed && state.status != ConversationStatus.loaded) {
-        emit(state.copyWith(
-          status: ConversationStatus.error,
-          errorMessage: 'Unable to load messages.',
-        ));
+        emit(state.copyWith(status: ConversationStatus.error, errorMessage: 'Unable to load messages.'));
       }
     }
   }
 
-  void _joinSocket() {
-    if (_socketJoined) return;
-    _socketJoined = true;
-    _socket.joinConversation(conversationId);
-    _socket.onMessage(conversationId, _onSocketMessage);
-  }
-
-  void _onSocketMessage(ChatMessageModel incoming) {
-    if (isClosed) return;
-    final messages = state.messages;
-    final idx = messages.indexWhere((m) => m.id == incoming.id);
-    if (idx >= 0) {
-      // Update existing message (edit or soft-delete from server).
-      final updated = List<ChatMessageModel>.from(messages);
-      updated[idx] = incoming;
-      emit(state.copyWith(messages: updated));
-      // Don't write to cache - let network refresh handle persistence
-      return;
-    }
-    emit(state.copyWith(messages: [...messages, incoming]));
-    // Don't write to cache - let network refresh handle persistence
-    _socket.markRead(conversationId, incoming.id);
-  }
-
-  @override
-  Future<void> close() {
-    if (_socketJoined) {
-      _socket.offMessage(conversationId, _onSocketMessage);
-      _socket.leaveConversation(conversationId);
-    }
-    return super.close();
-  }
-
   Future<void> loadMoreMessages() async {
     if (state.hasReachedMax || state.status == ConversationStatus.loading) return;
-
     try {
       final newMessages = await _repository.fetchMessages(
         conversationId,
         offset: state.messages.length,
         limit: 50,
       );
-      
-      emit(
-        state.copyWith(
-          status: ConversationStatus.loaded,
-          messages: [...newMessages, ...state.messages], // new messages are older
-          hasReachedMax: newMessages.length < 50,
-        ),
-      );
-    } catch (_) {
-      // Ignore errors on pagination to not break the UI
-    }
+      emit(state.copyWith(
+        status: ConversationStatus.loaded,
+        messages: [...newMessages, ...state.messages],
+        hasReachedMax: newMessages.length < 50,
+      ));
+    } catch (_) {}
   }
 
   Future<void> loadMembers() async {
@@ -173,7 +109,73 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
     }
   }
 
-  Future<void> _silentRefreshMessages() async {
+  Future<void> sendMessage(String text, {String? replyToId}) async {
+    final tempId = 'temp_${DateTime.now().millisecondsSinceEpoch}';
+    final tempMessage = ChatMessageModel(
+      id: tempId,
+      senderId: 'temp',
+      senderName: 'You',
+      content: text,
+      timestamp: DateTime.now(),
+      isRead: false,
+      type: MessageType.text,
+    );
+
+    emit(state.copyWith(
+      status: ConversationStatus.loaded,
+      messages: [...state.messages, tempMessage],
+    ));
+
+    try {
+      final sentMessage = await _repository.sendMessage(conversationId, text, replyToId: replyToId);
+      final realAlreadyInState = state.messages.any((m) => m.id == sentMessage.id);
+      if (realAlreadyInState) {
+        emit(state.copyWith(messages: state.messages.where((m) => m.id != tempId).toList()));
+      } else {
+        emit(state.copyWith(
+          status: ConversationStatus.loaded,
+          messages: state.messages.map((m) => m.id == tempId ? sentMessage : m).toList(),
+        ));
+      }
+      _lastLoadedAt = DateTime.now();
+      if (replyToId != null) emit(state.copyWith(replyingTo: null));
+    } catch (e) {
+      emit(state.copyWith(
+        status: ConversationStatus.loaded,
+        messages: state.messages.where((m) => m.id != tempId).toList(),
+        errorMessage: 'Unable to send message.',
+      ));
+      rethrow;
+    }
+  }
+
+  Future<void> sendImageMessage(String imagePath) async {
+    try {
+      final sentMessage = await _repository.sendImageMessage(conversationId, imagePath);
+      emit(state.copyWith(
+        status: ConversationStatus.loaded,
+        messages: [...state.messages, sentMessage],
+      ));
+      _lastLoadedAt = DateTime.now();
+    } catch (e) {
+      emit(state.copyWith(errorMessage: 'Unable to send image.'));
+      rethrow;
+    }
+  }
+
+  Future<void> sendFileMessage(String filePath) async {
+    try {
+      final sentMessage = await _repository.sendFileMessage(conversationId, filePath);
+      emit(state.copyWith(
+        status: ConversationStatus.loaded,
+        messages: [...state.messages, sentMessage],
+      ));
+      _lastLoadedAt = DateTime.now();
+    } catch (e) {
+      emit(state.copyWith(errorMessage: 'Unable to send file.'));
+      rethrow;
+    }
+  }
 
   Future<void> editMessage(String messageId, String newContent) async {
     try {
@@ -192,32 +194,46 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
   Future<void> deleteMessage(String messageId) async {
     try {
       await _repository.deleteMessage(conversationId, messageId);
-      final messages = state.messages.where((m) => m.id != messageId).toList();
-      emit(state.copyWith(messages: messages));
+      emit(state.copyWith(messages: state.messages.where((m) => m.id != messageId).toList()));
     } catch (e) {
       emit(state.copyWith(errorMessage: 'Failed to delete message'));
     }
   }
+
+  void setReplyingTo(ChatMessageModel? message) => emit(state.copyWith(replyingTo: message));
+
+  void cancelReply() => emit(state.copyWith(replyingTo: null));
+
+  void _joinSocket() {
+    if (_socketJoined) return;
+    _socketJoined = true;
+    _socket.joinConversation(conversationId);
+    _socket.onMessage(conversationId, _onSocketMessage);
+  }
+
+  void _onSocketMessage(ChatMessageModel incoming) {
+    if (isClosed) return;
+    final messages = state.messages;
+    final idx = messages.indexWhere((m) => m.id == incoming.id);
+    if (idx >= 0) {
+      final updated = List<ChatMessageModel>.from(messages);
+      updated[idx] = incoming;
+      emit(state.copyWith(messages: updated));
+      return;
+    }
+    emit(state.copyWith(messages: [...messages, incoming]));
+    _socket.markRead(conversationId, incoming.id);
+  }
+
+  Future<void> _silentRefreshMessages() async {
     try {
       final networkMessages = await _repository.fetchMessages(conversationId, offset: 0, limit: 50);
       if (!isClosed) {
-        // Merge network response with current state to avoid losing socket-arrived messages
         final mergedMap = <String, ChatMessageModel>{};
-        
-        // Add current state messages (including socket-arrived ones)
-        for (final msg in state.messages) {
-          mergedMap[msg.id] = msg;
-        }
-        
-        // Add network messages (overwrites any with same ID)
-        for (final msg in networkMessages) {
-          mergedMap[msg.id] = msg;
-        }
-        
-        // Convert to list and sort by timestamp
+        for (final msg in state.messages) mergedMap[msg.id] = msg;
+        for (final msg in networkMessages) mergedMap[msg.id] = msg;
         final merged = mergedMap.values.toList()
           ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-        
         emit(ChatConversationState(
           status: ConversationStatus.loaded,
           messages: merged,
@@ -231,87 +247,12 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
     } catch (_) {}
   }
 
-  Future<void> sendMessage(String text) async {
-    final tempId = 'temp_${DateTime.now().millisecondsSinceEpoch}';
-    final tempMessage = ChatMessageModel(
-      id: tempId,
-      senderId: 'temp', // Placeholder, will be replaced by real senderId from API
-      senderName: 'You',
-      content: text,
-      timestamp: DateTime.now(),
-      isRead: false,
-      type: MessageType.text,
-    );
-
-    // Optimistic update - show immediately
-    emit(state.copyWith(
-      status: ConversationStatus.loaded,
-      messages: [...state.messages, tempMessage],
-    ));
-
-    try {
-      final sentMessage = await _repository.sendMessage(conversationId, text);
-      
-      // Check if socket already delivered the real message (race condition)
-      final realAlreadyInState = state.messages.any((m) => m.id == sentMessage.id);
-      
-      if (realAlreadyInState) {
-        // Socket beat us - just remove the temp message
-        emit(state.copyWith(
-          status: ConversationStatus.loaded,
-          messages: state.messages.where((m) => m.id != tempId).toList(),
-        ));
-      } else {
-        // Replace temp message with real message
-        final updated = state.messages.map((m) {
-          return m.id == tempId ? sentMessage : m;
-        }).toList();
-        emit(state.copyWith(
-          status: ConversationStatus.loaded,
-          messages: updated,
-        ));
-      }
-      _lastLoadedAt = DateTime.now();
-    } catch (e) {
-      // Remove temp message on error
-      emit(state.copyWith(
-        status: ConversationStatus.loaded,
-        messages: state.messages.where((m) => m.id != tempId).toList(),
-        errorMessage: 'Unable to send message.',
-      ));
-      rethrow;
+  @override
+  Future<void> close() {
+    if (_socketJoined) {
+      _socket.offMessage(conversationId, _onSocketMessage);
+      _socket.leaveConversation(conversationId);
     }
-  }
-
-  Future<void> sendImageMessage(String imagePath) async {
-    try {
-      final sentMessage = await _repository.sendImageMessage(conversationId, imagePath);
-      emit(
-        state.copyWith(
-          status: ConversationStatus.loaded,
-          messages: [...state.messages, sentMessage],
-        ),
-      );
-      _lastLoadedAt = DateTime.now();
-    } catch (e) {
-      emit(state.copyWith(errorMessage: 'Unable to send image.'));
-      rethrow;
-    }
-  }
-
-  Future<void> sendFileMessage(String filePath) async {
-    try {
-      final sentMessage = await _repository.sendFileMessage(conversationId, filePath);
-      emit(
-        state.copyWith(
-          status: ConversationStatus.loaded,
-          messages: [...state.messages, sentMessage],
-        ),
-      );
-      _lastLoadedAt = DateTime.now();
-    } catch (e) {
-      emit(state.copyWith(errorMessage: 'Unable to send file.'));
-      rethrow;
-    }
+    return super.close();
   }
 }

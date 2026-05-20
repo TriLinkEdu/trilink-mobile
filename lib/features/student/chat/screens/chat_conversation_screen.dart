@@ -164,7 +164,8 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
     setState(() => _isSending = true);
 
     try {
-      await context.read<ChatConversationCubit>().sendMessage(text);
+      final replyToId = context.read<ChatConversationCubit>().state.replyingTo?.id;
+      await context.read<ChatConversationCubit>().sendMessage(text, replyToId: replyToId);
       if (!mounted) return;
       _controller.clear();
       setState(() => _isSending = false);
@@ -412,9 +413,47 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
             ),
             SafeArea(
               top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-                child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  BlocBuilder<ChatConversationCubit, ChatConversationState>(
+                    builder: (context, state) {
+                      if (state.replyingTo == null) return const SizedBox.shrink();
+                      return Container(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 8, 0),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.reply, size: 16),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Replying to ${state.replyingTo!.senderName}',
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                  Text(
+                                    state.replyingTo!.content,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close, size: 16),
+                              onPressed: () => context.read<ChatConversationCubit>().cancelReply(),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                    child: Row(
                   children: [
                     IconButton(
                       icon: const Icon(Icons.attach_file),
@@ -465,6 +504,8 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                   ],
                 ),
               ),
+                ],
+              ),
             ),
           ],
         ),
@@ -479,6 +520,14 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+              leading: const Icon(Icons.reply),
+              title: const Text('Reply'),
+              onTap: () {
+                Navigator.pop(context);
+                context.read<ChatConversationCubit>().setReplyingTo(message);
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.edit),
               title: const Text('Edit'),

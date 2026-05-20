@@ -102,6 +102,40 @@ class GroupChatBubble extends StatelessWidget {
                     child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
+                      if (message.replyToId != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          margin: const EdgeInsets.only(bottom: 4),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surface.withAlpha(100),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border(
+                              left: BorderSide(color: theme.colorScheme.primary, width: 3),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (message.replyToSender != null)
+                                Text(
+                                  message.replyToSender!,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                              if (message.replyToText != null)
+                                Text(
+                                  message.replyToText!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
                       if (message.type == MessageType.image &&
                           message.mediaUrl != null) ...[
                         GestureDetector(

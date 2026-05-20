@@ -10,6 +10,7 @@ class ChatConversationState extends Equatable {
   final bool membersLoading;
   final String? errorMessage;
   final bool hasReachedMax;
+  final ChatMessageModel? replyingTo;
 
   const ChatConversationState({
     this.status = ConversationStatus.initial,
@@ -18,6 +19,7 @@ class ChatConversationState extends Equatable {
     this.membersLoading = false,
     this.errorMessage,
     this.hasReachedMax = false,
+    this.replyingTo,
   });
 
   ChatConversationState copyWith({
@@ -27,6 +29,7 @@ class ChatConversationState extends Equatable {
     bool? membersLoading,
     String? errorMessage,
     bool? hasReachedMax,
+    ChatMessageModel? replyingTo,
   }) {
     return ChatConversationState(
       status: status ?? this.status,
@@ -35,9 +38,10 @@ class ChatConversationState extends Equatable {
       membersLoading: membersLoading ?? this.membersLoading,
       errorMessage: errorMessage,
       hasReachedMax: hasReachedMax ?? this.hasReachedMax,
+      replyingTo: replyingTo ?? this.replyingTo,
     );
   }
 
   @override
-  List<Object?> get props => [status, messages, members, membersLoading, errorMessage, hasReachedMax];
+  List<Object?> get props => [status, messages, members, membersLoading, errorMessage, hasReachedMax, replyingTo];
 }

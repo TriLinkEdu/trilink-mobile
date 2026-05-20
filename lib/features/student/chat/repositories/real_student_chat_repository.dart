@@ -226,12 +226,16 @@ class RealStudentChatRepository implements StudentChatRepository {
   @override
   Future<ChatMessageModel> sendMessage(
     String conversationId,
-    String content,
-  ) async {
+    String content, {
+    String? replyToId,
+  }) async {
     final me = await _currentUserId();
+    final data = {'text': content};
+    if (replyToId != null) data['replyToId'] = replyToId;
+    
     final raw = await _api.post(
       ApiConstants.conversationMessages(conversationId),
-      data: {'text': content},
+      data: data,
     );
     final sent = _mapMessage(raw, me);
 

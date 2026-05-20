@@ -19,6 +19,11 @@ class ChatMessageModel {
   final String? senderProfileImage;
   final String? senderRole;
   final String? senderGrade;
+  
+  // Reply fields
+  final String? replyToId;
+  final String? replyToText;
+  final String? replyToSender;
 
   const ChatMessageModel({
     required this.id,
@@ -37,6 +42,9 @@ class ChatMessageModel {
     this.senderProfileImage,
     this.senderRole,
     this.senderGrade,
+    this.replyToId,
+    this.replyToText,
+    this.replyToSender,
   });
 
   factory ChatMessageModel.fromJson(Map<String, dynamic> json) {
@@ -73,6 +81,9 @@ class ChatMessageModel {
       senderProfileImage: json['senderProfileImage'] as String?,
       senderRole: json['senderRole'] as String?,
       senderGrade: json['senderGrade'] as String?,
+      replyToId: json['replyToId'] as String?,
+      replyToText: json['replyToText'] as String?,
+      replyToSender: json['replyToSender'] as String?,
     );
   }
 
@@ -93,6 +104,9 @@ class ChatMessageModel {
         'senderProfileImage': senderProfileImage,
         'senderRole': senderRole,
         'senderGrade': senderGrade,
+        'replyToId': replyToId,
+        'replyToText': replyToText,
+        'replyToSender': replyToSender,
       };
 
   ChatMessageModel copyWith({
@@ -112,6 +126,9 @@ class ChatMessageModel {
     String? senderProfileImage,
     String? senderRole,
     String? senderGrade,
+    String? replyToId,
+    String? replyToText,
+    String? replyToSender,
   }) =>
       ChatMessageModel(
         id: id ?? this.id,
@@ -130,6 +147,9 @@ class ChatMessageModel {
         senderProfileImage: senderProfileImage ?? this.senderProfileImage,
         senderRole: senderRole ?? this.senderRole,
         senderGrade: senderGrade ?? this.senderGrade,
+        replyToId: replyToId ?? this.replyToId,
+        replyToText: replyToText ?? this.replyToText,
+        replyToSender: replyToSender ?? this.replyToSender,
       );
 }
 
