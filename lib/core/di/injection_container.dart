@@ -30,7 +30,6 @@ import '../../features/student/assignments/repositories/student_assignments_repo
 import '../../features/student/assignments/repositories/mock_student_assignments_repository.dart';
 import '../../features/student/assignments/repositories/real_student_assignments_repository.dart';
 import '../../features/student/chat/repositories/student_chat_repository.dart';
-import '../../features/student/chat/repositories/mock_student_chat_repository.dart';
 import '../../features/student/chat/repositories/real_student_chat_repository.dart';
 import '../../features/student/calendar/repositories/student_calendar_repository.dart';
 import '../../features/student/calendar/repositories/mock_student_calendar_repository.dart';
@@ -178,12 +177,10 @@ Future<void> initDependencies() async {
         : MockStudentAssignmentsRepository(),
   );
   sl.registerLazySingleton<StudentChatRepository>(
-    () => useRealStudentData
-        ? RealStudentChatRepository(
-            storageService: sl<StorageService>(),
-            cacheService: sl<LocalCacheService>(),
-          )
-        : MockStudentChatRepository(),
+    () => RealStudentChatRepository(
+      storageService: sl<StorageService>(),
+      cacheService: sl<LocalCacheService>(),
+    ),
   );
   sl.registerLazySingleton<StudentCalendarRepository>(
     () => useRealStudentData
