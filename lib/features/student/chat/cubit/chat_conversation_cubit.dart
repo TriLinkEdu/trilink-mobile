@@ -174,6 +174,30 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
   }
 
   Future<void> _silentRefreshMessages() async {
+
+  Future<void> editMessage(String messageId, String newContent) async {
+    try {
+      final updated = await _repository.editMessage(conversationId, messageId, newContent);
+      final messages = List<ChatMessageModel>.from(state.messages);
+      final idx = messages.indexWhere((m) => m.id == messageId);
+      if (idx >= 0) {
+        messages[idx] = updated;
+        emit(state.copyWith(messages: messages));
+      }
+    } catch (e) {
+      emit(state.copyWith(errorMessage: 'Failed to edit message'));
+    }
+  }
+
+  Future<void> deleteMessage(String messageId) async {
+    try {
+      await _repository.deleteMessage(conversationId, messageId);
+      final messages = state.messages.where((m) => m.id != messageId).toList();
+      emit(state.copyWith(messages: messages));
+    } catch (e) {
+      emit(state.copyWith(errorMessage: 'Failed to delete message'));
+    }
+  }
     try {
       final networkMessages = await _repository.fetchMessages(conversationId, offset: 0, limit: 50);
       if (!isClosed) {

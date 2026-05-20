@@ -6,6 +6,8 @@ abstract class StudentChatRepository {
   Future<ChatMessageModel> sendMessage(String conversationId, String content);
   Future<ChatMessageModel> sendImageMessage(String conversationId, String imagePath);
   Future<ChatMessageModel> sendFileMessage(String conversationId, String filePath);
+  Future<ChatMessageModel> editMessage(String conversationId, String messageId, String newContent);
+  Future<void> deleteMessage(String conversationId, String messageId);
   Future<ChatConversationModel> createConversation({
     required String title,
     required List<String> participantIds,

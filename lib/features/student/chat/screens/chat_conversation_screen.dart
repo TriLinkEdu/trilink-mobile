@@ -371,6 +371,7 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                                   message.mediaUrl != null
                               ? () => _openAttachment(message.mediaUrl!)
                               : null,
+                          onLongPress: isMine ? () => _showMessageActions(message) : null,
                         );
                       return GroupChatBubble(
                         message: message,
@@ -386,6 +387,7 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                                 message.mediaUrl != null
                             ? () => _openAttachment(message.mediaUrl!)
                             : null,
+                        onLongPress: isMine ? () => _showMessageActions(message) : null,
                       );
                     },
                   )),
@@ -446,6 +448,7 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                           counterText: '',
                         ),
                       ),
+
                     ),
                     AppSpacing.hGapSm,
                     FloatingActionButton.small(
@@ -465,6 +468,90 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _showMessageActions(ChatMessageModel message) {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit),
+              title: const Text('Edit'),
+              onTap: () {
+                Navigator.pop(context);
+                _editMessage(message);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete, color: Colors.red),
+              title: const Text('Delete', style: TextStyle(color: Colors.red)),
+              onTap: () {
+                Navigator.pop(context);
+                _deleteMessage(message);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _editMessage(ChatMessageModel message) {
+    final controller = TextEditingController(text: message.content);
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Edit Message'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 3,
+          decoration: const InputDecoration(hintText: 'Message'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              if (controller.text.trim().isNotEmpty) {
+                context.read<ChatConversationCubit>().editMessage(message.id, controller.text.trim());
+              }
+              Navigator.pop(context);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _deleteMessage(ChatMessageModel message) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Message'),
+        content: const Text('Are you sure you want to delete this message?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              context.read<ChatConversationCubit>().deleteMessage(message.id);
+              Navigator.pop(context);
+            },
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
   }

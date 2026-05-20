@@ -9,6 +9,7 @@ class GroupChatBubble extends StatelessWidget {
   final VoidCallback? onAvatarTap;
   final VoidCallback? onImageTap;
   final VoidCallback? onAttachmentTap;
+  final VoidCallback? onLongPress;
 
   const GroupChatBubble({
     super.key,
@@ -18,6 +19,7 @@ class GroupChatBubble extends StatelessWidget {
     this.onAvatarTap,
     this.onImageTap,
     this.onAttachmentTap,
+    this.onLongPress,
   });
 
   @override
@@ -95,7 +97,9 @@ class GroupChatBubble extends StatelessWidget {
                         : theme.colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: Column(
+                  child: GestureDetector(
+                    onLongPress: onLongPress,
+                    child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       if (message.type == MessageType.image &&
@@ -212,6 +216,7 @@ class GroupChatBubble extends StatelessWidget {
                         ),
                       ),
                     ],
+                  ),
                   ),
                 ),
               ],

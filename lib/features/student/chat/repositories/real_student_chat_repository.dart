@@ -283,6 +283,28 @@ class RealStudentChatRepository implements StudentChatRepository {
   }
 
   @override
+  Future<ChatMessageModel> editMessage(
+    String conversationId,
+    String messageId,
+    String newContent,
+  ) async {
+    final response = await _api.patch(
+      '${ApiConstants.conversationMessages(conversationId)}/$messageId',
+      data: {'content': newContent},
+    );
+    final user = await _storage.getUser();
+    final me = (user?['id'] ?? '').toString();
+    return _mapMessage(response, me);
+  }
+
+  @override
+  Future<void> deleteMessage(String conversationId, String messageId) async {
+    await _api.delete(
+      '${ApiConstants.conversationMessages(conversationId)}/$messageId',
+    );
+  }
+
+  @override
   Future<ChatMessageModel> sendFileMessage(
     String conversationId,
     String filePath,
