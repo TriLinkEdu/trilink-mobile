@@ -372,7 +372,6 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                               ? () => _openAttachment(message.mediaUrl!)
                               : null,
                         );
-                      }
                       return GroupChatBubble(
                         message: message,
                         isMe: isMine,
