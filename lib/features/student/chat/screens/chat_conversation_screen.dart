@@ -301,6 +301,12 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.search),
+            onPressed: _showSearchDialog,
+          ),
+        ],
       ),
       body: StudentPageBackground(
         child: Column(
@@ -337,9 +343,26 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                   };
                   final showSenderNames =
                       widget.isGroup || state.members.length > 2;
-                  final messages = state.messages;
+                  final cubit = context.read<ChatConversationCubit>();
+                  final messages = cubit.filteredMessages;
                   return Column(
                     children: [
+                      if (state.searchQuery.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text('${messages.length} result(s) for "${state.searchQuery}"'),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.close),
+                                onPressed: () => cubit.clearSearch(),
+                              ),
+                            ],
+                          ),
+                        ),
                       Expanded(
                         child: ListView.builder(
                     controller: _scrollController,
@@ -625,6 +648,45 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
             Navigator.pop(context);
           },
         ),
+      ),
+    );
+  }
+
+  void _showSearchDialog() {
+    final controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Search Messages'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Enter search query',
+            prefixIcon: Icon(Icons.search),
+          ),
+          onSubmitted: (query) {
+            if (query.trim().isNotEmpty) {
+              context.read<ChatConversationCubit>().setSearchQuery(query.trim());
+            }
+            Navigator.pop(context);
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              if (controller.text.trim().isNotEmpty) {
+                context.read<ChatConversationCubit>().setSearchQuery(controller.text.trim());
+              }
+              Navigator.pop(context);
+            },
+            child: const Text('Search'),
+          ),
+        ],
       ),
     );
   }

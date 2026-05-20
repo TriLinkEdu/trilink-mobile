@@ -213,6 +213,19 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
 
   void cancelReply() => emit(state.copyWith(replyingTo: null));
 
+  void setSearchQuery(String query) => emit(state.copyWith(searchQuery: query));
+
+  void clearSearch() => emit(state.copyWith(searchQuery: ''));
+
+  List<ChatMessageModel> get filteredMessages {
+    if (state.searchQuery.isEmpty) return state.messages;
+    final query = state.searchQuery.toLowerCase();
+    return state.messages.where((m) => 
+      m.content.toLowerCase().contains(query) ||
+      m.senderName.toLowerCase().contains(query)
+    ).toList();
+  }
+
   void _joinSocket() {
     if (_socketJoined) return;
     _socketJoined = true;
