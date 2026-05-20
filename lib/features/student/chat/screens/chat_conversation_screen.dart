@@ -22,6 +22,7 @@ import '../repositories/student_chat_repository.dart';
 import '../widgets/group_chat_bubble.dart';
 import '../models/chat_models.dart';
 import '../widgets/chat_profile_sheet.dart';
+import 'media_gallery_screen.dart';
 
 class ChatConversationScreen extends StatelessWidget {
   final String conversationId;
@@ -305,6 +306,10 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
           IconButton(
             icon: const Icon(Icons.search),
             onPressed: _showSearchDialog,
+          ),
+          IconButton(
+            icon: const Icon(Icons.photo_library),
+            onPressed: _openMediaGallery,
           ),
         ],
       ),
@@ -687,6 +692,16 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
             child: const Text('Search'),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openMediaGallery() {
+    final messages = context.read<ChatConversationCubit>().state.messages;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MediaGalleryScreen(messages: messages),
       ),
     );
   }
