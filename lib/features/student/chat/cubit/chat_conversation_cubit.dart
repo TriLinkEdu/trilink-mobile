@@ -238,12 +238,16 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
     final messages = state.messages;
     final idx = messages.indexWhere((m) => m.id == incoming.id);
     if (idx >= 0) {
+      // Update existing message (e.g., reactions, edits)
       final updated = List<ChatMessageModel>.from(messages);
       updated[idx] = incoming;
       emit(state.copyWith(messages: updated));
+      _repository.updateMessageInCache(conversationId, incoming);
       return;
     }
+    // New message
     emit(state.copyWith(messages: [...messages, incoming]));
+    _repository.appendMessageToCache(conversationId, incoming);
     _socket.markRead(conversationId, incoming.id);
   }
 

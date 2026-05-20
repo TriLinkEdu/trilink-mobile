@@ -168,8 +168,24 @@ class RealStudentChatRepository implements StudentChatRepository {
   @override
   void appendMessageToCache(String conversationId, ChatMessageModel message) {
     final existing = _messagesCache[conversationId] ?? const <ChatMessageModel>[];
-    _messagesCache[conversationId] = [...existing, message];
+    final updated = [...existing, message];
+    _messagesCache[conversationId] = updated;
     _messagesFetchedAt[conversationId] = DateTime.now();
+    // Persist asynchronously without blocking
+    _persistMessages(conversationId, updated).catchError((_) {});
+  }
+
+  @override
+  void updateMessageInCache(String conversationId, ChatMessageModel message) {
+    if (!_messagesCache.containsKey(conversationId)) return;
+    final messages = _messagesCache[conversationId]!;
+    final index = messages.indexWhere((m) => m.id == message.id);
+    if (index >= 0) {
+      messages[index] = message;
+      _messagesFetchedAt[conversationId] = DateTime.now();
+      // Persist asynchronously without blocking
+      _persistMessages(conversationId, messages).catchError((_) {});
+    }
   }
 
   @override
@@ -298,7 +314,19 @@ class RealStudentChatRepository implements StudentChatRepository {
     );
     final user = await _storage.getUser();
     final me = (user?['id'] ?? '').toString();
-    return _mapMessage(response, me);
+    final updated = _mapMessage(response, me);
+    
+    // Update cache
+    if (_messagesCache.containsKey(conversationId)) {
+      final messages = _messagesCache[conversationId]!;
+      final index = messages.indexWhere((m) => m.id == messageId);
+      if (index >= 0) {
+        messages[index] = updated;
+        await _persistMessages(conversationId, messages);
+      }
+    }
+    
+    return updated;
   }
 
   @override
@@ -306,6 +334,13 @@ class RealStudentChatRepository implements StudentChatRepository {
     await _api.delete(
       '${ApiConstants.conversationMessages(conversationId)}/$messageId',
     );
+    
+    // Update cache
+    if (_messagesCache.containsKey(conversationId)) {
+      final messages = _messagesCache[conversationId]!;
+      messages.removeWhere((m) => m.id == messageId);
+      await _persistMessages(conversationId, messages);
+    }
   }
 
   @override
@@ -314,6 +349,8 @@ class RealStudentChatRepository implements StudentChatRepository {
       '${ApiConstants.conversationMessages(conversationId)}/$messageId/reactions',
       data: {'emoji': emoji},
     );
+    // Note: Reaction state is updated via WebSocket real-time message
+    // Cache will be updated when socket message arrives
   }
 
   @override

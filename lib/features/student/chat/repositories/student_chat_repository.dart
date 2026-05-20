@@ -33,6 +33,7 @@ abstract class StudentChatRepository {
   List<ChatConversationModel>? getCachedConversations() => null;
   List<ChatMessageModel>? getCachedMessages(String conversationId) => null;
   void appendMessageToCache(String conversationId, ChatMessageModel message) {}
+  void updateMessageInCache(String conversationId, ChatMessageModel message) {}
   void patchConversationInCache(
     String conversationId, {
     String? lastText,
