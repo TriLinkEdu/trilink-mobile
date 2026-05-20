@@ -36,9 +36,9 @@ class ApiConstants {
   }
 
   static const String productionBaseUrl =
-      'https://trilink-api-529400497723.us-central1.run.app/api';
+      'https://trilink-backend-ms68.onrender.com/api';
   static const String productionDocsUrl =
-      'https://trilink-api-529400497723.us-central1.run.app/api-docs';
+      'https://trilink-backend-ms68.onrender.com/api-docs';
 
   // Optional override for special cases:
   // --dart-define=API_BASE_URL=...
@@ -190,13 +190,13 @@ class ApiConstants {
   static String conversationMember(String id, String userId) =>
       '/conversations/$id/members/$userId';
   static String conversationMedia(String id) => '/conversations/$id/media';
-  // Backend uses top-level /messages/:id for edit/delete/reactions; conversation
-  // id parameter is kept in our helpers for caller-side context but is unused.
+  // Message operations require conversation context in the path.
   static String messageReactions(String convId, String msgId) =>
-      '/messages/$msgId/reactions';
+      '/conversations/$convId/messages/$msgId/reactions';
   static String messageRead(String convId, String msgId) =>
-      '/messages/$msgId/read';
-  static String messageEdit(String convId, String msgId) => '/messages/$msgId';
+      '/conversations/$convId/messages/$msgId/read';
+  static String messageEdit(String convId, String msgId) =>
+      '/conversations/$convId/messages/$msgId';
   static String messageReadReceipts(String id) => '/messages/$id/read-receipts';
   static const String usersSearch = '/users/search';
   static const String usersPresence = '/users/presence';
