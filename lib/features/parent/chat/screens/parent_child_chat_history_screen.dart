@@ -58,10 +58,7 @@ class _ParentChildChatHistoryScreenState
     if (idx == -1) return;
 
     setState(() {
-      _conversations[idx] = {
-        ..._conversations[idx],
-        ...event,
-      };
+      _conversations[idx] = {..._conversations[idx], ...event};
     });
   }
 
@@ -81,7 +78,8 @@ class _ParentChildChatHistoryScreenState
         'unreadCount': unreadCount + 1,
         'lastMessageText': event['text'] ?? current['lastMessageText'],
         'lastMessageAt': event['createdAt'] ?? current['lastMessageAt'],
-        'lastMessageSenderId': event['senderId'] ?? current['lastMessageSenderId'],
+        'lastMessageSenderId':
+            event['senderId'] ?? current['lastMessageSenderId'],
       };
     });
   }

@@ -181,7 +181,10 @@ class _ParentChatScreenState extends State<ParentChatScreen>
     } catch (e) {
       if (!mounted) return;
       Navigator.pop(context);
-      AppToast.error(context, userMessage(e, fallback: 'Failed to start conversation: '));
+      AppToast.error(
+        context,
+        userMessage(e, fallback: 'Failed to start conversation: '),
+      );
     }
   }
 
