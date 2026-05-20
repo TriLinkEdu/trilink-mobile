@@ -18,7 +18,6 @@ import '../../shared/widgets/profile_avatar.dart';
 import '../../shared/widgets/student_page_background.dart';
 import '../cubit/chat_conversation_cubit.dart';
 import '../repositories/student_chat_repository.dart';
-import '../widgets/chat_bubble.dart';
 import '../widgets/group_chat_bubble.dart';
 import '../models/chat_models.dart';
 import '../widgets/chat_profile_sheet.dart';
@@ -358,8 +357,7 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                               ? 'Classmate'
                               : null;
 
-                      if (widget.isGroup) {
-                        return GroupChatBubble(
+                      return GroupChatBubble(
                           message: message,
                           isMe: isMine,
                           time: DateFormat.jm().format(message.timestamp),
@@ -375,13 +373,10 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                               : null,
                         );
                       }
-                      return ChatBubble(
+                      return GroupChatBubble(
                         message: message,
                         isMe: isMine,
                         time: DateFormat.jm().format(message.timestamp),
-                        showSenderName: showSenderNames,
-                        senderRoleLabel: roleLabel,
-                        avatarPath: avatarPath,
                         onAvatarTap: () =>
                             _showProfileSheet(message.senderId, member),
                         onImageTap: message.type == MessageType.image &&

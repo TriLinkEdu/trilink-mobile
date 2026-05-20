@@ -13,7 +13,6 @@ abstract class StudentChatRepository {
   });
   Future<List<ChatMemberModel>> fetchConversationMembers(String conversationId);
   Future<ChatInteractionProfile> fetchInteractionProfile(String userId);
-  Future<List<MessageReadReceipt>> fetchReadReceipts(String messageId);
   Future<List<ChatContactModel>> searchUsers(String query);
   
   // Connection management
