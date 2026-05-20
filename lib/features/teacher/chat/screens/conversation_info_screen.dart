@@ -196,7 +196,10 @@ class _ConversationInfoScreenState extends State<ConversationInfoScreen> {
       await _loadData();
     } catch (e) {
       if (!mounted) return;
-      AppToast.error(context, userMessage(e, fallback: 'Failed to add member: '));
+      AppToast.error(
+        context,
+        userMessage(e, fallback: 'Failed to add member: '),
+      );
     }
   }
 

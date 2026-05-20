@@ -604,35 +604,14 @@ class ApiService {
   }
 
   // ── Block / Unblock ───────────────────────────────────────────────────────
-  //
-  // Backend only supports blocking the other party of a *direct* conversation
-  // via POST/DELETE /conversations/:id/block. The /users/:id/block and
-  // /users/blocked routes referenced here are not part of the documented API.
-  // The methods below are kept for backwards compatibility and will silently
-  // no-op when the backend rejects them.
-
-  Future<void> blockConversation(String conversationId) async {
-    await _api.post('/conversations/$conversationId/block');
-  }
-
-  Future<void> unblockConversation(String conversationId) async {
-    await _api.delete('/conversations/$conversationId/block');
-  }
+  // Backend supports blocking via POST/DELETE /users/:userId/block endpoints.
 
   Future<void> blockUser(String userId) async {
-    try {
-      await _api.post(ApiConstants.blockUser(userId));
-    } catch (_) {
-      // Endpoint not part of the public mobile API; ignore.
-    }
+    await _api.post(ApiConstants.blockUser(userId));
   }
 
   Future<void> unblockUser(String userId) async {
-    try {
-      await _api.delete(ApiConstants.blockUser(userId));
-    } catch (_) {
-      // Endpoint not part of the public mobile API; ignore.
-    }
+    await _api.delete(ApiConstants.blockUser(userId));
   }
 
   Future<List<dynamic>> getBlockedUsers() =>
