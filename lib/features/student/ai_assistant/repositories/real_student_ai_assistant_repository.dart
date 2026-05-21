@@ -46,7 +46,7 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
   }
 
   @override
-  Future<AiChatMessage> getAiResponse(String message) async {
+  Future<String> getAiResponse(String message) async {
     try {
       final response = await _api.post(
         ApiConstants.aiChat,
@@ -64,11 +64,7 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
         throw Exception('AI service is not available. Please contact support.');
       }
       
-      return AiChatMessage(
-        text: answer ?? 'Sorry, I could not generate a response.',
-        isUser: false,
-        timestamp: DateTime.now(),
-      );
+      return answer ?? 'Sorry, I could not generate a response.';
     } catch (e) {
       if (e.toString().contains('not configured')) {
         rethrow;
@@ -77,8 +73,7 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
     }
   }
 
-  @override
-  Future<List<AiChatMessage>> fetchChatHistory({int limit = 20}) async {
+  Future<List<AiChatMessage>> getChatHistory({int limit = 20}) async {
     final response = await _api.get(
       ApiConstants.aiChatHistory(_studentId),
       queryParameters: {'limit': limit.toString()},

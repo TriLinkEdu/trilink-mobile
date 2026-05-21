@@ -16,11 +16,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
   static const Duration _goalsTtl = Duration(minutes: 30);
   static const Duration _attendanceTtl = Duration(minutes: 30);
 
-  StudentWeeklySnapshot? _snapshotCache;
-  StudentPerformanceTrends? _trendsCache;
-  StudentAttendanceInsight? _insightCache;
-  List<StudentActionItem>? _actionPlanCache;
-
   Map<String, dynamic>? _dashboardCache;
   DateTime? _dashboardFetchedAt;
   Future<Map<String, dynamic>>? _dashboardInFlight;
@@ -45,24 +40,11 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
        _storage = storageService,
        _cacheService = cacheService;
 
-  // ── Sync cache getters ──────────────────────────────────────────────────
-  @override
-  StudentWeeklySnapshot? getCachedSnapshot() => _snapshotCache;
-
-  @override
-  StudentPerformanceTrends? getCachedTrends() => _trendsCache;
-
-  @override
-  StudentAttendanceInsight? getCachedInsight() => _insightCache;
-
-  @override
-  List<StudentActionItem>? getCachedActionPlan() => _actionPlanCache;
-
   @override
   Future<StudentWeeklySnapshot> fetchWeeklySnapshot() async {
     final api = await _safeGetMap('/analytics/student/weekly-snapshot');
     if (api.isNotEmpty) {
-      final snapshot = StudentWeeklySnapshot(
+      return StudentWeeklySnapshot(
         attendanceRate: _asDouble(api['attendanceRate'], fallback: 0),
         averageQuizScore: _asDouble(api['averageQuizScore'], fallback: 0),
         dueAssignments: _asInt(api['dueAssignments'], fallback: 0),
@@ -72,8 +54,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
         ).map((e) => e.toString()).toList(),
         summary: (api['summary'] ?? '').toString(),
       );
-      _snapshotCache = snapshot;
-      return snapshot;
     }
 
     final dashboard = await _getDashboardData();
@@ -101,7 +81,7 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
     final trend = overallScore >= 70 ? 'up' : 'flat';
 
     final focus = focusSubjects.take(2).map((e) => e.key).toList();
-    final snapshot = StudentWeeklySnapshot(
+    return StudentWeeklySnapshot(
       attendanceRate: attendanceRate,
       averageQuizScore: overallScore,
       dueAssignments: dueAssignments,
@@ -109,8 +89,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
       focusSubjects: focus,
       summary: _weeklySummary(attendanceRate, overallScore, dueAssignments),
     );
-    _snapshotCache = snapshot;
-    return snapshot;
   }
 
   @override
@@ -144,15 +122,13 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
           })
           .toList();
 
-      final trends = StudentPerformanceTrends(
+      return StudentPerformanceTrends(
         examReadinessScore: _asInt(
           api['examReadinessScore'],
           fallback: 0,
         ).clamp(0, 100),
         subjects: subjects,
       );
-      _trendsCache = trends;
-      return trends;
     }
 
     final grades = await _getGradesData();
@@ -205,12 +181,10 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
                   subjects.length)
               .round();
 
-    final trends = StudentPerformanceTrends(
+    return StudentPerformanceTrends(
       examReadinessScore: readiness.clamp(0, 100),
       subjects: subjects,
     );
-    _trendsCache = trends;
-    return trends;
   }
 
   @override
@@ -227,7 +201,7 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
           )
           .toList();
 
-      final insight = StudentAttendanceInsight(
+      return StudentAttendanceInsight(
         currentRate: _asDouble(api['currentRate'], fallback: 0),
         weeklyTrend: weeklyTrend,
         riskLevel: (api['riskLevel'] ?? 'High').toString(),
@@ -238,8 +212,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
         bestDay: (api['bestDay'] ?? 'N/A').toString(),
         weakDay: (api['weakDay'] ?? 'N/A').toString(),
       );
-      _insightCache = insight;
-      return insight;
     }
 
     final report = await _getAttendanceData();
@@ -293,7 +265,7 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
     final best = _bestDay(dayRates, highest: true);
     final weak = _bestDay(dayRates, highest: false);
 
-    final insight = StudentAttendanceInsight(
+    return StudentAttendanceInsight(
       currentRate: currentRate,
       weeklyTrend: weeklyTrend,
       riskLevel: _riskLabel(currentRate),
@@ -301,15 +273,13 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
       bestDay: _weekdayLabel(best),
       weakDay: _weekdayLabel(weak),
     );
-    _insightCache = insight;
-    return insight;
   }
 
   @override
   Future<List<StudentActionItem>> fetchActionPlan() async {
     final api = await _safeGetList('/analytics/student/action-plan');
     if (api.isNotEmpty) {
-      final items = api.whereType<Map<String, dynamic>>().map((raw) {
+      return api.whereType<Map<String, dynamic>>().map((raw) {
         return StudentActionItem(
           id: (raw['id'] ?? '').toString(),
           title: (raw['title'] ?? 'Action').toString(),
@@ -321,8 +291,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
           done: raw['done'] == true,
         );
       }).toList();
-      _actionPlanCache = items;
-      return items;
     }
 
     final goalsRows = await _getGoalsData();
@@ -405,7 +373,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
       );
     }
 
-    _actionPlanCache = actions;
     return actions;
   }
 
@@ -681,10 +648,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
 
   @override
   void clearCache() {
-    _snapshotCache = null;
-    _trendsCache = null;
-    _insightCache = null;
-    _actionPlanCache = null;
     _dashboardCache = null;
     _dashboardFetchedAt = null;
     _dashboardInFlight = null;

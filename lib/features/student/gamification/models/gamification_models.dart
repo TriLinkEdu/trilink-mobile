@@ -33,10 +33,10 @@ class LeaderboardEntry {
 
   factory LeaderboardEntry.fromJson(Map<String, dynamic> json) {
     return LeaderboardEntry(
-      studentId: (json['studentId'] ?? '').toString(),
-      studentName: (json['studentName'] ?? '').toString(),
-      rank: json['rank'] is num ? (json['rank'] as num).toInt() : (int.tryParse(json['rank']?.toString() ?? '') ?? 0),
-      points: json['points'] is num ? (json['points'] as num).toInt() : (int.tryParse(json['points']?.toString() ?? '') ?? 0),
+      studentId: json['studentId'] as String,
+      studentName: json['studentName'] as String,
+      rank: json['rank'] as int,
+      points: json['points'] as int,
       avatarUrl: json['avatarUrl'] as String?,
       scope: LeaderboardScope.values.firstWhere(
         (s) => s.name == json['scope'],
@@ -47,7 +47,7 @@ class LeaderboardEntry {
         orElse: () => LeaderboardPeriod.weekly,
       ),
       calculatedAt: json['calculatedAt'] != null
-          ? DateTime.tryParse(json['calculatedAt'] as String)
+          ? DateTime.parse(json['calculatedAt'] as String)
           : null,
     );
   }
@@ -86,13 +86,13 @@ class BadgeModel {
   factory BadgeModel.fromJson(Map<String, dynamic> json) {
     final iconValue = (json['iconUrl'] ?? json['iconKey'] ?? '').toString();
     return BadgeModel(
-      id: (json['id'] ?? '').toString(),
+      id: json['id'] as String,
       key: json['key'] as String?,
-      name: (json['name'] ?? '').toString(),
-      description: (json['description'] ?? '').toString(),
+      name: json['name'] as String,
+      description: json['description'] as String,
       iconUrl: iconValue,
       iconKey: json['iconKey'] as String?,
-      xpValue: json['xpValue'] is num ? (json['xpValue'] as num).toInt() : (int.tryParse(json['xpValue']?.toString() ?? '') ?? 0),
+      xpValue: json['xpValue'] as int,
     );
   }
 
@@ -120,9 +120,9 @@ class StudentBadgeModel {
 
   factory StudentBadgeModel.fromJson(Map<String, dynamic> json) {
     return StudentBadgeModel(
-      studentId: (json['studentId'] ?? '').toString(),
-      badge: BadgeModel.fromJson((json['badge'] as Map<String, dynamic>?) ?? const {}),
-      awardedAt: DateTime.tryParse((json['awardedAt'] ?? '').toString()) ?? DateTime.now(),
+      studentId: json['studentId'] as String,
+      badge: BadgeModel.fromJson(json['badge'] as Map<String, dynamic>),
+      awardedAt: DateTime.parse(json['awardedAt'] as String),
     );
   }
 
@@ -192,21 +192,21 @@ class AchievementModel {
 
   factory AchievementModel.fromJson(Map<String, dynamic> json) {
     return AchievementModel(
-      id: (json['id'] ?? '').toString(),
-      title: (json['title'] ?? '').toString(),
-      description: (json['description'] ?? '').toString(),
+      id: json['id'] as String,
+      title: json['title'] as String,
+      description: json['description'] as String,
       iconUrl: (json['iconUrl'] ?? '').toString(),
-      xpValue: json['xpValue'] is num ? (json['xpValue'] as num).toInt() : (int.tryParse(json['xpValue']?.toString() ?? '') ?? 0),
-      isUnlocked: json['isUnlocked'] == true,
+      xpValue: json['xpValue'] as int? ?? 0,
+      isUnlocked: json['isUnlocked'] as bool,
       unlockedAt: json['unlockedAt'] != null
-          ? DateTime.tryParse(json['unlockedAt'] as String)
+          ? DateTime.parse(json['unlockedAt'] as String)
           : null,
       category: AchievementCategory.values.firstWhere(
         (c) => c.name == json['category'],
         orElse: () => AchievementCategory.milestone,
       ),
-      progressCurrent: json['progressCurrent'] is num ? (json['progressCurrent'] as num).toInt() : (int.tryParse(json['progressCurrent']?.toString() ?? '') ?? 0),
-      progressTarget: json['progressTarget'] is num ? (json['progressTarget'] as num).toInt() : (int.tryParse(json['progressTarget']?.toString() ?? '') ?? 1),
+      progressCurrent: json['progressCurrent'] as int? ?? 0,
+      progressTarget: json['progressTarget'] as int? ?? 1,
     );
   }
 
@@ -271,13 +271,13 @@ class DailyMissionModel {
 
   factory DailyMissionModel.fromJson(Map<String, dynamic> json) {
     return DailyMissionModel(
-      id: (json['id'] ?? '').toString(),
-      title: (json['title'] ?? '').toString(),
-      description: (json['description'] ?? '').toString(),
-      xpReward: json['xpReward'] is num ? (json['xpReward'] as num).toInt() : (int.tryParse(json['xpReward']?.toString() ?? '') ?? 0),
-      isCompleted: json['isCompleted'] == true,
-      progressCurrent: json['progressCurrent'] is num ? (json['progressCurrent'] as num).toInt() : (int.tryParse(json['progressCurrent']?.toString() ?? '') ?? 0),
-      progressTarget: json['progressTarget'] is num ? (json['progressTarget'] as num).toInt() : (int.tryParse(json['progressTarget']?.toString() ?? '') ?? 1),
+      id: json['id'] as String,
+      title: json['title'] as String,
+      description: json['description'] as String,
+      xpReward: json['xpReward'] as int,
+      isCompleted: json['isCompleted'] as bool,
+      progressCurrent: json['progressCurrent'] as int,
+      progressTarget: json['progressTarget'] as int,
     );
   }
 
@@ -318,13 +318,13 @@ class TeamChallengeModel {
 
   factory TeamChallengeModel.fromJson(Map<String, dynamic> json) {
     return TeamChallengeModel(
-      id: (json['id'] ?? '').toString(),
-      title: (json['title'] ?? '').toString(),
-      objective: (json['objective'] ?? '').toString(),
-      progressCurrent: json['progressCurrent'] is num ? (json['progressCurrent'] as num).toInt() : (int.tryParse(json['progressCurrent']?.toString() ?? '') ?? 0),
-      progressTarget: json['progressTarget'] is num ? (json['progressTarget'] as num).toInt() : (int.tryParse(json['progressTarget']?.toString() ?? '') ?? 1),
-      contributorCount: json['contributorCount'] is num ? (json['contributorCount'] as num).toInt() : (int.tryParse(json['contributorCount']?.toString() ?? '') ?? 0),
-      endsAt: DateTime.tryParse((json['endsAt'] ?? '').toString()) ?? DateTime.now(),
+      id: json['id'] as String,
+      title: json['title'] as String,
+      objective: json['objective'] as String,
+      progressCurrent: json['progressCurrent'] as int,
+      progressTarget: json['progressTarget'] as int,
+      contributorCount: json['contributorCount'] as int,
+      endsAt: DateTime.parse(json['endsAt'] as String),
     );
   }
 
@@ -368,12 +368,12 @@ class XpProgressModel {
 
   factory XpProgressModel.fromJson(Map<String, dynamic> json) {
     return XpProgressModel(
-      level: json['level'] is num ? (json['level'] as num).toInt() : (int.tryParse(json['level']?.toString() ?? '') ?? 1),
-      totalXp: json['totalXp'] is num ? (json['totalXp'] as num).toInt() : (int.tryParse(json['totalXp']?.toString() ?? '') ?? 0),
-      xpIntoCurrentLevel: json['xpIntoCurrentLevel'] is num ? (json['xpIntoCurrentLevel'] as num).toInt() : (int.tryParse(json['xpIntoCurrentLevel']?.toString() ?? '') ?? 0),
-      xpNeededForNextLevel: json['xpNeededForNextLevel'] is num ? (json['xpNeededForNextLevel'] as num).toInt() : (int.tryParse(json['xpNeededForNextLevel']?.toString() ?? '') ?? 100),
-      weeklyXpTarget: json['weeklyXpTarget'] is num ? (json['weeklyXpTarget'] as num).toInt() : (int.tryParse(json['weeklyXpTarget']?.toString() ?? '') ?? 300),
-      weeklyXpEarned: json['weeklyXpEarned'] is num ? (json['weeklyXpEarned'] as num).toInt() : (int.tryParse(json['weeklyXpEarned']?.toString() ?? '') ?? 0),
+      level: json['level'] as int,
+      totalXp: json['totalXp'] as int,
+      xpIntoCurrentLevel: json['xpIntoCurrentLevel'] as int,
+      xpNeededForNextLevel: json['xpNeededForNextLevel'] as int,
+      weeklyXpTarget: json['weeklyXpTarget'] as int,
+      weeklyXpEarned: json['weeklyXpEarned'] as int,
     );
   }
 
@@ -409,11 +409,11 @@ class NextBadgeProgressModel {
 
   factory NextBadgeProgressModel.fromJson(Map<String, dynamic> json) {
     return NextBadgeProgressModel(
-      badgeName: (json['badgeName'] ?? '').toString(),
-      description: (json['description'] ?? '').toString(),
-      progressCurrent: json['progressCurrent'] is num ? (json['progressCurrent'] as num).toInt() : (int.tryParse(json['progressCurrent']?.toString() ?? '') ?? 0),
-      progressTarget: json['progressTarget'] is num ? (json['progressTarget'] as num).toInt() : (int.tryParse(json['progressTarget']?.toString() ?? '') ?? 1),
-      xpReward: json['xpReward'] is num ? (json['xpReward'] as num).toInt() : (int.tryParse(json['xpReward']?.toString() ?? '') ?? 0),
+      badgeName: json['badgeName'] as String,
+      description: json['description'] as String,
+      progressCurrent: json['progressCurrent'] as int,
+      progressTarget: json['progressTarget'] as int,
+      xpReward: json['xpReward'] as int,
     );
   }
 
@@ -468,12 +468,11 @@ class StreakModel {
 
   factory StreakModel.fromJson(Map<String, dynamic> json) {
     return StreakModel(
-      currentStreak: json['currentStreak'] is num ? (json['currentStreak'] as num).toInt() : (int.tryParse(json['currentStreak']?.toString() ?? '') ?? 0),
-      longestStreak: json['longestStreak'] is num ? (json['longestStreak'] as num).toInt() : (int.tryParse(json['longestStreak']?.toString() ?? '') ?? 0),
-      recentDays: (json['recentDays'] as List?)
-          ?.map((d) => DateTime.tryParse(d?.toString() ?? ''))
-          .whereType<DateTime>()
-          .toList() ?? const [],
+      currentStreak: json['currentStreak'] as int,
+      longestStreak: json['longestStreak'] as int,
+      recentDays: (json['recentDays'] as List)
+          .map((d) => DateTime.parse(d as String))
+          .toList(),
     );
   }
 
@@ -507,14 +506,14 @@ class QuizModel {
 
   factory QuizModel.fromJson(Map<String, dynamic> json) {
     return QuizModel(
-      id: (json['id'] ?? '').toString(),
-      title: (json['title'] ?? '').toString(),
-      subjectId: (json['subjectId'] ?? '').toString(),
-      subjectName: (json['subjectName'] ?? '').toString(),
+      id: json['id'] as String,
+      title: json['title'] as String,
+      subjectId: json['subjectId'] as String,
+      subjectName: json['subjectName'] as String,
       chapterId: json['chapterId'] as String?,
-      questionCount: json['questionCount'] is num ? (json['questionCount'] as num).toInt() : (int.tryParse(json['questionCount']?.toString() ?? '') ?? 0),
-      xpReward: json['xpReward'] is num ? (json['xpReward'] as num).toInt() : (int.tryParse(json['xpReward']?.toString() ?? '') ?? 0),
-      difficulty: (json['difficulty'] ?? 'medium').toString(),
+      questionCount: json['questionCount'] as int,
+      xpReward: json['xpReward'] as int,
+      difficulty: json['difficulty'] as String,
     );
   }
 

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection_container.dart';
-import '../../../../core/services/chat_socket_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/routes/route_names.dart';
 import '../../../../core/theme/app_radius.dart';
@@ -30,7 +29,7 @@ class StudentChatScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) => ChatCubit(sl<StudentChatRepository>(), sl<ChatSocketService>())..loadIfNeeded(),
+      create: (_) => ChatCubit(sl<StudentChatRepository>())..loadIfNeeded(),
       child: const _ChatView(),
     );
   }
@@ -76,32 +75,8 @@ class _ChatViewState extends State<_ChatView> {
   }
 
   void _showComposeOptions() {
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.person_outline),
-              title: const Text('New Direct Message'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _showNewDmDialog();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.group_outlined),
-              title: const Text('New Group Chat'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _showNewGroupDialog();
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+    // Students can only create DMs, not groups
+    _showNewDmDialog();
   }
 
   void _showNewGroupDialog() async {
@@ -215,171 +190,117 @@ class _ChatViewState extends State<_ChatView> {
   }
 
   void _showNewDmDialog() async {
-    List<ChatContactModel> allContacts = [];
+    // Fetch real contacts from API
+    List<ChatContactModel> contacts = [];
     try {
-      allContacts = await sl<StudentChatRepository>().searchUsers('');
+      contacts = await sl<StudentChatRepository>().searchUsers('');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to load contacts')),
+        SnackBar(content: Text('Failed to load contacts')),
       );
       return;
     }
 
     if (!mounted) return;
 
-    final searchController = TextEditingController();
+    // Categorize by role
+    final teachers = contacts.where((c) => c.role == 'teacher').toList();
+    final students = contacts.where((c) => c.role == 'student').toList();
 
-    await showDialog<void>(
+    showDialog<void>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final query = searchController.text.trim().toLowerCase();
-          final filtered = query.isEmpty
-              ? allContacts
-              : allContacts.where((c) {
-                  return c.fullName.toLowerCase().contains(query) ||
-                      (c.subject ?? '').toLowerCase().contains(query);
-                }).toList();
-          final teachers = filtered.where((c) => c.role == 'teacher').toList();
-          final students = filtered.where((c) => c.role == 'student').toList();
-
-          return AlertDialog(
-            title: const Text('New Message'),
-            contentPadding: const EdgeInsets.fromLTRB(0, 16, 0, 0),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: TextField(
-                      controller: searchController,
-                      onChanged: (_) => setDialogState(() {}),
-                      decoration: InputDecoration(
-                        hintText: 'Search contacts…',
-                        prefixIcon: const Icon(Icons.search, size: 20),
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('New Message'),
+        contentPadding: EdgeInsets.zero,
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              if (teachers.isNotEmpty) ...[
+                Padding(
+                  padding: EdgeInsets.fromLTRB(24, 16, 24, 8),
+                  child: Text(
+                    'TEACHERS',
+                    style: Theme.of(dialogContext).textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(dialogContext).colorScheme.primary,
+                    ),
+                  ),
+                ),
+                ...teachers.map((contact) => ListTile(
+                  leading: CircleAvatar(
+                    child: Text(contact.firstName[0]),
+                  ),
+                  title: Text(contact.displayName),
+                  subtitle: contact.subject != null ? Text(contact.subject!) : null,
+                  onTap: () async {
+                    Navigator.pop(dialogContext);
+                    await _initiateDirectMessage(contact);
+                  },
+                )),
+              ],
+              if (students.isNotEmpty) ...[
+                Padding(
+                  padding: EdgeInsets.fromLTRB(24, 16, 24, 8),
+                  child: Text(
+                    'CLASSMATES',
+                    style: Theme.of(dialogContext).textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(dialogContext).colorScheme.primary,
+                    ),
+                  ),
+                ),
+                ...students.map((contact) => ListTile(
+                  leading: CircleAvatar(
+                    child: Text(contact.firstName[0]),
+                  ),
+                  title: Text(contact.fullName),
+                  trailing: Icon(Icons.person_add_outlined, size: 20),
+                  onTap: () async {
+                    Navigator.pop(dialogContext);
+                    // Show connection request dialog for students
+                    if (contact.id == _currentUserId) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('You cannot connect with yourself.')),
+                      );
+                      return;
+                    }
+                    final result = await showDialog<bool>(
+                      context: context,
+                      builder: (_) => ConnectionRequestDialog(
+                        contact: contact,
+                        repository: sl<StudentChatRepository>(),
                       ),
-                    ),
+                    );
+                    if (result == true && mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Connection request sent to ${contact.fullName}')),
+                      );
+                    }
+                  },
+                )),
+              ],
+              if (teachers.isEmpty && students.isEmpty)
+                Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(
+                    child: Text('No contacts available'),
                   ),
-                  Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        if (teachers.isNotEmpty) ...[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
-                            child: Text(
-                              'TEACHERS',
-                              style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: Theme.of(ctx).colorScheme.primary,
-                              ),
-                            ),
-                          ),
-                          ...teachers.map((contact) => ListTile(
-                                leading: CircleAvatar(
-                                  child: Text(contact.firstName[0]),
-                                ),
-                                title: Text(contact.displayName),
-                                subtitle: contact.subject != null
-                                    ? Text(contact.subject!)
-                                    : null,
-                                onTap: () async {
-                                  Navigator.pop(dialogContext);
-                                  await _initiateDirectMessage(contact);
-                                },
-                              )),
-                        ],
-                        if (students.isNotEmpty) ...[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
-                            child: Text(
-                              'CLASSMATES',
-                              style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: Theme.of(ctx).colorScheme.primary,
-                              ),
-                            ),
-                          ),
-                          ...students.map((contact) => ListTile(
-                                leading: CircleAvatar(
-                                  child: Text(contact.firstName[0]),
-                                ),
-                                title: Text(contact.fullName),
-                                trailing: const Icon(
-                                  Icons.person_add_outlined,
-                                  size: 20,
-                                ),
-                                onTap: () async {
-                                  Navigator.pop(dialogContext);
-                                  if (contact.id == _currentUserId) {
-                                    if (!mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'You cannot connect with yourself.',
-                                        ),
-                                      ),
-                                    );
-                                    return;
-                                  }
-                                  final result = await showDialog<bool>(
-                                    context: context,
-                                    builder: (_) => ConnectionRequestDialog(
-                                      contact: contact,
-                                      repository: sl<StudentChatRepository>(),
-                                    ),
-                                  );
-                                  if (result == true && mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Connection request sent to ${contact.fullName}',
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                },
-                              )),
-                        ],
-                        if (teachers.isEmpty && students.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Center(
-                              child: Text(
-                                query.isEmpty
-                                    ? 'No contacts available'
-                                    : 'No results for "$query"',
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Cancel'),
-              ),
+                ),
             ],
-          );
-        },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text('Cancel'),
+          ),
+        ],
       ),
     );
-    searchController.dispose();
   }
 
   Future<void> _initiateDirectMessage(ChatContactModel contact) async {
