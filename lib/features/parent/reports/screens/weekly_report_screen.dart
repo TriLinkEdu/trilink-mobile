@@ -414,9 +414,16 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
   }
 
   Widget _buildExamsCard() {
-    final examsCount = _childData['examsReleasedThisWeek'] as int? ?? 0;
-    final exams = (_childData['exams'] as List<dynamic>? ?? [])
-        .cast<Map<String, dynamic>>();
+    // Use new assessments fields (all types), fall back to legacy exams-only
+    final assessments =
+        (_childData['assessments'] as List<dynamic>? ??
+                _childData['exams'] as List<dynamic>? ??
+                [])
+            .cast<Map<String, dynamic>>();
+    final count =
+        _childData['assessmentsReleasedThisWeek'] as int? ??
+        _childData['examsReleasedThisWeek'] as int? ??
+        0;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -451,7 +458,7 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Exams This Week',
+                  'Assessments This Week',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
@@ -466,7 +473,7 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  '$examsCount released',
+                  '$count released',
                   style: const TextStyle(
                     fontSize: 11,
                     color: AppColors.primary,
@@ -477,12 +484,12 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          if (exams.isEmpty)
+          if (assessments.isEmpty)
             Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Text(
-                  'No exams released this week',
+                  'No assessments released this week',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 13,
@@ -491,17 +498,43 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
               ),
             )
           else
-            ...exams.map((exam) {
-              final title = exam['title'] as String? ?? 'Exam';
-              final score = exam['score'] as num?;
-              final releasedAt = exam['releasedAt'] as String? ?? '';
-              final scoreColor = score == null
+            ...assessments.map((item) {
+              final title = item['title'] as String? ?? 'Assessment';
+              final type = item['type'] as String? ?? '';
+              final score = item['score'] as num?;
+              final maxScore = item['maxScore'] as num?;
+              final percent = item['percent'] as num?;
+              final releasedAt = item['releasedAt'] as String? ?? '';
+              final displayScore = percent != null
+                  ? '${percent.toStringAsFixed(0)}%'
+                  : score != null && maxScore != null
+                  ? '${score.toStringAsFixed(0)}/${maxScore.toStringAsFixed(0)}'
+                  : score != null
+                  ? score.toStringAsFixed(0)
+                  : null;
+              final scoreNum =
+                  percent ??
+                  (score != null && maxScore != null && maxScore > 0
+                      ? (score / maxScore) * 100
+                      : score);
+              final scoreColor = scoreNum == null
                   ? Theme.of(context).colorScheme.onSurfaceVariant
-                  : score >= 80
+                  : scoreNum >= 80
                   ? AppColors.success
-                  : score >= 60
+                  : scoreNum >= 60
                   ? AppColors.warning
                   : AppColors.error;
+              final typeLabel = type == 'exam'
+                  ? 'Exam'
+                  : type == 'assignment'
+                  ? 'Assignment'
+                  : type == 'quiz'
+                  ? 'Quiz'
+                  : type == 'project'
+                  ? 'Project'
+                  : type.isNotEmpty
+                  ? type[0].toUpperCase() + type.substring(1)
+                  : '';
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -528,20 +561,48 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
-                          if (releasedAt.isNotEmpty)
-                            Text(
-                              _formatDate(releasedAt),
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                            ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              if (typeLabel.isNotEmpty) ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary.withValues(
+                                      alpha: 0.08,
+                                    ),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    typeLabel,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              if (releasedAt.isNotEmpty)
+                                Text(
+                                  _formatDate(releasedAt),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
-                    if (score != null)
+                    if (displayScore != null)
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -552,9 +613,9 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          '${score.toStringAsFixed(0)}',
+                          displayScore,
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: 13,
                             fontWeight: FontWeight.bold,
                             color: scoreColor,
                           ),

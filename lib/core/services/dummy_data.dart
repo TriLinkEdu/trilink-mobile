@@ -1543,21 +1543,36 @@ class DummyData {
           'byStatus': {'present': 4, 'late': 1, 'absent': 0},
           'presentOrLateRate': 1.0,
         },
+        'assessmentsReleasedThisWeek': 2,
+        'assessments': [
+          {
+            'title': 'Mathematics Midterm',
+            'type': 'exam',
+            'score': 92,
+            'maxScore': 100,
+            'percent': 92.0,
+            'releasedAt': '2026-04-05T10:00:00Z',
+          },
+          {
+            'title': 'Chapter 3 Assignment',
+            'type': 'assignment',
+            'score': 85,
+            'maxScore': 100,
+            'percent': 85.0,
+            'releasedAt': '2026-04-07T10:00:00Z',
+          },
+        ],
         'examsReleasedThisWeek': 1,
         'exams': [
           {
             'title': 'Mathematics Midterm',
+            'type': 'exam',
             'score': 92,
             'maxScore': 100,
+            'percent': 92.0,
             'releasedAt': '2026-04-05T10:00:00Z',
           },
         ],
-        'highlights': [
-          'Scored 92% on Mathematics Midterm',
-          'Perfect attendance this week',
-          'Completed all homework assignments',
-        ],
-        'concerns': [],
       },
       if (childStudentId == null)
         {
@@ -1568,13 +1583,10 @@ class DummyData {
             'byStatus': {'present': 5, 'late': 0, 'absent': 0},
             'presentOrLateRate': 1.0,
           },
+          'assessmentsReleasedThisWeek': 0,
+          'assessments': [],
           'examsReleasedThisWeek': 0,
           'exams': [],
-          'highlights': [
-            'Perfect attendance this week',
-            'Participated in Science Fair preparation',
-          ],
-          'concerns': [],
         },
     ],
   };
