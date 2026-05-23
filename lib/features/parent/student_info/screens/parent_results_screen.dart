@@ -438,7 +438,7 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    '$releasedCount exam${releasedCount == 1 ? '' : 's'} released',
+                    '$releasedCount assessment${releasedCount == 1 ? '' : 's'} released',
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 12,
@@ -522,7 +522,7 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
         List<Map<String, dynamic>> exams;
 
         if (course.containsKey('classOffering')) {
-          // Legacy shape
+          // Legacy shape (studentReport endpoint)
           final co = course['classOffering'] as Map<String, dynamic>? ?? {};
           final subject = co['subject'] as Map<String, dynamic>? ?? {};
           final teacher = co['teacher'] as Map<String, dynamic>? ?? {};
@@ -535,31 +535,54 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
                   .trim();
           avgPct = assessments['averagePercent'] as num?;
           releasedCount = assessments['releasedCount'] as int? ?? 0;
+          // New shape has {gradeEntryId, title, type, score, maxPoints, percent}
+          // Old shape had {attemptId, examId, examTitle, score, maxPoints}
           exams = (assessments['details'] as List<dynamic>? ?? [])
-              .cast<Map<String, dynamic>>();
+              .cast<Map<String, dynamic>>()
+              .map(
+                (d) => {
+                  'examTitle': d['title'] ?? d['examTitle'] ?? 'Assessment',
+                  'type': d['type'] ?? 'exam',
+                  'score': d['score'],
+                  'maxPoints': d['maxPoints'] ?? 100,
+                  'percent': d['percent'],
+                },
+              )
+              .toList();
         } else {
-          // Report-card shape
+          // Report-card shape (report-cards endpoint)
           subjectId = course['subjectId'] as String? ?? '';
           subjectName =
               course['subjectName'] as String? ??
               course['subject'] as String? ??
               'Unknown';
           teacherName = course['teacherName'] as String? ?? '';
-          avgPct = course['averagePercent'] as num?;
+          // summary.averagePercent for report-card shape
+          final summary = course['summary'] as Map<String, dynamic>?;
+          avgPct =
+              summary?['averagePercent'] as num? ??
+              course['averagePercent'] as num?;
           releasedCount =
+              summary?['totalEntries'] as int? ??
               course['releasedCount'] as int? ??
+              (course['entries'] as List?)?.length ??
               (course['grades'] as List?)?.length ??
               0;
-          exams = (course['grades'] as List<dynamic>? ?? [])
-              .whereType<Map<String, dynamic>>()
-              .map(
-                (g) => {
-                  'examTitle': g['title'] ?? g['name'] ?? 'Grade',
-                  'score': g['score'],
-                  'maxPoints': g['maxPoints'] ?? g['maxScore'] ?? 100,
-                },
-              )
-              .toList();
+          exams =
+              (course['entries'] as List<dynamic>? ??
+                      course['grades'] as List<dynamic>? ??
+                      [])
+                  .whereType<Map<String, dynamic>>()
+                  .map(
+                    (g) => {
+                      'examTitle': g['title'] ?? g['name'] ?? 'Assessment',
+                      'type': g['type'] ?? '',
+                      'score': g['score'],
+                      'maxPoints': g['maxPoints'] ?? g['maxScore'] ?? 100,
+                      'percent': g['percent'],
+                    },
+                  )
+                  .toList();
         }
 
         final color = colors[i % colors.length];
@@ -715,7 +738,7 @@ class _SubjectResultCardState extends State<_SubjectResultCard> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${widget.releasedCount} exam${widget.releasedCount == 1 ? '' : 's'}',
+                        '${widget.releasedCount} assessment${widget.releasedCount == 1 ? '' : 's'}',
                         style: TextStyle(
                           fontSize: 10,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -747,7 +770,7 @@ class _SubjectResultCardState extends State<_SubjectResultCard> {
                 children: [
                   if (widget.exams.isNotEmpty) ...[
                     Text(
-                      'Recent Exam Results',
+                      'Assessments',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -756,12 +779,15 @@ class _SubjectResultCardState extends State<_SubjectResultCard> {
                     ),
                     const SizedBox(height: 8),
                     ...widget.exams.take(5).map((exam) {
-                      final title = exam['examTitle'] as String? ?? 'Exam';
+                      final title =
+                          exam['examTitle'] as String? ?? 'Assessment';
+                      final type = exam['type'] as String? ?? '';
                       final score = exam['score'] as num?;
                       final maxPoints = exam['maxPoints'] as num? ?? 100;
-                      final pct = score != null
-                          ? score / maxPoints * 100
-                          : null;
+                      final storedPct = exam['percent'] as num?;
+                      final pct =
+                          storedPct ??
+                          (score != null ? score / maxPoints * 100 : null);
                       final c = pct == null
                           ? Colors.grey
                           : pct >= 80
@@ -769,26 +795,62 @@ class _SubjectResultCardState extends State<_SubjectResultCard> {
                           : pct >= 60
                           ? AppColors.warning
                           : AppColors.error;
+                      final typeLabel = type == 'exam'
+                          ? 'Exam'
+                          : type == 'assignment'
+                          ? 'Assignment'
+                          : type == 'quiz'
+                          ? 'Quiz'
+                          : type == 'project'
+                          ? 'Project'
+                          : type.isNotEmpty
+                          ? type[0].toUpperCase() + type.substring(1)
+                          : '';
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 6),
                         child: Row(
                           children: [
                             Expanded(
-                              child: Text(
-                                title,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface,
-                                ),
-                                overflow: TextOverflow.ellipsis,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurface,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  if (typeLabel.isNotEmpty)
+                                    Container(
+                                      margin: const EdgeInsets.only(top: 2),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary.withValues(
+                                          alpha: 0.08,
+                                        ),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        typeLabel,
+                                        style: const TextStyle(
+                                          fontSize: 9,
+                                          color: AppColors.primary,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                             Text(
-                              score != null
-                                  ? '${score.toStringAsFixed(0)}/${maxPoints.toStringAsFixed(0)}'
-                                  : '--',
+                              pct != null ? '${pct.toStringAsFixed(0)}%' : '--',
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -802,7 +864,7 @@ class _SubjectResultCardState extends State<_SubjectResultCard> {
                     const SizedBox(height: 12),
                   ] else ...[
                     Text(
-                      'No exams released yet',
+                      'No assessments released yet',
                       style: TextStyle(
                         fontSize: 12,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
