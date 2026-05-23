@@ -346,23 +346,24 @@ class ApiConstants {
 
   // Grades by Subject
   static String gradesBySubject(String studentId, String subjectId) =>
-      '/grades/student/$studentId/by-subject/$subjectId';
+      '/grade-entries/student/$studentId/by-subject/$subjectId';
 
   // Grades by Term (released entries grouped by subject)
   static String gradesByTerm(String studentId, String termId) =>
-      '/grades/student/$studentId/term/$termId';
+      '/grade-entries/student/$studentId/term/$termId';
 
   // Grades by Class (teacher)
   static String gradesClass(String classOfferingId) =>
-      '/grades/class/$classOfferingId';
+      '/grade-entries/class/$classOfferingId';
 
   // Grades CRUD (teacher / admin)
-  static const String grades = '/grades';
-  static const String gradesBulk = '/grades/bulk';
-  static const String gradesRelease = '/grades/release';
-  static const String gradesGroup = '/grades/group';
-  static String gradeById(String id) => '/grades/$id';
-  static String gradesStudent(String studentId) => '/grades/student/$studentId';
+  static const String grades = '/grade-entries';
+  static const String gradesBulk = '/grade-entries/bulk';
+  static const String gradesRelease = '/grade-entries/release';
+  static const String gradesGroup = '/grade-entries/group';
+  static String gradeById(String id) => '/grade-entries/$id';
+  static String gradesStudent(String studentId) =>
+      '/grade-entries/student/$studentId';
 
   // Assignments (teacher)
   static const String assignmentsTeacherMine = '/assignments/teacher/mine';
@@ -372,11 +373,11 @@ class ApiConstants {
       '/reports/attendance/student/$studentId/by-subject/$subjectId';
 
   // Chat - Parent reads child's history.
-  // Backend mounts these at the root (no /chat prefix).
+  // Backend mounts these under the /chat prefix.
   static String childConversations(String studentId) =>
-      '/children/$studentId/conversations';
+      '/chat/children/$studentId/conversations';
   static String childConversationMessages(String studentId, String convId) =>
-      '/children/$studentId/conversations/$convId/messages';
+      '/chat/children/$studentId/conversations/$convId/messages';
 
   // Academic terms (per academic year)
   static String academicYearTerms(String academicYearId) =>

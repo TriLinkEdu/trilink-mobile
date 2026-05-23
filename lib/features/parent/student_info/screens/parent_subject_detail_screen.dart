@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
@@ -74,7 +75,7 @@ class _ParentSubjectDetailScreenState extends State<ParentSubjectDetailScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _gradesError = e.toString();
+        _gradesError = userMessage(e);
         _loadingGrades = false;
       });
     }
