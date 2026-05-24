@@ -52,6 +52,23 @@ class TextbookModel {
     final trimmedAccessUrl = accessUrl.trim();
     if (trimmedAccessUrl.startsWith('http://') ||
         trimmedAccessUrl.startsWith('https://')) {
+      // Replace localhost/127.0.0.1 with the actual backend host.
+      // This handles: emulator (10.0.2.2), LAN IP, or production URL — whatever
+      // ApiConstants.baseUrl resolves to for the current build target.
+      if (trimmedAccessUrl.contains('localhost') ||
+          trimmedAccessUrl.contains('127.0.0.1')) {
+        final backendUri = Uri.tryParse(ApiConstants.baseUrl);
+        final localUri = Uri.tryParse(trimmedAccessUrl);
+        if (backendUri != null && localUri != null) {
+          return localUri
+              .replace(
+                scheme: 'http',
+                host: backendUri.host,
+                port: backendUri.hasPort ? backendUri.port : null,
+              )
+              .toString();
+        }
+      }
       return trimmedAccessUrl;
     }
     if (trimmedAccessUrl.startsWith('/')) {

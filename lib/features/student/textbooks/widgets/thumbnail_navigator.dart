@@ -186,9 +186,28 @@ class _ThumbnailItemState extends State<_ThumbnailItem> {
   Future<void> _generateThumbnail() async {
     try {
       final page = await widget.document.getPage(widget.pageNumber);
+      
+      // Calculate safe render dimensions
+      final aspectRatio = page.width / page.height;
+      final isProblematic = aspectRatio > 2.0 || aspectRatio < 0.3 || 
+                           page.width > 2000 || page.height > 2000;
+      
+      double renderWidth = 150;
+      double renderHeight;
+      
+      if (isProblematic) {
+        // Use standard A4 aspect ratio for problematic pages
+        const standardAspectRatio = 0.707; // 210/297
+        renderHeight = renderWidth / standardAspectRatio;
+      } else {
+        renderHeight = (renderWidth * page.height / page.width);
+      }
+      
       final pageImage = await page.render(
-        width: 150,
-        height: (150 * page.height / page.width).round().toDouble(),
+        width: renderWidth,
+        height: renderHeight,
+        format: PdfPageImageFormat.png,
+        backgroundColor: '#FFFFFF',
       );
       
       if (mounted && pageImage != null && pageImage.bytes != null) {
@@ -196,15 +215,36 @@ class _ThumbnailItemState extends State<_ThumbnailItem> {
           _thumbnail = Image.memory(
             pageImage.bytes!,
             fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) {
+              return const Center(
+                child: Icon(Icons.error_outline, size: 32),
+              );
+            },
           );
           _isLoading = false;
         });
+      } else {
+        throw Exception('Failed to render page');
       }
       
-      page.close();
+      await page.close();
     } catch (e) {
+      print('Error generating thumbnail for page ${widget.pageNumber}: $e');
       if (mounted) {
         setState(() {
+          _thumbnail = Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline, size: 32),
+                const SizedBox(height: 4),
+                Text(
+                  'Error',
+                  style: TextStyle(fontSize: 10, color: Colors.grey[600]),
+                ),
+              ],
+            ),
+          );
           _isLoading = false;
         });
       }

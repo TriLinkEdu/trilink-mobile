@@ -12,6 +12,7 @@ import '../../../../core/theme/app_shadows.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
 import '../../shared/widgets/student_page_background.dart';
+import '../../shared/widgets/profile_avatar.dart';
 import '../cubit/leaderboard_cubit.dart';
 import '../models/gamification_models.dart';
 import '../repositories/student_gamification_repository.dart';
@@ -459,6 +460,12 @@ class _LeaderboardViewState extends State<_LeaderboardView> {
                                 ),
                               ),
                               AppSpacing.hGapSm,
+                              ProfileAvatar(
+                                radius: 18,
+                                profileImagePath: entry.avatarUrl,
+                                fallbackText: entry.studentName,
+                              ),
+                              AppSpacing.hGapSm,
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -551,15 +558,43 @@ class _TopRankPillar extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: highlighted ? 56 : 48,
-          height: highlighted ? 56 : 48,
-          decoration: BoxDecoration(
-            color: accent.withAlpha(highlighted ? 42 : 28),
-            borderRadius: BorderRadius.circular(AppRadius.full),
-            border: Border.all(color: accent.withAlpha(120)),
-          ),
-          child: Icon(icon, color: accent, size: highlighted ? 28 : 24),
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              width: highlighted ? 64 : 52,
+              height: highlighted ? 64 : 52,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: accent, width: highlighted ? 3 : 2),
+                boxShadow: AppShadows.subtle(theme.shadowColor),
+              ),
+              child: ClipOval(
+                child: ProfileAvatar(
+                  radius: highlighted ? 32 : 26,
+                  profileImagePath: entry.avatarUrl,
+                  fallbackText: entry.studentName,
+                ),
+              ),
+            ),
+            Positioned(
+              right: -4,
+              bottom: -4,
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: theme.colorScheme.surface, width: 2),
+                ),
+                child: Icon(
+                  icon,
+                  color: Colors.white,
+                  size: highlighted ? 14 : 12,
+                ),
+              ),
+            ),
+          ],
         ),
         AppSpacing.gapXs,
         Text(

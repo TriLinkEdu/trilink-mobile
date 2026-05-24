@@ -13,7 +13,7 @@ class RealStudentSyncRepository implements StudentSyncRepository {
   List<SyncItemModel>? _cache;
   DateTime? _fetchedAt;
   Future<List<SyncItemModel>>? _inFlight;
-  static const Duration _ttl = Duration(minutes: 5);
+  // No TTL - rely on persistent cache + network fetch
 
   RealStudentSyncRepository({
     ApiClient? apiClient,
@@ -29,7 +29,7 @@ class RealStudentSyncRepository implements StudentSyncRepository {
     _restoreCache(userId);
     if (_cache != null && _fetchedAt != null) {
       final age = DateTime.now().difference(_fetchedAt!);
-      if (age < _ttl) return _cache!;
+      // Return in-memory cache if available (no TTL check)
     }
 
     final inFlight = _inFlight;
@@ -78,6 +78,17 @@ class RealStudentSyncRepository implements StudentSyncRepository {
       await _persistCache(await _currentUserId());
       return refreshed;
     }
+  }
+
+  @override
+  List<SyncItemModel>? getCached() =>
+      _cache == null ? null : List<SyncItemModel>.from(_cache!);
+
+  @override
+  void clearCache() {
+    _cache = null;
+    _fetchedAt = null;
+    _inFlight = null;
   }
 
   Future<List<SyncItemModel>> _fetchFresh() async {

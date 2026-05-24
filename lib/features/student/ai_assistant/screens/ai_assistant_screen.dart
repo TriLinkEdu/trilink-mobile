@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/services/storage_service.dart';
 import '../../../../core/routes/route_names.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_shadows.dart';
@@ -31,7 +32,7 @@ class AiAssistantScreen extends StatelessWidget {
       providers: [
         BlocProvider(
           create: (_) =>
-              AiAssistantCubit(sl<StudentAiAssistantRepository>(), sl())
+              AiAssistantCubit(sl<StudentAiAssistantRepository>(), sl<StorageService>())
                 ..loadAssistantData(),
         ),
         BlocProvider(
@@ -738,11 +739,13 @@ class _EvaluateTab extends StatelessWidget {
                       size: 18,
                     ),
                     AppSpacing.hGapSm,
-                    Text(
-                      insight.title,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.onSurface,
+                    Expanded(
+                      child: Text(
+                        insight.title,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface,
+                        ),
                       ),
                     ),
                   ],

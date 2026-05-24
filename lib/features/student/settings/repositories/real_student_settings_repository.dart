@@ -14,7 +14,7 @@ class RealStudentSettingsRepository implements StudentSettingsRepository {
   Map<String, dynamic>? _cache;
   DateTime? _fetchedAt;
   Future<Map<String, dynamic>>? _inFlight;
-  static const Duration _ttl = Duration(hours: 1);
+  // No TTL - rely on persistent cache + network fetch
 
   RealStudentSettingsRepository({
     ApiClient? apiClient,
@@ -30,7 +30,7 @@ class RealStudentSettingsRepository implements StudentSettingsRepository {
     _restoreCache(userId);
     if (_cache != null && _fetchedAt != null) {
       final age = DateTime.now().difference(_fetchedAt!);
-      if (age < _ttl) return Map<String, dynamic>.from(_cache!);
+      // Return in-memory cache if available (no TTL check)
     }
 
     final inFlight = _inFlight;

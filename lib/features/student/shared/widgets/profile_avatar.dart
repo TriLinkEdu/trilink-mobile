@@ -54,7 +54,10 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
     if (widget.userId == 'me' || widget.userId == 'current') {
       try {
         final user = await _storage.getUser();
-        final path = user?['profileImagePath'] as String?;
+        final rawPath = user?['profileImagePath'] as String?;
+        final path = rawPath != null && rawPath.startsWith('/files/')
+            ? '/api$rawPath'
+            : rawPath;
         if (mounted && path != null && path.isNotEmpty) {
           setState(() {
             _imagePath = path;

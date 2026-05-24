@@ -2,13 +2,14 @@ import 'package:get_it/get_it.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../network/api_client.dart';
+import '../services/chat_socket_service.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../services/connectivity_service.dart';
 import '../services/feature_flags.dart';
 import '../services/sync_queue_service.dart';
 import '../services/telemetry_service.dart';
 import '../services/local_cache_service.dart';
-import '../services/chat_socket_service.dart';
 import '../theme/theme_notifier.dart';
 import '../../features/auth/cubit/auth_cubit.dart';
 import '../../features/auth/repositories/auth_repository.dart';
@@ -29,7 +30,6 @@ import '../../features/student/assignments/repositories/student_assignments_repo
 import '../../features/student/assignments/repositories/mock_student_assignments_repository.dart';
 import '../../features/student/assignments/repositories/real_student_assignments_repository.dart';
 import '../../features/student/chat/repositories/student_chat_repository.dart';
-import '../../features/student/chat/repositories/mock_student_chat_repository.dart';
 import '../../features/student/chat/repositories/real_student_chat_repository.dart';
 import '../../features/student/calendar/repositories/student_calendar_repository.dart';
 import '../../features/student/calendar/repositories/mock_student_calendar_repository.dart';
@@ -101,6 +101,9 @@ Future<void> initDependencies() async {
       telemetry: sl<TelemetryService>(),
     ),
   );
+  sl.registerLazySingleton<ConnectivityService>(
+    () => ConnectivityService(syncQueue: sl<SyncQueueService>())
+  );
   
   final themeNotifier = ThemeNotifier(sl<StorageService>());
   ThemeNotifier.instance = themeNotifier;
@@ -109,12 +112,25 @@ Future<void> initDependencies() async {
     () => SoundService(sl<StorageService>()),
   );
 
+  // ── Core real-time ──
   sl.registerLazySingleton<ChatSocketService>(
     () => ChatSocketService(storageService: sl<StorageService>()),
   );
 
   // ── Auth ──
   sl.registerLazySingleton<AuthRepository>(() => RealAuthRepository());
+  sl.registerLazySingleton<AuthCubit>(
+    () => AuthCubit(
+      repository: sl<AuthRepository>(),
+      chatSocketService: sl<ChatSocketService>(),
+      onLogout: [
+        () {
+          final repo = sl<StudentChatRepository>();
+          if (repo is RealStudentChatRepository) repo.clearCache();
+        },
+      ],
+    ),
+  );
 
   // ── Student repositories ──
   final useRealStudentData = FeatureFlags.useRealApi;
@@ -155,41 +171,15 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton<StudentAssignmentsRepository>(
     () => useRealStudentData
         ? RealStudentAssignmentsRepository(
-            apiClient: sl<ApiClient>(),
             storageService: sl<StorageService>(),
             cacheService: sl<LocalCacheService>(),
           )
         : MockStudentAssignmentsRepository(),
   );
   sl.registerLazySingleton<StudentChatRepository>(
-    () => useRealStudentData
-        ? RealStudentChatRepository(
-            storageService: sl<StorageService>(),
-            cacheService: sl<LocalCacheService>(),
-          )
-        : MockStudentChatRepository(),
-  );
-  sl.registerLazySingleton<AuthCubit>(
-    () => AuthCubit(
-      repository: sl<AuthRepository>(),
-      chatSocketService: sl<ChatSocketService>(),
-      onLogout: [
-        () => sl<StudentChatRepository>().clearCache(),
-        () => sl<StudentDashboardRepository>().clearCache(),
-        () => sl<StudentGradesRepository>().clearCache(),
-        () => sl<StudentAttendanceRepository>().clearCache(),
-        () => sl<StudentAssignmentsRepository>().clearCache(),
-        () => sl<StudentAnnouncementsRepository>().clearCache(),
-        () => sl<StudentNotificationsRepository>().clearCache(),
-        () => sl<StudentCalendarRepository>().clearCache(),
-        () => sl<StudentAnalyticsRepository>().clearCache(),
-        () => sl<StudentCoursesRepository>().clearCache(),
-        () => sl<StudentCurriculumRepository>().clearCache(),
-        () => sl<StudentExamsRepository>().clearCache(),
-        () => sl<StudentGamificationRepository>().clearCache(),
-        () => sl<StudentPerformanceRepository>().clearCache(),
-        () => sl<TextbookRepository>().clearCache(),
-      ],
+    () => RealStudentChatRepository(
+      storageService: sl<StorageService>(),
+      cacheService: sl<LocalCacheService>(),
     ),
   );
   sl.registerLazySingleton<StudentCalendarRepository>(
@@ -211,7 +201,6 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton<StudentAnnouncementsRepository>(
     () => useRealStudentData
         ? RealStudentAnnouncementsRepository(
-            apiClient: sl<ApiClient>(),
             storageService: sl<StorageService>(),
             cacheService: sl<LocalCacheService>(),
           )
@@ -269,19 +258,9 @@ Future<void> initDependencies() async {
     () {
       if (!useRealStudentData) return MockStudentAiAssistantRepository();
 
-      // Get current user ID from AuthCubit
-      final authCubit = sl<AuthCubit>();
-      final userId = authCubit.state.user?.id ?? '';
-
-      final gradeStr = authCubit.state.user?.grade ?? '';
-      final gradeLevel = int.tryParse(
-            RegExp(r'\d+').firstMatch(gradeStr)?.group(0) ?? '',
-          ) ??
-          9;
       return RealStudentAiAssistantRepository(
-        studentId: userId,
+        getStudentId: () => sl<AuthCubit>().state.user?.id ?? '',
         cacheService: sl<LocalCacheService>(),
-        gradeLevel: gradeLevel,
       );
     },
   );

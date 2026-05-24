@@ -30,6 +30,24 @@ class GamificationHubPayload {
 }
 
 abstract class StudentGamificationRepository {
+  /// Returns the last successfully fetched hub payload, or null on cold start.
+  GamificationHubPayload? getCachedHub();
+
+  List<LeaderboardEntry>? getCachedLeaderboard() =>
+      getCachedHub()?.leaderboardEntries;
+
+  List<AchievementModel>? getCachedAchievements() =>
+      getCachedHub()?.achievements;
+
+  QuizModel? getCachedQuiz(String subjectId) {
+    final quizzes = getCachedHub()?.availableQuizzes;
+    if (quizzes == null || quizzes.isEmpty) return null;
+    for (final quiz in quizzes) {
+      if (quiz.subjectId == subjectId) return quiz;
+    }
+    return null;
+  }
+
   /// Single BFF call — returns the complete Hub state in one request.
   Future<GamificationHubPayload> fetchHub();
 

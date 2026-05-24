@@ -66,11 +66,11 @@ class AiChatCubit extends Cubit<AiChatState> {
     } catch (e) {
       stage2.cancel();
       stage3.cancel();
-      final friendly = e.toString().contains('not configured')
-          ? 'The AI assistant is not available right now. Please try again later.'
-          : 'Sorry, I couldn\'t reach the assistant. Tap retry to try again.';
+      // --- DEBUGGING ---
+      // Show the raw error in the chat so we can see exactly what's failing
+      // since the physical device has no console attached.
       final errorMessage = AiChatMessage(
-        text: friendly,
+        text: 'ERROR DETAILS: ${e.toString()}',
         isUser: false,
         timestamp: DateTime.now(),
         isError: true,

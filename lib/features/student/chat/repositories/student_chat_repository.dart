@@ -1,17 +1,14 @@
 import '../models/chat_models.dart';
 
 abstract class StudentChatRepository {
-  void clearCache() {}
-
-  List<ChatConversationModel>? getCachedConversations();
-  List<ChatMessageModel>? getCachedMessages(String conversationId);
-
   Future<List<ChatConversationModel>> fetchConversations();
-  Future<List<ChatMessageModel>> fetchMessages(String conversationId, {String? before, int limit = 50});
-  Future<ChatMessageModel> sendMessage(String conversationId, String content);
+  Future<List<ChatMessageModel>> fetchMessages(String conversationId, {int offset = 0, int limit = 50});
+  Future<ChatMessageModel> sendMessage(String conversationId, String content, {String? replyToId});
   Future<ChatMessageModel> sendImageMessage(String conversationId, String imagePath);
   Future<ChatMessageModel> sendFileMessage(String conversationId, String filePath);
-  Future<void> markRead(String conversationId, String messageId);
+  Future<ChatMessageModel> editMessage(String conversationId, String messageId, String newContent);
+  Future<void> deleteMessage(String conversationId, String messageId);
+  Future<void> toggleReaction(String conversationId, String messageId, String emoji);
   Future<ChatConversationModel> createConversation({
     required String title,
     required List<String> participantIds,
@@ -19,7 +16,6 @@ abstract class StudentChatRepository {
   });
   Future<List<ChatMemberModel>> fetchConversationMembers(String conversationId);
   Future<ChatInteractionProfile> fetchInteractionProfile(String userId);
-  Future<List<MessageReadReceipt>> fetchReadReceipts(String messageId);
   Future<List<ChatContactModel>> searchUsers(String query);
   
   // Connection management
@@ -33,4 +29,16 @@ abstract class StudentChatRepository {
   Future<BlockedUserModel> blockUser(String blockedId);
   Future<void> unblockUser(String blockedId);
   Future<List<BlockedUserModel>> fetchBlockedUsers();
+  
+  List<ChatConversationModel>? getCachedConversations() => null;
+  List<ChatMessageModel>? getCachedMessages(String conversationId) => null;
+  void appendMessageToCache(String conversationId, ChatMessageModel message) {}
+  void updateMessageInCache(String conversationId, ChatMessageModel message) {}
+  void patchConversationInCache(
+    String conversationId, {
+    String? lastText,
+    DateTime? lastAt,
+    int? unreadCount,
+  }) {}
+  void clearCache() {}
 }

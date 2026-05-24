@@ -70,4 +70,11 @@ class MockStudentFeedbackRepository implements StudentFeedbackRepository {
     _feedbackItems.add(feedback);
     return feedback;
   }
+
+  @override
+  List<FeedbackModel>? getCached() =>
+      _feedbackItems.isEmpty ? null : List<FeedbackModel>.from(_feedbackItems);
+
+  @override
+  void clearCache() {}
 }

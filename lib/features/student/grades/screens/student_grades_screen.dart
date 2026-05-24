@@ -43,38 +43,34 @@ class _GradesView extends StatefulWidget {
 }
 
 class _GradesViewState extends State<_GradesView> {
-  static final _celebratedKeys = <String>{};
+  final _celebratedKeys = <String>{};
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<GradesCubit, GradesState>(
-      builder: (context, state) {
-        final theme = Theme.of(context);
+    return BlocConsumer<GradesCubit, GradesState>(
+      listener: (context, state) {
+        if (state.status != GradesStatus.loaded) return;
         final summaries = _summariesFromGrades(state.grades);
         final overallAverage = _overallAverage(summaries);
-        final isLoading =
-            state.status == GradesStatus.initial ||
-            state.status == GradesStatus.loading;
-
-        final loadedOk =
-            !isLoading &&
-            state.status != GradesStatus.error &&
-            summaries.isNotEmpty;
         const key = 'high_average';
-        if (loadedOk &&
+        if (summaries.isNotEmpty &&
             overallAverage >= 90 &&
             !_celebratedKeys.contains(key)) {
           _celebratedKeys.add(key);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
-            CelebrationOverlay.maybeOf(context)?.celebrate(
-              type: CelebrationType.grade,
-              message: 'Outstanding average!',
-              subtext:
-                  '${overallAverage.toStringAsFixed(0)}% across your subjects',
-            );
-          });
+          CelebrationOverlay.maybeOf(context)?.celebrate(
+            type: CelebrationType.grade,
+            message: 'Outstanding average!',
+            subtext:
+                '${overallAverage.toStringAsFixed(0)}% across your subjects',
+          );
         }
+      },
+      builder: (context, state) {
+        final theme = Theme.of(context);
+        final summaries = _summariesFromGrades(state.grades);
+        final isLoading =
+            state.status == GradesStatus.initial ||
+            state.status == GradesStatus.loading;
 
         return Scaffold(
           body: StudentPageBackground(
@@ -205,7 +201,7 @@ class _GradesViewState extends State<_GradesView> {
                                         ),
                                         AppSpacing.gapSm,
                                         AnimatedCounter(
-                                          value: overallAverage,
+                                          value: _overallAverage(summaries),
                                           showTrend: true,
                                           style: theme.textTheme.displayLarge
                                               ?.copyWith(

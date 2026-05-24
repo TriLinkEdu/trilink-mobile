@@ -270,14 +270,19 @@ class DailyMissionModel {
   }
 
   factory DailyMissionModel.fromJson(Map<String, dynamic> json) {
+    int _i(dynamic v, int fallback) {
+      if (v is int) return v;
+      if (v is num) return v.toInt();
+      return int.tryParse(v?.toString() ?? '') ?? fallback;
+    }
     return DailyMissionModel(
-      id: json['id'] as String,
-      title: json['title'] as String,
-      description: json['description'] as String,
-      xpReward: json['xpReward'] as int,
-      isCompleted: json['isCompleted'] as bool,
-      progressCurrent: json['progressCurrent'] as int,
-      progressTarget: json['progressTarget'] as int,
+      id: (json['id'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+      xpReward: _i(json['xpReward'], 0),
+      isCompleted: json['isCompleted'] == true,
+      progressCurrent: _i(json['progressCurrent'], 0),
+      progressTarget: _i(json['progressTarget'], 1),
     );
   }
 
@@ -367,13 +372,18 @@ class XpProgressModel {
   }
 
   factory XpProgressModel.fromJson(Map<String, dynamic> json) {
+    int _i(dynamic v, int fallback) {
+      if (v is int) return v;
+      if (v is num) return v.toInt();
+      return int.tryParse(v?.toString() ?? '') ?? fallback;
+    }
     return XpProgressModel(
-      level: json['level'] as int,
-      totalXp: json['totalXp'] as int,
-      xpIntoCurrentLevel: json['xpIntoCurrentLevel'] as int,
-      xpNeededForNextLevel: json['xpNeededForNextLevel'] as int,
-      weeklyXpTarget: json['weeklyXpTarget'] as int,
-      weeklyXpEarned: json['weeklyXpEarned'] as int,
+      level: _i(json['level'], 1),
+      totalXp: _i(json['totalXp'], 0),
+      xpIntoCurrentLevel: _i(json['xpIntoCurrentLevel'], 0),
+      xpNeededForNextLevel: _i(json['xpNeededForNextLevel'], 100),
+      weeklyXpTarget: _i(json['weeklyXpTarget'], 300),
+      weeklyXpEarned: _i(json['weeklyXpEarned'], 0),
     );
   }
 

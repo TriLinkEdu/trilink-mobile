@@ -9,17 +9,47 @@ class LeaderboardCubit extends Cubit<LeaderboardState> {
   final StudentGamificationRepository _repository;
   DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 30);
-
   LeaderboardCubit(this._repository) : super(const LeaderboardState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == LeaderboardStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == LeaderboardStatus.loaded && state.entries.isNotEmpty) {
       return;
     }
+
+    final cached = _repository.getCachedLeaderboard();
+    if (cached != null) {
+      if (state.status != LeaderboardStatus.loaded) {
+        emit(state.copyWith(
+          status: LeaderboardStatus.loaded,
+          entries: cached,
+          errorMessage: null,
+        ));
+      }
+      _silentRefresh();
+      return;
+    }
+
     await loadLeaderboard();
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final entries = await _repository.fetchLeaderboard(
+        state.weekly ? 'weekly' : 'monthly',
+        offset: 0,
+        limit: 20,
+      );
+      if (!isClosed) {
+        emit(state.copyWith(
+          status: LeaderboardStatus.loaded,
+          entries: entries,
+          errorMessage: null,
+          hasReachedMax: entries.length < 20,
+        ));
+        _lastLoadedAt = DateTime.now();
+      }
+    } catch (_) {}
   }
 
   Future<void> loadLeaderboard() async {

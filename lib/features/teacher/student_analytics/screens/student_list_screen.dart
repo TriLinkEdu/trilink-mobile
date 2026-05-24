@@ -156,7 +156,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          'Students',
+          _selectedClassName.isNotEmpty ? _selectedClassName : 'Students',
           style: TextStyle(
             color: theme.colorScheme.onSurface,
             fontWeight: FontWeight.bold,

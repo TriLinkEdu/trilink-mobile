@@ -12,7 +12,7 @@ class RealStudentFeedbackRepository implements StudentFeedbackRepository {
 
   static List<FeedbackModel> _localHistory = const [];
   static DateTime? _historyFetchedAt;
-  static const Duration _ttl = Duration(seconds: 20);
+  // No TTL - rely on persistent cache + network fetch
 
   RealStudentFeedbackRepository({
     ApiClient? apiClient,
@@ -27,7 +27,7 @@ class RealStudentFeedbackRepository implements StudentFeedbackRepository {
     final userId = await _currentUserId();
     _restoreCache(userId);
     final fetchedAt = _historyFetchedAt;
-    if (fetchedAt != null && DateTime.now().difference(fetchedAt) < _ttl) {
+    if (fetchedAt != null) { // No TTL - always consider cached data valid
       return _localHistory;
     }
 
@@ -81,6 +81,15 @@ class RealStudentFeedbackRepository implements StudentFeedbackRepository {
     _historyFetchedAt = DateTime.now();
     await _persistCache(await _currentUserId());
     return model;
+  }
+
+  @override
+  List<FeedbackModel>? getCached() => _localHistory.isEmpty ? null : _localHistory;
+
+  @override
+  void clearCache() {
+    _localHistory = const [];
+    _historyFetchedAt = null;
   }
 
   FeedbackModel _mapRemote(Map<String, dynamic> raw) {

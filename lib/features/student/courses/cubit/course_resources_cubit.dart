@@ -6,24 +6,30 @@ export 'course_resources_state.dart';
 
 class CourseResourcesCubit extends Cubit<CourseResourcesState> {
   final StudentCoursesRepository _repository;
-  DateTime? _lastLoadedAt;
   String? _lastSubjectId;
-
-  static const Duration _ttl = Duration(seconds: 30);
 
   CourseResourcesCubit(this._repository) : super(const CourseResourcesState());
 
   Future<void> loadIfNeeded({String? subjectId}) async {
-    final normalized = (subjectId == null || subjectId.isEmpty)
-        ? null
-        : subjectId;
-    if (state.status == CourseResourcesStatus.loaded &&
-        _lastSubjectId == normalized &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == CourseResourcesStatus.loaded && state.resources.isNotEmpty) {
       return;
     }
-    await loadResources(subjectId: normalized);
+
+    final cached = _repository.getCached();
+    if (cached != null) {
+      if (state.status != CourseResourcesStatus.loaded) {
+        emit(state.copyWith(
+          status: CourseResourcesStatus.loaded,
+          resources: cached,
+          errorMessage: null,
+        ));
+      }
+      _silentRefresh();
+      return;
+    }
+
+    await loadResources(subjectId: subjectId);
   }
 
   Future<void> loadResources({String? subjectId}) async {
@@ -38,7 +44,6 @@ class CourseResourcesCubit extends Cubit<CourseResourcesState> {
           resources: resources,
         ),
       );
-      _lastLoadedAt = DateTime.now();
       _lastSubjectId = subjectId;
     } catch (e) {
       emit(
@@ -48,5 +53,16 @@ class CourseResourcesCubit extends Cubit<CourseResourcesState> {
         ),
       );
     }
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final resources = (_lastSubjectId == null || _lastSubjectId!.isEmpty)
+          ? await _repository.fetchCourseResources()
+          : await _repository.fetchResourcesBySubject(_lastSubjectId!);
+      if (!isClosed) {
+        emit(state.copyWith(status: CourseResourcesStatus.loaded, resources: resources));
+      }
+    } catch (_) {}
   }
 }

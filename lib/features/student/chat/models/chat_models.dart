@@ -14,16 +14,19 @@ class ChatMessageModel {
   final String? mediaName;
   final String? mediaMimeType;
   final int? mediaSize;
-  final List<MessageReadReceipt> readReceipts;
   
   // Sender profile fields
   final String? senderProfileImage;
   final String? senderRole;
   final String? senderGrade;
-
-  // Optimistic send states
-  final bool isPending;  // true while waiting for server confirmation
-  final bool isFailed;   // true if send failed permanently
+  
+  // Reply fields
+  final String? replyToId;
+  final String? replyToText;
+  final String? replyToSender;
+  
+  // Reactions: emoji -> list of user IDs
+  final Map<String, List<String>> reactions;
 
   const ChatMessageModel({
     required this.id,
@@ -39,12 +42,13 @@ class ChatMessageModel {
     this.mediaName,
     this.mediaMimeType,
     this.mediaSize,
-    this.readReceipts = const [],
     this.senderProfileImage,
     this.senderRole,
     this.senderGrade,
-    this.isPending = false,
-    this.isFailed = false,
+    this.replyToId,
+    this.replyToText,
+    this.replyToSender,
+    this.reactions = const {},
   });
 
   factory ChatMessageModel.fromJson(Map<String, dynamic> json) {
@@ -78,15 +82,21 @@ class ChatMessageModel {
       mediaName: json['mediaName'] as String?,
       mediaMimeType: json['mediaMimeType'] as String?,
       mediaSize: json['mediaSize'] as int?,
-      readReceipts: (json['readReceipts'] as List?)
-              ?.map(
-                  (r) => MessageReadReceipt.fromJson(r as Map<String, dynamic>))
-              .toList() ??
-          const [],
       senderProfileImage: json['senderProfileImage'] as String?,
       senderRole: json['senderRole'] as String?,
       senderGrade: json['senderGrade'] as String?,
+      replyToId: json['replyToId'] as String?,
+      replyToText: (json['replyTo'] as Map<String, dynamic>?)?['text'] as String?,
+      replyToSender: (json['replyTo'] as Map<String, dynamic>?)?['senderName'] as String?,
+      reactions: _parseReactions(json['reactions']),
     );
+  }
+  
+  static Map<String, List<String>> _parseReactions(dynamic raw) {
+    if (raw == null) return {};
+    final map = raw as Map<String, dynamic>;
+    return map.map((emoji, users) => 
+      MapEntry(emoji, (users as List).cast<String>()));
   }
 
   Map<String, dynamic> toJson() => {
@@ -103,11 +113,65 @@ class ChatMessageModel {
         'mediaName': mediaName,
         'mediaMimeType': mediaMimeType,
         'mediaSize': mediaSize,
-        'readReceipts': readReceipts.map((r) => r.toJson()).toList(),
         'senderProfileImage': senderProfileImage,
         'senderRole': senderRole,
         'senderGrade': senderGrade,
+        'replyToId': replyToId,
+        'replyToText': replyToText,
+        'replyToSender': replyToSender,
+        'reactions': reactions,
       };
+
+  ChatMessageModel copyWith({
+    String? id,
+    String? senderId,
+    String? senderName,
+    String? content,
+    DateTime? timestamp,
+    bool? isRead,
+    MessageType? type,
+    String? mediaFileId,
+    String? mediaUrl,
+    String? mediaType,
+    String? mediaName,
+    String? mediaMimeType,
+    int? mediaSize,
+    String? senderProfileImage,
+    String? senderRole,
+    String? senderGrade,
+    String? replyToId,
+    String? replyToText,
+    String? replyToSender,
+    Map<String, List<String>>? reactions,
+  }) =>
+      ChatMessageModel(
+        id: id ?? this.id,
+        senderId: senderId ?? this.senderId,
+        senderName: senderName ?? this.senderName,
+        content: content ?? this.content,
+        timestamp: timestamp ?? this.timestamp,
+        isRead: isRead ?? this.isRead,
+        type: type ?? this.type,
+        mediaFileId: mediaFileId ?? this.mediaFileId,
+        mediaUrl: mediaUrl ?? this.mediaUrl,
+        mediaType: mediaType ?? this.mediaType,
+        mediaName: mediaName ?? this.mediaName,
+        mediaMimeType: mediaMimeType ?? this.mediaMimeType,
+        mediaSize: mediaSize ?? this.mediaSize,
+        senderProfileImage: senderProfileImage ?? this.senderProfileImage,
+        senderRole: senderRole ?? this.senderRole,
+        senderGrade: senderGrade ?? this.senderGrade,
+        replyToId: replyToId ?? this.replyToId,
+        replyToText: replyToText ?? this.replyToText,
+        replyToSender: replyToSender ?? this.replyToSender,
+        reactions: reactions ?? this.reactions,
+      );
+  
+  // Reaction helpers
+  int getReactionCount(String emoji) => reactions[emoji]?.length ?? 0;
+  bool hasUserReacted(String emoji, String userId) => 
+      reactions[emoji]?.contains(userId) ?? false;
+  List<String> get allEmojis => reactions.keys.toList();
 }
 
 class MessageReadReceipt {
@@ -178,6 +242,25 @@ class ChatConversationModel {
         'unreadCount': unreadCount,
         'avatarPath': avatarPath,
       };
+
+  ChatConversationModel copyWith({
+    String? id,
+    String? title,
+    bool? isGroup,
+    List<String>? participantIds,
+    ChatMessageModel? lastMessage,
+    int? unreadCount,
+    String? avatarPath,
+  }) =>
+      ChatConversationModel(
+        id: id ?? this.id,
+        title: title ?? this.title,
+        isGroup: isGroup ?? this.isGroup,
+        participantIds: participantIds ?? this.participantIds,
+        lastMessage: lastMessage ?? this.lastMessage,
+        unreadCount: unreadCount ?? this.unreadCount,
+        avatarPath: avatarPath ?? this.avatarPath,
+      );
 }
 
 class ChatContactModel {
@@ -230,6 +313,7 @@ class ChatMemberModel {
   final String firstName;
   final String lastName;
   final String? profileImagePath;
+  final bool isOnline;
 
   const ChatMemberModel({
     required this.userId,
@@ -237,6 +321,7 @@ class ChatMemberModel {
     required this.firstName,
     required this.lastName,
     this.profileImagePath,
+    this.isOnline = false,
   });
 
   String get displayName => '$firstName $lastName'.trim();
@@ -249,6 +334,7 @@ class ChatMemberModel {
       firstName: (user['firstName'] ?? '').toString(),
       lastName: (user['lastName'] ?? '').toString(),
       profileImagePath: (user['profileImageFileId'] ?? '').toString(),
+      isOnline: user['isOnline'] as bool? ?? false,
     );
   }
 }
@@ -368,42 +454,3 @@ class BlockedUserModel {
   }
 }
 
-class InteractionProfileModel {
-  final String id;
-  final String firstName;
-  final String lastName;
-  final String role;
-  final String? grade;
-  final String? profileImageFileId;
-  final int totalXp;
-  final String connectionStatus;
-  final bool isBlocked;
-
-  const InteractionProfileModel({
-    required this.id,
-    required this.firstName,
-    required this.lastName,
-    required this.role,
-    this.grade,
-    this.profileImageFileId,
-    required this.totalXp,
-    required this.connectionStatus,
-    required this.isBlocked,
-  });
-
-  String get fullName => '$firstName $lastName'.trim();
-
-  factory InteractionProfileModel.fromJson(Map<String, dynamic> json) {
-    return InteractionProfileModel(
-      id: json['id'] as String,
-      firstName: json['firstName'] as String,
-      lastName: json['lastName'] as String,
-      role: json['role'] as String,
-      grade: json['grade'] as String?,
-      profileImageFileId: json['profileImageFileId'] as String?,
-      totalXp: json['totalXp'] as int? ?? 0,
-      connectionStatus: json['connectionStatus'] as String? ?? 'none',
-      isBlocked: json['isBlocked'] as bool? ?? false,
-    );
-  }
-}

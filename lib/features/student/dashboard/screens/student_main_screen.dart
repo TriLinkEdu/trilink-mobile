@@ -6,6 +6,7 @@ import '../../../../core/routes/student_shell_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/celebration_overlay.dart';
+import '../../../../core/widgets/offline_banner.dart';
 import '../../../student/chat/screens/student_chat_screen.dart';
 import '../../../student/grades/screens/student_grades_screen.dart';
 import '../../../student/profile/screens/student_profile_screen.dart';
@@ -128,30 +129,32 @@ class _StudentMainScreenState extends State<StudentMainScreen> {
                 : const Color(0xFFF2FAFF),
             drawer: StudentDrawer(homeNavigatorKey: _navigatorKeys[0]),
             drawerEnableOpenDragGesture: _showShellChrome,
-            body: Column(
-              children: [
-                if (_showShellChrome)
-                  _ShellTopBar(
-                    titleNotifier: _titleNotifier,
-                    onMenuTap: () => _scaffoldKey.currentState?.openDrawer(),
-                    onNotificationsTap: () =>
-                        _openInCurrentTab(RouteNames.studentNotifications),
-                    onProfileTap: () => _onTap(3),
-                  ),
-                Expanded(
-                  child: IndexedStack(
-                    index: _currentIndex,
-                    children: List.generate(
-                      4,
-                      (i) => _TabNavigator(
-                        navigatorKey: _navigatorKeys[i],
-                        root: _tabRoots[i],
-                        observer: _routeObservers[i],
+            body: OfflineBanner(
+              child: Column(
+                children: [
+                  if (_showShellChrome)
+                    _ShellTopBar(
+                      titleNotifier: _titleNotifier,
+                      onMenuTap: () => _scaffoldKey.currentState?.openDrawer(),
+                      onNotificationsTap: () =>
+                          _openInCurrentTab(RouteNames.studentNotifications),
+                      onProfileTap: () => _onTap(3),
+                    ),
+                  Expanded(
+                    child: IndexedStack(
+                      index: _currentIndex,
+                      children: List.generate(
+                        4,
+                        (i) => _TabNavigator(
+                          navigatorKey: _navigatorKeys[i],
+                          root: _tabRoots[i],
+                          observer: _routeObservers[i],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             bottomNavigationBar: _showShellChrome
                 ? _GlassNavBar(currentIndex: _currentIndex, onTap: _onTap)

@@ -1,5 +1,3 @@
-import 'package:dio/dio.dart';
-
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/local_cache_service.dart';
@@ -16,32 +14,15 @@ class RealStudentChatRepository implements StudentChatRepository {
   static const Duration _conversationsTtl = Duration(seconds: 20);
   static const Duration _messagesTtl = Duration(seconds: 10);
 
-  List<ChatConversationModel>? _conversationsCache;
-  DateTime? _conversationsFetchedAt;
-  Future<List<ChatConversationModel>>? _conversationsInFlight;
+  static List<ChatConversationModel>? _conversationsCache;
+  static DateTime? _conversationsFetchedAt;
+  static Future<List<ChatConversationModel>>? _conversationsInFlight;
 
-  final Map<String, List<ChatMessageModel>> _messagesCache =
+  static final Map<String, List<ChatMessageModel>> _messagesCache =
       <String, List<ChatMessageModel>>{};
-  final Map<String, DateTime> _messagesFetchedAt = <String, DateTime>{};
-  final Map<String, Future<List<ChatMessageModel>>> _messagesInFlight =
+  static final Map<String, DateTime> _messagesFetchedAt = <String, DateTime>{};
+  static final Map<String, Future<List<ChatMessageModel>>> _messagesInFlight =
       <String, Future<List<ChatMessageModel>>>{};
-
-  @override
-  void clearCache() {
-    _conversationsCache = null;
-    _conversationsFetchedAt = null;
-    _conversationsInFlight = null;
-    _messagesCache.clear();
-    _messagesFetchedAt.clear();
-    _messagesInFlight.clear();
-  }
-
-  @override
-  List<ChatConversationModel>? getCachedConversations() => _conversationsCache;
-
-  @override
-  List<ChatMessageModel>? getCachedMessages(String conversationId) =>
-      _messagesCache[conversationId];
 
   RealStudentChatRepository({
     ApiClient? apiClient,
@@ -51,154 +32,90 @@ class RealStudentChatRepository implements StudentChatRepository {
        _storage = storageService,
        _cacheService = cacheService;
 
-  // ── Cache keys ─────────────────────────────────────────────
-
-  static String _conversationsCacheKey(String userId) =>
-      'chat_conversations_v1_$userId';
-  static String _messagesCacheKey(String conversationId) =>
-      'chat_messages_v1_$conversationId';
-
-  // ── Conversations ───────────────────────────────────────────
-
   @override
   Future<List<ChatConversationModel>> fetchConversations() async {
-    final userId = await _currentUserId();
-
-    // 1. Restore from disk cache if in-memory is cold.
-    if (_conversationsCache == null) {
-      _restoreConversationsCache(userId);
-    }
-
-    // 2. Return in-memory if fresh enough.
+    _restoreConversationsCache();
     if (_conversationsCache != null && _conversationsFetchedAt != null) {
       final age = DateTime.now().difference(_conversationsFetchedAt!);
       if (age < _conversationsTtl) return _conversationsCache!;
     }
 
-    // 3. Deduplicate in-flight fetches.
     final inFlight = _conversationsInFlight;
     if (inFlight != null) return inFlight;
 
-    final future = _fetchConversationsFresh(userId);
+    final future = _fetchConversationsFresh();
     _conversationsInFlight = future;
     try {
       final data = await future;
       _conversationsCache = data;
       _conversationsFetchedAt = DateTime.now();
-      // Persist to disk.
-      if (userId.isNotEmpty) {
-        await _cacheService.write(
-          _conversationsCacheKey(userId),
-          data.map((c) => c.toJson()).toList(),
-        );
-      }
+      await _cacheService.write(
+        _conversationsCacheKey,
+        data.map((item) => item.toJson()).toList(),
+      );
       return data;
-    } catch (e) {
-      // On network failure, return disk-cached data if available.
-      if (e is DioException && _conversationsCache != null) {
-        return _conversationsCache!;
-      }
+    } catch (_) {
+      if (_conversationsCache != null) return _conversationsCache!;
       rethrow;
     } finally {
       _conversationsInFlight = null;
     }
   }
 
-  void _restoreConversationsCache(String userId) {
-    if (userId.isEmpty) return;
-    final entry = _cacheService.read(
-      _conversationsCacheKey(userId),
-      maxAge: _conversationsTtl,
-    );
-    if (entry == null || entry.data is! List) return;
-    try {
-      _conversationsCache = (entry.data as List)
-          .whereType<Map<String, dynamic>>()
-          .map(ChatConversationModel.fromJson)
-          .toList();
-      _conversationsFetchedAt = entry.savedAt;
-    } catch (_) {
-      // Ignore malformed cache.
-    }
-  }
-
-  Future<List<ChatConversationModel>> _fetchConversationsFresh(
-    String userId,
-  ) async {
-    final me = userId.isNotEmpty ? userId : await _currentUserId();
+  Future<List<ChatConversationModel>> _fetchConversationsFresh() async {
+    final me = await _currentUserId();
     final rows = await _api.getList(ApiConstants.conversations);
     final conversations = <ChatConversationModel>[];
 
     for (final raw in rows.whereType<Map<String, dynamic>>()) {
       final id = (raw['id'] ?? '').toString();
       if (id.isEmpty) continue;
+      final type = (raw['type'] ?? 'group').toString();
+      final isGroup = type != 'direct';
 
-      ChatMessageModel? latest;
-      final lastText = (raw['lastMessageText'] ?? '').toString();
-      final lastAtStr = (raw['lastMessageAt'] ?? '').toString();
-      final lastSenderId = (raw['lastMessageSenderId'] ?? '').toString();
-      final lastSenderName = (raw['lastMessageSenderName'] ?? '').toString();
-      if (lastText.isNotEmpty && lastAtStr.isNotEmpty) {
-        final ts = DateTime.tryParse(lastAtStr) ?? DateTime.now();
-        latest = ChatMessageModel(
-          id: '',
-          senderId: lastSenderId,
-          senderName: lastSenderId == me
-              ? 'You'
-              : (lastSenderName.isEmpty ? 'User' : lastSenderName),
-          content: lastText,
-          timestamp: ts,
-          isRead: lastSenderId == me,
-          type: MessageType.text,
-          readReceipts: const [],
-        );
-      }
-
+      String title = (raw['title'] ?? 'Conversation').toString();
       String? avatarPath;
-      final isGroup = (raw['type'] ?? 'group').toString() != 'direct';
-      if (isGroup) {
-        final fileId = raw['avatarFileId']?.toString();
-        if (fileId != null && fileId.isNotEmpty) {
-          avatarPath = ApiConstants.fileDownload(fileId);
+      final participants = (raw['participants'] as List?)
+              ?.whereType<Map<String, dynamic>>()
+              .toList() ??
+          const <Map<String, dynamic>>[];
+      if (!isGroup && participants.isNotEmpty) {
+        final other = participants.firstWhere(
+          (p) => (p['id'] ?? '').toString() != me,
+          orElse: () => participants.first,
+        );
+        final otherName =
+            '${(other['firstName'] ?? '').toString()} ${(other['lastName'] ?? '').toString()}'
+                .trim();
+        if (otherName.isNotEmpty) {
+          title = otherName;
         }
-      } else {
-        final participants = raw['participants'] as List?;
-        if (participants != null) {
-          for (final p in participants) {
-            if (p is Map<String, dynamic> && p['id'] != me) {
-              final fileId = p['profileImageFileId']?.toString();
-              if (fileId != null && fileId.isNotEmpty) {
-                avatarPath = ApiConstants.fileDownload(fileId);
-              }
-              break;
-            }
-          }
-        }
+        avatarPath = _profilePath(other['profileImageFileId']?.toString());
       }
 
-      final List<String> pIds = [];
-      if (!isGroup) {
-        final participants = raw['participants'] as List?;
-        if (participants != null) {
-          for (final p in participants) {
-            if (p is Map<String, dynamic>) {
-              final pid = p['id']?.toString();
-              if (pid != null && pid.isNotEmpty) {
-                pIds.add(pid);
-              }
-            }
-          }
-        }
-      }
+      final lastText = (raw['lastMessageText'] ?? '').toString();
+      final lastAtRaw = (raw['lastMessageAt'] ?? '').toString();
+      final lastAt = lastAtRaw.isNotEmpty
+          ? DateTime.tryParse(lastAtRaw)
+          : null;
+      final lastMessage = lastAt == null
+          ? null
+          : _mapConversationPreview(
+              lastText,
+              lastAt,
+              (raw['lastMessageSenderId'] ?? '').toString(),
+              (raw['lastMessageSenderName'] ?? '').toString(),
+              me,
+            );
 
       conversations.add(
         ChatConversationModel(
           id: id,
-          title: (raw['title'] ?? 'Conversation').toString(),
+          title: title,
           isGroup: isGroup,
-          participantIds: pIds,
-          lastMessage: latest,
-          unreadCount: raw['unreadCount'] as int? ?? 0,
+          participantIds: const [],
+          lastMessage: lastMessage,
+          unreadCount: _asInt(raw['unreadCount'], fallback: 0),
           avatarPath: avatarPath,
         ),
       );
@@ -207,28 +124,19 @@ class RealStudentChatRepository implements StudentChatRepository {
     return conversations;
   }
 
-  // ── Messages ────────────────────────────────────────────────
-
   @override
   Future<List<ChatMessageModel>> fetchMessages(
     String conversationId, {
-    String? before,
+    int offset = 0,
     int limit = 50,
   }) async {
-    // Bypass memory cache for pagination (cursor-based older-page loads).
-    if (before != null && before.isNotEmpty) {
-      return _fetchMessagesFresh(conversationId, before: before, limit: limit);
-    }
-
+    _restoreMessagesCache(conversationId);
+    final fetchedAt = _messagesFetchedAt[conversationId];
     final cached = _messagesCache[conversationId];
 
     // 1. Restore from disk if in-memory is cold.
     if (cached == null) {
       _restoreMessagesCache(conversationId);
-    }
-    // 1b. Also try SQLite if still cold (SQLite has no short TTL).
-    if (_messagesCache[conversationId] == null) {
-      await _restoreMessagesCacheFromSqlite(conversationId);
     }
 
     // 2. Return in-memory if fresh enough.
@@ -239,11 +147,10 @@ class RealStudentChatRepository implements StudentChatRepository {
       if (age < _messagesTtl) return memCached;
     }
 
-    // 3. Deduplicate in-flight.
     final inFlight = _messagesInFlight[conversationId];
     if (inFlight != null) return inFlight;
 
-    final future = _fetchMessagesFresh(conversationId, limit: limit);
+    final future = _fetchMessagesFresh(conversationId);
     _messagesInFlight[conversationId] = future;
     try {
       final data = await future;
@@ -257,14 +164,9 @@ class RealStudentChatRepository implements StudentChatRepository {
         _messagesCacheKey(conversationId),
         toCache.map((m) => m.toJson()).toList(),
       );
-      // Also persist to SQLite for long-term offline access.
-      await AppDatabase.instance.upsertMessages(
-        conversationId,
-        toCache.map((m) => m.toJson()).toList(),
-      );
       return data;
     } catch (e) {
-      if (_messagesCache[conversationId] != null) {
+      if (e is DioException && _messagesCache[conversationId] != null) {
         return _messagesCache[conversationId]!;
       }
       rethrow;
@@ -273,21 +175,69 @@ class RealStudentChatRepository implements StudentChatRepository {
     }
   }
 
-  void _restoreMessagesCache(String conversationId) {
-    final entry = _cacheService.read(
-      _messagesCacheKey(conversationId),
-      maxAge: _messagesTtl,
-    );
-    if (entry == null || entry.data is! List) return;
-    try {
-      _messagesCache[conversationId] = (entry.data as List)
-          .whereType<Map<String, dynamic>>()
-          .map(ChatMessageModel.fromJson)
-          .toList();
-      _messagesFetchedAt[conversationId] = entry.savedAt;
-    } catch (_) {
-      // Ignore malformed cache.
+  @override
+  List<ChatConversationModel>? getCachedConversations() => _conversationsCache;
+
+  @override
+  List<ChatMessageModel>? getCachedMessages(String conversationId) {
+    _restoreMessagesCache(conversationId);
+    return _messagesCache[conversationId];
+  }
+
+  @override
+  void appendMessageToCache(String conversationId, ChatMessageModel message) {
+    final existing = _messagesCache[conversationId] ?? const <ChatMessageModel>[];
+    final updated = [...existing, message];
+    _messagesCache[conversationId] = updated;
+    _messagesFetchedAt[conversationId] = DateTime.now();
+    // Persist asynchronously without blocking
+    _persistMessages(conversationId, updated).catchError((_) {});
+  }
+
+  @override
+  void updateMessageInCache(String conversationId, ChatMessageModel message) {
+    if (!_messagesCache.containsKey(conversationId)) return;
+    final messages = _messagesCache[conversationId]!;
+    final index = messages.indexWhere((m) => m.id == message.id);
+    if (index >= 0) {
+      messages[index] = message;
+      _messagesFetchedAt[conversationId] = DateTime.now();
+      // Persist asynchronously without blocking
+      _persistMessages(conversationId, messages).catchError((_) {});
     }
+  }
+
+  @override
+  void patchConversationInCache(
+    String conversationId, {
+    String? lastText,
+    DateTime? lastAt,
+    int? unreadCount,
+  }) {
+    if (_conversationsCache == null) return;
+    _conversationsCache = _conversationsCache!.map((conversation) {
+      if (conversation.id != conversationId) return conversation;
+      final updatedPreview = lastAt != null && lastText != null
+          ? conversation.lastMessage?.copyWith(
+              content: lastText,
+              timestamp: lastAt,
+            )
+          : conversation.lastMessage;
+      return conversation.copyWith(
+        lastMessage: updatedPreview,
+        unreadCount: unreadCount ?? conversation.unreadCount,
+      );
+    }).toList();
+  }
+
+  @override
+  void clearCache() {
+    _conversationsCache = null;
+    _conversationsFetchedAt = null;
+    _conversationsInFlight = null;
+    _messagesCache.clear();
+    _messagesFetchedAt.clear();
+    _messagesInFlight.clear();
   }
 
   Future<void> _restoreMessagesCacheFromSqlite(String conversationId) async {
@@ -309,72 +259,52 @@ class RealStudentChatRepository implements StudentChatRepository {
   }
 
   Future<List<ChatMessageModel>> _fetchMessagesFresh(
-    String conversationId, {
-    String? before,
-    int limit = 50,
-  }) async {
+    String conversationId,
+  ) async {
     final me = await _currentUserId();
-    // Backend returns { messages: [...], hasMore: bool }.
-    // Pagination is cursor-based: pass 'before' = oldest message ID already held.
-    final params = <String, dynamic>{'limit': limit};
-    if (before != null && before.isNotEmpty) params['before'] = before;
-    final raw = await _api.get(
+    final rows = await _api.getList(
       ApiConstants.conversationMessages(conversationId),
-      queryParameters: params,
+      queryParameters: {'limit': 50, 'skip': 0},
     );
-    final rows = (raw['messages'] as List? ?? const [])
-        .whereType<Map<String, dynamic>>();
 
-    final messages = rows.map((m) => _mapMessage(m, me)).toList();
+    final messages = rows
+        .whereType<Map<String, dynamic>>()
+        .map((raw) => _mapMessage(raw, me))
+        .toList();
+
     messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
     return messages;
   }
 
-  // ── Mutations ───────────────────────────────────────────────
-
   @override
   Future<ChatMessageModel> sendMessage(
     String conversationId,
-    String content,
-  ) async {
+    String content, {
+    String? replyToId,
+  }) async {
     final me = await _currentUserId();
-    try {
-      final raw = await _api.post(
-        ApiConstants.conversationMessages(conversationId),
-        data: {'text': content},
-      );
-      if ((raw['status']?.toString() ?? '') == 'queued_offline' ||
-          (raw['id']?.toString() ?? '').isEmpty) {
-        final now = DateTime.now();
-        return ChatMessageModel(
-          id: 'queued-${now.millisecondsSinceEpoch}',
-          senderId: me,
-          senderName: 'You',
-          content: content,
-          timestamp: now,
-          isRead: true,
-          isPending: true,
-        );
-      }
+    final raw = await _api.post(
+      ApiConstants.conversationMessages(conversationId),
+      data: {'text': content},
+    );
+    final sent = _mapMessage(raw, me);
 
-      final sent = _mapMessage(raw, me);
+    // Optimistically update in-memory and disk cache.
+    final existing = _messagesCache[conversationId] ?? const [];
+    final updated = [...existing, sent];
+    _messagesCache[conversationId] = updated;
+    _messagesFetchedAt[conversationId] = DateTime.now();
+    _conversationsFetchedAt = null; // Invalidate conversation list.
 
-      // Optimistically update in-memory and disk cache.
-      final existing = _messagesCache[conversationId] ?? const [];
-      final updated = [...existing, sent];
-      _messagesCache[conversationId] = updated;
-      _messagesFetchedAt[conversationId] = DateTime.now();
-      _conversationsFetchedAt = null; // Invalidate conversation list.
-
-      final toCache = updated.length > 100
-          ? updated.sublist(updated.length - 100)
-          : updated;
-      unawaited(
-        _cacheService.write(
-          _messagesCacheKey(conversationId),
-          toCache.map((m) => m.toJson()).toList(),
-        ),
-      );
+    final toCache = updated.length > 100
+        ? updated.sublist(updated.length - 100)
+        : updated;
+    unawaited(
+      _cacheService.write(
+        _messagesCacheKey(conversationId),
+        toCache.map((m) => m.toJson()).toList(),
+      ),
+    );
 
       return sent;
     } on DioException {
@@ -402,93 +332,129 @@ class RealStudentChatRepository implements StudentChatRepository {
         fieldName: 'file',
       );
 
-      final fileId = (uploadResponse['fileId'] ?? uploadResponse['id'] ?? '')
-          .toString();
-      if (fileId.isEmpty || uploadResponse['status'] == 'queued_offline') {
-        throw Exception('queued_offline');
+    final fileId = (uploadResponse['fileId'] ?? '').toString();
+    if (fileId.isEmpty) throw Exception('Failed to upload image');
+
+    // Use the Cloudinary CDN URL directly from the upload response.
+    // This avoids an extra /files/:id/download redirect and makes
+    // Image.network work without auth headers.
+    final directUrl = (uploadResponse['url'] ?? '').toString();
+
+    final me = await _currentUserId();
+    final raw = await _api.post(
+      ApiConstants.conversationMessages(conversationId),
+      data: {'mediaFileId': fileId},
+    );
+    // Merge the direct URL into the raw response so _mapMessage picks it up.
+    final enriched = Map<String, dynamic>.from(raw)
+      ..['_directMediaUrl'] = directUrl;
+    final sent = _mapMessage(enriched, me);
+
+    final existing = _messagesCache[conversationId] ?? const [];
+    final updated = [...existing, sent];
+    _messagesCache[conversationId] = updated;
+    _messagesFetchedAt[conversationId] = DateTime.now();
+    _conversationsFetchedAt = null;
+
+    final toCache = updated.length > 100
+        ? updated.sublist(updated.length - 100)
+        : updated;
+    unawaited(
+      _cacheService.write(
+        _messagesCacheKey(conversationId),
+        toCache.map((m) => m.toJson()).toList(),
+      ),
+    );
+
+    return sent;
+  }
+
+  @override
+  Future<ChatMessageModel> editMessage(
+    String conversationId,
+    String messageId,
+    String newContent,
+  ) async {
+    final response = await _api.patch(
+      '${ApiConstants.conversationMessages(conversationId)}/$messageId',
+      data: {'text': newContent},
+    );
+    final user = await _storage.getUser();
+    final me = (user?['id'] ?? '').toString();
+    final updated = _mapMessage(response, me);
+    
+    // Update cache
+    if (_messagesCache.containsKey(conversationId)) {
+      final messages = _messagesCache[conversationId]!;
+      final index = messages.indexWhere((m) => m.id == messageId);
+      if (index >= 0) {
+        messages[index] = updated;
+        await _persistMessages(conversationId, messages);
       }
+    }
+    
+    return updated;
+  }
 
-      // Use the Cloudinary CDN URL directly from the upload response.
-      // This avoids an extra /files/:id/download redirect and makes
-      // Image.network work without auth headers.
-      final directUrl = (uploadResponse['url'] ?? '').toString();
-
-      final raw = await _api.post(
-        ApiConstants.conversationMessages(conversationId),
-        data: {'mediaFileId': fileId},
-      );
-      if ((raw['status']?.toString() ?? '') == 'queued_offline' ||
-          (raw['id']?.toString() ?? '').isEmpty) {
-        final now = DateTime.now();
-        return ChatMessageModel(
-          id: 'queued-${now.millisecondsSinceEpoch}',
-          senderId: me,
-          senderName: 'You',
-          content: '[Image queued]',
-          timestamp: now,
-          isRead: true,
-          type: MessageType.image,
-          mediaFileId: fileId,
-          mediaUrl: directUrl.isNotEmpty ? directUrl : imagePath,
-          isPending: true,
-        );
-      }
-
-      // Merge the direct URL into the raw response so _mapMessage picks it up.
-      final enriched = Map<String, dynamic>.from(raw)
-        ..['_directMediaUrl'] = directUrl;
-      final sent = _mapMessage(enriched, me);
-
-      final existing = _messagesCache[conversationId] ?? const [];
-      final updated = [...existing, sent];
-      _messagesCache[conversationId] = updated;
-      _messagesFetchedAt[conversationId] = DateTime.now();
-      _conversationsFetchedAt = null;
-
-      final toCache = updated.length > 100
-          ? updated.sublist(updated.length - 100)
-          : updated;
-      unawaited(
-        _cacheService.write(
-          _messagesCacheKey(conversationId),
-          toCache.map((m) => m.toJson()).toList(),
-        ),
-      );
-      return sent;
-    } catch (e) {
-      if (e.toString().contains('queued_offline')) {
-        final now = DateTime.now();
-        await AppDatabase.instance.enqueueMutation(
-          path: '/_offline/chat-media-message',
-          method: 'POST',
-          body: {'conversationId': conversationId, 'filePath': imagePath},
-          feature: 'chat',
-        );
-        return ChatMessageModel(
-          id: 'queued-${now.millisecondsSinceEpoch}',
-          senderId: me,
-          senderName: 'You',
-          content: '[Image queued]',
-          timestamp: now,
-          isRead: true,
-          type: MessageType.image,
-          mediaUrl: imagePath,
-          isPending: true,
-        );
-      }
-      rethrow;
+  @override
+  Future<void> deleteMessage(String conversationId, String messageId) async {
+    await _api.delete(
+      '${ApiConstants.conversationMessages(conversationId)}/$messageId',
+    );
+    
+    // Update cache
+    if (_messagesCache.containsKey(conversationId)) {
+      final messages = _messagesCache[conversationId]!;
+      messages.removeWhere((m) => m.id == messageId);
+      await _persistMessages(conversationId, messages);
     }
   }
 
   @override
-  Future<void> markRead(String conversationId, String messageId) async {
-    try {
-      await _api.post(
-        '${ApiConstants.conversations}/$conversationId/messages/$messageId/read',
-      );
-    } catch (_) {
-      // Ignore errors if read receipt fails
+  Future<void> toggleReaction(String conversationId, String messageId, String emoji) async {
+    await _api.post(
+      '${ApiConstants.conversationMessages(conversationId)}/$messageId/reactions',
+      data: {'emoji': emoji},
+    );
+    // Note: Reaction state is updated via WebSocket real-time message
+    // Cache will be updated when socket message arrives
+  }
+
+  @override
+  Future<ChatMessageModel> sendFileMessage(
+    String conversationId,
+    String filePath,
+  ) async {
+    final uploadResponse = await _api.uploadFile(
+      ApiConstants.chatUpload,
+      filePath,
+      fieldName: 'file',
+    );
+
+    final fileId = _extractUploadFileId(uploadResponse);
+    if (fileId.isEmpty) {
+      throw Exception('Failed to upload file');
     }
+
+    final me = await _currentUserId();
+    final raw = await _api.post(
+      ApiConstants.conversationMessages(conversationId),
+      data: {
+        'mediaFileId': fileId,
+        'mediaType': 'file',
+        'mediaName': _fileNameFromPath(filePath),
+      },
+    );
+    final sent = _mapMessage(raw, me);
+
+    final existing = _messagesCache[conversationId] ?? const [];
+    final updated = [...existing, sent];
+    _messagesCache[conversationId] = updated;
+    _messagesFetchedAt[conversationId] = DateTime.now();
+    _conversationsFetchedAt = null;
+    await _persistMessages(conversationId, updated);
+
+    return sent;
   }
 
   @override
@@ -507,10 +473,6 @@ class RealStudentChatRepository implements StudentChatRepository {
       },
     );
 
-    // Invalidate conversations cache so the new one shows up.
-    _conversationsCache = null;
-    _conversationsFetchedAt = null;
-
     final id = (raw['id'] ?? '').toString();
     return ChatConversationModel(
       id: id,
@@ -523,44 +485,73 @@ class RealStudentChatRepository implements StudentChatRepository {
   }
 
   @override
-  Future<List<MessageReadReceipt>> fetchReadReceipts(String messageId) async {
+  Future<List<ChatMemberModel>> fetchConversationMembers(
+    String conversationId,
+  ) async {
     final rows = await _api.getList(
-      ApiConstants.messageReadReceipts(messageId),
+      ApiConstants.conversationMembers(conversationId),
     );
-    return rows.whereType<Map<String, dynamic>>().map((raw) {
-      final readAt =
-          DateTime.tryParse((raw['readAt'] ?? '').toString()) ?? DateTime.now();
-      return MessageReadReceipt(
-        messageId: (raw['messageId'] ?? messageId).toString(),
-        userId: (raw['userId'] ?? '').toString(),
-        readAt: readAt,
-      );
-    }).toList();
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .map((row) {
+          final member = ChatMemberModel.fromJson(row);
+          return ChatMemberModel(
+            userId: member.userId,
+            role: member.role,
+            firstName: member.firstName,
+            lastName: member.lastName,
+            profileImagePath: _profilePath(member.profileImagePath),
+          );
+        })
+        .toList();
   }
 
-  // ── Helpers ─────────────────────────────────────────────────
+  @override
+  Future<ChatInteractionProfile> fetchInteractionProfile(String userId) async {
+    final raw = await _api.get(
+      ApiConstants.chatInteractionProfile(userId),
+    );
+    final profile = ChatInteractionProfile.fromJson(raw);
+    return ChatInteractionProfile(
+      id: profile.id,
+      firstName: profile.firstName,
+      lastName: profile.lastName,
+      role: profile.role,
+      grade: profile.grade,
+      section: profile.section,
+      subject: profile.subject,
+      department: profile.department,
+      profileImagePath: _profilePath(profile.profileImagePath),
+      totalXp: profile.totalXp,
+      connectionStatus: profile.connectionStatus,
+      connectionId: profile.connectionId,
+      isBlocked: profile.isBlocked,
+    );
+  }
 
   ChatMessageModel _mapMessage(Map<String, dynamic> raw, String me) {
     final senderId = (raw['senderId'] ?? '').toString();
     final senderName = (raw['senderName'] ?? '').toString();
-    final text = (raw['text'] ?? '').toString();
+    final text = _normalizeMessageText((raw['text'] ?? '').toString(), raw);
     final mediaFileId = (raw['mediaFileId'] ?? '').toString();
     final mediaType = (raw['mediaType'] ?? '').toString();
     final mediaName = (raw['mediaName'] ?? '').toString();
     final mediaMimeType = (raw['mediaMimeType'] ?? '').toString();
-    final senderProfileImage = (raw['senderProfileImage'] ?? '').toString();
+    final mediaSize = raw['mediaSize'];
+    final senderProfileImage =
+        (raw['senderProfileImage'] ?? raw['senderAvatarFileId'] ?? '').toString();
     final senderRole = (raw['senderRole'] ?? '').toString();
     final senderGrade = (raw['senderGrade'] ?? '').toString();
     final createdAt =
         DateTime.tryParse((raw['createdAt'] ?? '').toString()) ??
         DateTime.now();
-    final type = _resolveMessageType(mediaType);
-    // Prefer _directMediaUrl (set when we just uploaded and have the CDN URL
-    // immediately), then fall back to constructing from fileBaseUrl + download.
-    final directUrl = (raw['_directMediaUrl'] ?? '').toString();
-    final mediaUrl = directUrl.isNotEmpty
-        ? directUrl
-        : mediaFileId.isEmpty
+    final type = _resolveMessageType(
+      mediaType: mediaType,
+      mediaMimeType: mediaMimeType,
+      mediaName: mediaName,
+      mediaFileId: mediaFileId,
+    );
+    final mediaUrl = mediaFileId.isEmpty
         ? null
         : '${ApiConstants.fileBaseUrl}${ApiConstants.fileDownload(mediaFileId)}';
     return ChatMessageModel(
@@ -573,26 +564,85 @@ class RealStudentChatRepository implements StudentChatRepository {
       timestamp: createdAt,
       isRead: senderId == me,
       type: type,
-      senderProfileImage: senderProfileImage.isEmpty
-          ? null
-          : senderProfileImage,
-      senderRole: senderRole.isEmpty ? null : senderRole,
-      senderGrade: senderGrade.isEmpty ? null : senderGrade,
       mediaFileId: mediaFileId.isEmpty ? null : mediaFileId,
       mediaUrl: mediaUrl,
       mediaType: mediaType.isEmpty ? null : mediaType,
       mediaName: mediaName.isEmpty ? null : mediaName,
       mediaMimeType: mediaMimeType.isEmpty ? null : mediaMimeType,
-      readReceipts: const [],
+      mediaSize: _asInt(mediaSize, fallback: 0) == 0
+          ? null
+          : _asInt(mediaSize, fallback: 0),
+      senderProfileImage: senderProfileImage.isEmpty
+          ? null
+          : senderProfileImage,
+      senderRole: senderRole.isEmpty ? null : senderRole,
+      senderGrade: senderGrade.isEmpty ? null : senderGrade,
+      replyToId: raw['replyToId'] as String?,
+      replyToText: (raw['replyTo'] as Map<String, dynamic>?)?['text'] as String?,
+      replyToSender: (raw['replyTo'] as Map<String, dynamic>?)?['senderName'] as String?,
     );
   }
 
-  MessageType _resolveMessageType(String mediaType) {
+  ChatMessageModel _mapConversationPreview(
+    String text,
+    DateTime createdAt,
+    String senderId,
+    String senderName,
+    String me,
+  ) {
+    final trimmed = text.trim();
+    MessageType type = MessageType.text;
+    String preview = trimmed;
+    if (trimmed.toLowerCase().startsWith('[image')) {
+      type = MessageType.image;
+      preview = '';
+    } else if (trimmed.toLowerCase().startsWith('[file')) {
+      type = MessageType.file;
+      preview = '';
+    }
+    return ChatMessageModel(
+      id: 'preview',
+      senderId: senderId,
+      senderName: senderId == me
+          ? 'You'
+          : (senderName.isEmpty ? 'User' : senderName),
+      content: preview,
+      timestamp: createdAt,
+      isRead: senderId == me,
+      type: type,
+    );
+  }
+
+  String _normalizeMessageText(String text, Map<String, dynamic> raw) {
+    final mediaFileId = (raw['mediaFileId'] ?? '').toString();
+    if (mediaFileId.isEmpty) return text;
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return '';
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) return '';
+    if (_looksLikeFilename(trimmed)) return '';
+    return text;
+  }
+
+  MessageType _resolveMessageType({
+    required String mediaType,
+    required String mediaMimeType,
+    required String mediaName,
+    required String mediaFileId,
+  }) {
     final type = mediaType.toLowerCase();
     if (type == 'image') return MessageType.image;
     if (type == 'video' || type == 'audio' || type == 'file') {
       return MessageType.file;
     }
+
+    final mime = mediaMimeType.toLowerCase();
+    if (mime.startsWith('image/')) return MessageType.image;
+    if (mime.isNotEmpty) return MessageType.file;
+
+    final name = mediaName.toLowerCase();
+    if (_isImageFilename(name)) return MessageType.image;
+    if (mediaFileId.isNotEmpty) return MessageType.file;
+
     return MessageType.text;
   }
 
@@ -601,7 +651,93 @@ class RealStudentChatRepository implements StudentChatRepository {
     return (user?['id'] ?? '').toString();
   }
 
-  // ── Search / Social ─────────────────────────────────────────
+  static const String _conversationsCacheKey = 'chat_conversations_v1';
+
+  static String _messagesCacheKey(String conversationId) =>
+      'chat_messages_v1_$conversationId';
+
+  void _restoreConversationsCache() {
+    if (_conversationsCache != null) return;
+    final entry = _cacheService.read(_conversationsCacheKey);
+    if (entry == null || entry.data is! List) return;
+    final cached = (entry.data as List)
+        .whereType<Map<String, dynamic>>()
+        .map(ChatConversationModel.fromJson)
+        .toList();
+    _conversationsCache = cached;
+    _conversationsFetchedAt = entry.savedAt;
+  }
+
+  void _restoreMessagesCache(String conversationId) {
+    if (_messagesCache.containsKey(conversationId)) return;
+    final entry = _cacheService.read(_messagesCacheKey(conversationId));
+    if (entry == null || entry.data is! List) return;
+    final cached = (entry.data as List)
+        .whereType<Map<String, dynamic>>()
+        .map(ChatMessageModel.fromJson)
+        .toList();
+    _messagesCache[conversationId] = cached;
+    _messagesFetchedAt[conversationId] = entry.savedAt;
+  }
+
+  Future<void> _persistMessages(
+    String conversationId,
+    List<ChatMessageModel> messages,
+  ) async {
+    await _cacheService.write(
+      _messagesCacheKey(conversationId),
+      messages.map((item) => item.toJson()).toList(),
+    );
+  }
+
+  String _fileNameFromPath(String path) {
+    final normalized = path.trim();
+    if (normalized.isEmpty) return 'attachment';
+    final segments = normalized.split(RegExp(r'[\\/]'));
+    return segments.isNotEmpty ? segments.last : normalized;
+  }
+
+  bool _looksLikeFilename(String text) {
+    if (text.length > 120) return false;
+    if (text.contains(' ')) return false;
+    return _isImageFilename(text) || _hasFileExtension(text);
+  }
+
+  bool _hasFileExtension(String text) {
+    final dot = text.lastIndexOf('.');
+    if (dot <= 0 || dot == text.length - 1) return false;
+    final ext = text.substring(dot + 1);
+    return ext.length >= 2 && ext.length <= 6;
+  }
+
+  bool _isImageFilename(String text) {
+    return text.endsWith('.png') ||
+        text.endsWith('.jpg') ||
+        text.endsWith('.jpeg') ||
+        text.endsWith('.gif') ||
+        text.endsWith('.webp');
+  }
+
+  String _extractUploadFileId(Map<String, dynamic> response) {
+    final topLevelId = response['id'];
+    if (topLevelId is String && topLevelId.isNotEmpty) return topLevelId;
+
+    final fileId = response['fileId'];
+    if (fileId is String && fileId.isNotEmpty) return fileId;
+
+    final nested = response['data'];
+    if (nested is Map<String, dynamic>) {
+      final nestedId = nested['id'];
+      if (nestedId is String && nestedId.isNotEmpty) return nestedId;
+
+      final nestedFileId = nested['fileId'];
+      if (nestedFileId is String && nestedFileId.isNotEmpty) {
+        return nestedFileId;
+      }
+    }
+
+    return '';
+  }
 
   @override
   Future<List<ChatContactModel>> searchUsers(String query) async {
@@ -636,16 +772,21 @@ class RealStudentChatRepository implements StudentChatRepository {
     return teachers
         .whereType<Map<String, dynamic>>()
         .map((json) {
-          final subjects =
-              (json['subjects'] as List?)?.whereType<String>().toList() ??
+          final subjects = (json['subjects'] as List?)
+                  ?.whereType<String>()
+                  .toList() ??
               const <String>[];
-          final subjectLabel = subjects.isEmpty ? null : subjects.join(', ');
+          final subjectLabel =
+              subjects.isEmpty ? null : subjects.join(', ');
           return ChatContactModel(
             id: (json['id'] ?? '').toString(),
             firstName: (json['firstName'] ?? '').toString(),
             lastName: (json['lastName'] ?? '').toString(),
             role: 'teacher',
             subject: subjectLabel,
+            profileImagePath: _profilePath(
+              (json['profileImageFileId'] ?? '').toString(),
+            ),
           );
         })
         .where((contact) => _matchesQuery(contact, query))
@@ -684,7 +825,18 @@ class RealStudentChatRepository implements StudentChatRepository {
                   .toLowerCase();
           return fullName.contains(query);
         })
-        .map((json) => ChatContactModel.fromJson(json))
+        .map((json) => ChatContactModel(
+              id: (json['id'] ?? '').toString(),
+              firstName: (json['firstName'] ?? '').toString(),
+              lastName: (json['lastName'] ?? '').toString(),
+              role: (json['role'] ?? '').toString(),
+              subject: json['subject'] as String?,
+              grade: json['grade'] as String?,
+              section: json['section'] as String?,
+              profileImagePath: _profilePath(
+                (json['profileImageFileId'] ?? '').toString(),
+              ),
+            ))
         .toList();
   }
 
@@ -695,127 +847,86 @@ class RealStudentChatRepository implements StudentChatRepository {
     return name.contains(query) || subject.contains(query);
   }
 
-  // ── Missing interface methods ──────────────────────────────
-
-  @override
-  Future<ChatMessageModel> sendFileMessage(
-    String conversationId,
-    String filePath,
-  ) async {
-    // Delegate to image upload path — both send a file via multipart.
-    return sendImageMessage(conversationId, filePath);
-  }
-
-  @override
-  Future<List<ChatMemberModel>> fetchConversationMembers(
-    String conversationId,
-  ) async {
-    try {
-      // /conversations/:id/members returns 404 — extract from the conversation.
-      final conv = await _api.get(
-        '${ApiConstants.conversations}/$conversationId',
-      );
-      final members = (conv['members'] as List<dynamic>? ?? [])
-          .cast<Map<String, dynamic>>();
-      final participants = (conv['participants'] as List<dynamic>? ?? [])
-          .cast<Map<String, dynamic>>();
-      final seen = <String>{};
-      final result = <ChatMemberModel>[];
-      for (final m in [...members, ...participants]) {
-        final id = m['id'] as String? ?? m['userId'] as String? ?? '';
-        if (id.isNotEmpty && seen.add(id)) {
-          result.add(ChatMemberModel.fromJson(m));
-        }
-      }
-      return result;
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  // ── Connections (not supported by backend — no-op stubs) ──────────────────
-
-  @override
-  Future<void> cancelConnection(String connectionId) async {}
-
   @override
   Future<ConnectionModel> requestConnection(String recipientId) async {
-    throw UnimplementedError('Connection requests are not supported.');
+    final data = await _api.post(
+      '/connections/request',
+      data: {'recipientId': recipientId},
+    );
+    return ConnectionModel.fromJson(data);
   }
 
   @override
   Future<ConnectionModel> acceptConnection(String connectionId) async {
-    throw UnimplementedError('Connection requests are not supported.');
+    final data = await _api.put('/connections/$connectionId/accept');
+    return ConnectionModel.fromJson(data);
   }
 
   @override
   Future<ConnectionModel> rejectConnection(String connectionId) async {
-    throw UnimplementedError('Connection requests are not supported.');
+    final data = await _api.put('/connections/$connectionId/reject');
+    return ConnectionModel.fromJson(data);
+  }
+
+  @override
+  Future<void> cancelConnection(String connectionId) async {
+    await _api.delete('/connections/$connectionId');
   }
 
   @override
   Future<Map<String, List<ConnectionModel>>> fetchConnections() async {
-    return {'sent': [], 'received': []};
+    final data = await _api.get('/connections');
+    final sent = (data['sent'] as List?)
+            ?.map((json) => ConnectionModel.fromJson(json as Map<String, dynamic>))
+            .toList() ??
+        [];
+    final received = (data['received'] as List?)
+            ?.map((json) => ConnectionModel.fromJson(json as Map<String, dynamic>))
+            .toList() ??
+        [];
+    return {'sent': sent, 'received': received};
   }
 
-  // ── Block / Unblock via conversation (POST/DELETE /conversations/:id/block) ─
-  // The backend does NOT have /blocked-users. Block is per-conversation.
-  // These methods accept a conversationId (stored as blockedId in callers).
-
   @override
-  Future<BlockedUserModel> blockUser(String conversationId) async {
-    await _api.post('${ApiConstants.conversations}/$conversationId/block');
-    return BlockedUserModel(
-      id: conversationId,
-      blockerId: '',
-      blockedId: conversationId,
-      createdAt: DateTime.now(),
+  Future<BlockedUserModel> blockUser(String blockedId) async {
+    final data = await _api.post(
+      '/blocked-users',
+      data: {'blockedId': blockedId},
     );
+    return BlockedUserModel.fromJson(data);
   }
 
   @override
-  Future<void> unblockUser(String conversationId) async {
-    await _api.delete('${ApiConstants.conversations}/$conversationId/block');
+  Future<void> unblockUser(String blockedId) async {
+    await _api.delete('/blocked-users/$blockedId');
   }
 
   @override
   Future<List<BlockedUserModel>> fetchBlockedUsers() async {
-    // Backend does not expose a blocked-users list endpoint.
-    return [];
+    final rows = await _api.getList('/blocked-users');
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .map((json) => BlockedUserModel.fromJson(json))
+        .toList();
   }
 
-  // ── Interaction profile (not in backend — return minimal data from members) ─
-
-  @override
-  Future<ChatInteractionProfile> fetchInteractionProfile(String userId) async {
-    try {
-      final data = await _api.get(ApiConstants.userById(userId));
-      return ChatInteractionProfile(
-        id: (data['id'] ?? userId).toString(),
-        firstName: (data['firstName'] ?? '').toString(),
-        lastName: (data['lastName'] ?? '').toString(),
-        role: (data['role'] ?? '').toString(),
-        grade: data['grade'] as String?,
-        profileImagePath: data['profileImageFileId'] as String?,
-        totalXp: 0,
-        connectionStatus: 'none',
-        isBlocked: false,
-      );
-    } catch (_) {
-      return ChatInteractionProfile(
-        id: userId,
-        firstName: 'Unknown',
-        lastName: '',
-        role: '',
-        totalXp: 0,
-        connectionStatus: 'none',
-        isBlocked: false,
-      );
+  String? _profilePath(String? fileId) {
+    if (fileId == null || fileId.isEmpty) return null;
+    if (fileId.startsWith('http')) {
+      return fileId;
     }
+    if (fileId.startsWith('/api/files/')) {
+      return fileId;
+    }
+    if (fileId.startsWith('/files/')) {
+      return '/api$fileId';
+    }
+    return ApiConstants.fileDownload(fileId);
   }
-}
 
-// Fire-and-forget helper — avoids unawaited Future warnings.
-void unawaited(Future<void> future) {
-  future.ignore();
+  int _asInt(dynamic value, {required int fallback}) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? fallback;
+  }
 }

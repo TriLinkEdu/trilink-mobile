@@ -41,6 +41,18 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
        _cacheService = cacheService;
 
   @override
+  StudentWeeklySnapshot? getCachedSnapshot() => null;
+
+  @override
+  StudentPerformanceTrends? getCachedTrends() => null;
+
+  @override
+  StudentAttendanceInsight? getCachedInsight() => null;
+
+  @override
+  List<StudentActionItem>? getCachedActionPlan() => null;
+
+  @override
   Future<StudentWeeklySnapshot> fetchWeeklySnapshot() async {
     final api = await _safeGetMap('/analytics/student/weekly-snapshot');
     if (api.isNotEmpty) {

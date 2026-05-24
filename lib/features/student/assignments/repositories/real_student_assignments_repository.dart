@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import '../models/assignment_model.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
@@ -15,7 +14,7 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
   final StorageService _storage;
   final LocalCacheService _cacheService;
 
-  static const Duration _ttl = Duration(minutes: 10);
+  // No TTL - rely on persistent cache + network fetch
 
   List<AssignmentModel>? _cache;
   DateTime? _fetchedAt;
@@ -48,8 +47,7 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
       _fetchedAt = DateTime.now();
       await _persistCache(userId);
       return data;
-    } catch (e) {
-      debugPrint('[AssignmentsRepo] fetchAssignments error: $e');
+    } catch (_) {
       if (_cache != null) return _cache!;
       rethrow;
     } finally {
@@ -111,7 +109,7 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
 
   bool _isCacheValid() {
     if (_cache == null || _fetchedAt == null) return false;
-    return DateTime.now().difference(_fetchedAt!) < _ttl;
+    return true; // No TTL - always consider cached data valid
   }
 
   void _bustCache() {
@@ -120,11 +118,8 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
   }
 
   Future<List<AssignmentModel>> _fetchFresh() async {
-    final userId = await _currentUserId();
-    final url = '/assignments/student/$userId';
-    debugPrint('[AssignmentsRepo] fetching $url');
-    final rows = await _api.getList(url);
-    debugPrint('[AssignmentsRepo] received ${rows.length} items');
+    // Throws on failure — no silent fallback.
+    final rows = await _api.getList(ApiConstants.assignmentsMe);
     return rows.whereType<Map<String, dynamic>>().map(_mapRemote).toList();
   }
 

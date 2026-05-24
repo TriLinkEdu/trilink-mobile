@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/models/user_model.dart';
 import '../../../core/services/chat_socket_service.dart';
+import '../../../core/services/socket_service.dart';
 import '../repositories/auth_repository.dart';
 import 'auth_state.dart';
 
@@ -36,6 +39,7 @@ class AuthCubit extends Cubit<AuthState> {
         user: user,
         role: role,
       ));
+      unawaited(_chatSocket?.connect());
     } catch (e) {
       emit(state.copyWith(
         status: AuthStatus.failure,
@@ -104,6 +108,7 @@ class AuthCubit extends Cubit<AuthState> {
 
   Future<void> logout() async {
     _chatSocket?.disconnect();
+    SocketService().disconnect();
     for (final cb in _onLogout) { cb(); }
     await _repository.logout();
     emit(const AuthState(status: AuthStatus.unauthenticated));

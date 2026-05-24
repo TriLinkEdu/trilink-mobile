@@ -1,5 +1,3 @@
-import 'package:dio/dio.dart';
-
 import '../../exams/models/exam_model.dart';
 import '../models/gamification_models.dart';
 import '../../../../core/network/api_client.dart';
@@ -14,7 +12,8 @@ class RealStudentGamificationRepository
   final ApiClient _apiClient;
   final StorageService _storage;
   final LocalCacheService _cacheService;
-  final Map<String, GamificationMutationResult> _quizMutationCache = {};
+  static final Map<String, GamificationMutationResult> _quizMutationCache = {};
+  static GamificationHubPayload? _cachedHub;
 
   RealStudentGamificationRepository({
     ApiClient? apiClient,
@@ -26,264 +25,159 @@ class RealStudentGamificationRepository
 
   @override
   Future<GamificationHubPayload> fetchHub() async {
-    final userId = await _currentUserId();
-    final cacheKey = _cacheKey(userId, 'hub_payload');
-
     try {
-      final raw = await _apiClient.get(ApiConstants.gamificationHub);
-      final payload = _parseHubPayload(raw);
-      // Cache individual parts so non-hub callers still get warm data.
-      await _writeHubCachePartials(userId, raw);
-      await _writeObject(cacheKey, raw);
-      return payload;
-    } catch (e) {
-      // Network or 404 (older backend without BFF) → fall back to parallel
-      // individual fetches so the screen still renders.
-      try {
-        final results = await Future.wait([
-          fetchStreak(),
-          fetchAchievements(),
-          fetchLeaderboard('weekly'),
-          fetchAvailableQuizzes(),
-          fetchDailyMissions(),
-          fetchTeamChallenge(),
-          fetchXpProgress(),
-          fetchNextBadgeProgress(),
-          fetchBadges(),
-          fetchStudentBadges(userId),
-        ]);
-        return GamificationHubPayload(
-          streak: results[0] as StreakModel,
-          achievements: results[1] as List<AchievementModel>,
-          leaderboardEntries: results[2] as List<LeaderboardEntry>,
-          availableQuizzes: results[3] as List<QuizModel>,
-          dailyMissions: results[4] as List<DailyMissionModel>,
-          teamChallenge: results[5] as TeamChallengeModel?,
-          xpProgress: results[6] as XpProgressModel,
-          nextBadgeProgress: results[7] as NextBadgeProgressModel?,
-          badges: results[8] as List<BadgeModel>,
-          studentBadges: results[9] as List<StudentBadgeModel>,
-        );
-      } catch (_) {
-        // Last-resort: return whatever cached hub we have, else rethrow.
-        final cached = _readObject(cacheKey, (j) => j);
-        if (cached != null) return _parseHubPayload(cached);
-        rethrow;
+      final raw = await _apiClient.get('/gamification/hub');
+      if (raw == null || raw is! Map<String, dynamic>) {
+        throw Exception('Invalid hub response');
       }
+
+      final streakRaw = raw['streak'] as Map<String, dynamic>?;
+      final streak = streakRaw != null
+          ? StreakModel(
+              currentStreak: _asInt(streakRaw['currentStreak'], fallback: 0),
+              longestStreak: _asInt(streakRaw['longestStreak'], fallback: 0),
+              recentDays: const [],
+            )
+          : StreakModel(currentStreak: 0, longestStreak: 0, recentDays: const []);
+
+      final achievementsRaw = raw['achievements'] as List? ?? [];
+      final achievements = achievementsRaw.whereType<Map<String, dynamic>>().map((j) => AchievementModel.fromJson(j)).toList();
+
+      final lbRaw = raw['leaderboard'] as Map<String, dynamic>?;
+      final lbEntriesRaw = (lbRaw?['entries'] as List?) ?? [];
+      final leaderboardEntries = lbEntriesRaw.whereType<Map<String, dynamic>>().map((e) {
+        final student = e['student'] as Map<String, dynamic>?;
+        final firstName = (student?['firstName'] ?? '').toString();
+        final lastName  = (student?['lastName']  ?? '').toString();
+        final displayName = ('$firstName $lastName').trim();
+        final profileImage = (student?['profileImagePath'] ?? student?['avatar_url'] ?? '').toString();
+        final avatarUrl = profileImage.isNotEmpty
+            ? (profileImage.startsWith('http') ? profileImage : '/api$profileImage')
+            : null;
+        return LeaderboardEntry(
+          studentId: (e['userId'] ?? '').toString(),
+          studentName: displayName.isEmpty ? 'Student' : displayName,
+          rank: _asInt(e['rank'], fallback: 0),
+          points: _asInt(e['points'], fallback: 0),
+          avatarUrl: avatarUrl,
+          scope: LeaderboardScope.classScope,
+          period: LeaderboardPeriod.weekly,
+        );
+      }).toList();
+
+      final quizzesRaw = raw['availableQuizzes'] as List? ?? [];
+      final availableQuizzes = quizzesRaw.whereType<Map<String, dynamic>>().map((j) {
+        final q = j['questions'] as List? ?? [];
+        return QuizModel(
+          id: (j['id'] ?? '').toString(),
+          title: (j['title'] ?? 'Quick Quiz').toString(),
+          subjectId: (j['subjectId'] ?? '').toString(),
+          subjectName: (j['subjectName'] ?? '').toString(),
+          questionCount: q.length,
+          xpReward: _asInt(j['maxPoints'] ?? j['xpReward'], fallback: 10),
+          difficulty: (j['difficulty'] ?? 'medium').toString(),
+        );
+      }).toList().cast<QuizModel>();
+
+      final missionsRaw = raw['dailyMissions'] as List? ?? [];
+      final dailyMissions = missionsRaw.whereType<Map<String, dynamic>>().map((j) => DailyMissionModel.fromJson(j)).toList();
+
+      final teamRaw = raw['teamChallenge'] as Map<String, dynamic>?;
+      final teamChallenge = teamRaw != null ? TeamChallengeModel.fromJson(teamRaw) : null;
+
+      final xpRaw = raw['xpProgress'] as Map<String, dynamic>?;
+      final xpProgress = xpRaw != null
+          ? XpProgressModel(
+              level: _asInt(xpRaw['level'], fallback: 1),
+              totalXp: _asInt(xpRaw['totalXp'], fallback: 0),
+              xpIntoCurrentLevel: _asInt(xpRaw['xpIntoCurrentLevel'], fallback: 0),
+              xpNeededForNextLevel: _asInt(xpRaw['xpNeededForNextLevel'], fallback: 100),
+              weeklyXpEarned: _asInt(xpRaw['weeklyXpEarned'], fallback: 0),
+              weeklyXpTarget: _asInt(xpRaw['weeklyXpTarget'], fallback: 300),
+            )
+          : XpProgressModel(level: 1, totalXp: 0, xpIntoCurrentLevel: 0, xpNeededForNextLevel: 100, weeklyXpTarget: 300, weeklyXpEarned: 0);
+
+      final nextBadgeRaw = raw['nextBadgeProgress'] as Map<String, dynamic>?;
+      final nextBadgeData = nextBadgeRaw?['nextBadge'] as Map<String, dynamic>?;
+      final nextBadgeProgress = nextBadgeData != null
+          ? NextBadgeProgressModel(
+              badgeName: (nextBadgeData['name'] ?? '').toString(),
+              description: (nextBadgeData['description'] ?? '').toString(),
+              xpReward: _asInt(nextBadgeData['pointsValue'], fallback: 0),
+              progressCurrent: _asInt(nextBadgeRaw!['totalBadgePoints'], fallback: 0),
+              progressTarget: _asInt(nextBadgeData['pointsValue'], fallback: 1),
+            )
+          : null;
+
+      final badgesRaw = raw['badges'] as List? ?? [];
+      final badges = badgesRaw.whereType<Map<String, dynamic>>().map((j) => BadgeModel.fromJson(j)).toList();
+
+      final badgesById = <String, BadgeModel>{
+        for (final b in badges) b.id: b,
+      };
+
+      final studentBadgesRaw = raw['studentBadges'] as List? ?? [];
+      final studentBadges = studentBadgesRaw.whereType<Map<String, dynamic>>().map((j) {
+        final badgeId = (j['badgeId'] ?? '').toString();
+        final userId  = (j['userId']  ?? '').toString();
+        final badge = badgesById[badgeId] ??
+            (j['badge'] != null
+                ? BadgeModel.fromJson(j['badge'] as Map<String, dynamic>)
+                : BadgeModel(id: badgeId, name: '', description: '', iconUrl: '', xpValue: 0));
+        return StudentBadgeModel(
+          studentId: userId,
+          badge: badge,
+          awardedAt: DateTime.tryParse((j['awardedAt'] ?? '').toString()) ?? DateTime.now(),
+        );
+      }).toList().cast<StudentBadgeModel>();
+
+      final hub = GamificationHubPayload(
+        streak: streak,
+        achievements: achievements,
+        leaderboardEntries: leaderboardEntries,
+        availableQuizzes: availableQuizzes,
+        dailyMissions: dailyMissions,
+        teamChallenge: teamChallenge,
+        xpProgress: xpProgress,
+        nextBadgeProgress: nextBadgeProgress,
+        badges: badges,
+        studentBadges: studentBadges,
+      );
+      _cachedHub = hub;
+      return hub;
+    } catch (e) {
+      throw Exception('Failed to load gamification hub data: $e');
     }
   }
 
-  /// Parse the single BFF payload shape produced by
-  /// `GamificationHubService.getHub` on the backend.
-  GamificationHubPayload _parseHubPayload(Map<String, dynamic> raw) {
-    // ── streak
-    final streakRaw =
-        (raw['streak'] as Map<String, dynamic>?) ?? const <String, dynamic>{};
-    final streak = StreakModel(
-      currentStreak: _asInt(streakRaw['currentStreak'], fallback: 0),
-      longestStreak: _asInt(streakRaw['longestStreak'], fallback: 0),
-      recentDays: (streakRaw['recentDays'] as List? ?? const [])
-          .map((d) => DateTime.tryParse(d.toString()))
-          .whereType<DateTime>()
-          .toList(),
-    );
-
-    // ── achievements
-    final achievements = (raw['achievements'] as List? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(AchievementModel.fromJson)
-        .toList();
-
-    // ── leaderboard
-    final lbRaw =
-        (raw['leaderboard'] as Map<String, dynamic>?) ?? const <String, dynamic>{};
-    final period = (lbRaw['period'] ?? 'weekly').toString();
-    final leaderboardEntries = (lbRaw['entries'] as List? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map((e) {
-          final user = e['student'] as Map<String, dynamic>?;
-          final firstName = (user?['firstName'] ?? '').toString();
-          final lastName = (user?['lastName'] ?? '').toString();
-          final displayName = ('$firstName $lastName').trim();
-          return LeaderboardEntry(
-            studentId: (e['userId'] ?? '').toString(),
-            studentName: displayName.isEmpty ? 'Student' : displayName,
-            rank: _asInt(e['rank'], fallback: 0),
-            points: _asInt(e['points'], fallback: 0),
-            scope: LeaderboardScope.school,
-            period: period == 'monthly'
-                ? LeaderboardPeriod.monthly
-                : LeaderboardPeriod.weekly,
-          );
-        })
-        .toList();
-
-    // ── quizzes
-    final availableQuizzes = (raw['availableQuizzes'] as List? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(
-          (q) => QuizModel(
-            id: (q['id'] ?? '').toString(),
-            title: (q['title'] ?? 'Quick Quiz').toString(),
-            subjectId: (q['subjectId'] ?? '').toString(),
-            subjectName: (q['subjectName'] ?? 'Subject').toString(),
-            chapterId: q['chapterId']?.toString(),
-            questionCount: _asInt(q['questionCount'], fallback: 0),
-            xpReward: _asInt(q['xpReward'], fallback: 0),
-            difficulty: (q['difficulty'] ?? 'medium').toString(),
-          ),
-        )
-        .toList();
-
-    // ── daily missions
-    final dailyMissions = (raw['dailyMissions'] as List? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(
-          (m) => DailyMissionModel(
-            id: (m['id'] ?? '').toString(),
-            title: (m['title'] ?? 'Mission').toString(),
-            description: (m['description'] ?? '').toString(),
-            xpReward: _asInt(m['xpReward'], fallback: 0),
-            isCompleted: m['isCompleted'] == true,
-            progressCurrent: _asInt(m['progressCurrent'], fallback: 0),
-            progressTarget: _asInt(m['progressTarget'], fallback: 1),
-          ),
-        )
-        .toList();
-
-    // ── team challenge
-    final tcRaw = raw['teamChallenge'] as Map<String, dynamic>?;
-    final teamChallenge = tcRaw == null
-        ? null
-        : TeamChallengeModel(
-            id: (tcRaw['id'] ?? '').toString(),
-            title: (tcRaw['title'] ?? 'Team Challenge').toString(),
-            objective: (tcRaw['objective'] ?? '').toString(),
-            progressCurrent: _asInt(tcRaw['progressCurrent'], fallback: 0),
-            progressTarget: _asInt(tcRaw['progressTarget'], fallback: 1),
-            contributorCount: _asInt(tcRaw['contributorCount'], fallback: 0),
-            endsAt: DateTime.tryParse((tcRaw['endsAt'] ?? '').toString()) ??
-                DateTime.now(),
-          );
-
-    // ── xp progress
-    final xpRaw =
-        (raw['xpProgress'] as Map<String, dynamic>?) ?? const <String, dynamic>{};
-    final totalXp = _asInt(xpRaw['totalXp'], fallback: 0);
-    final xpProgress = XpProgressModel(
-      level: _asInt(xpRaw['level'], fallback: (totalXp ~/ 100).clamp(1, 999)),
-      totalXp: totalXp,
-      xpIntoCurrentLevel:
-          _asInt(xpRaw['xpIntoCurrentLevel'], fallback: totalXp % 100),
-      xpNeededForNextLevel:
-          _asInt(xpRaw['xpNeededForNextLevel'], fallback: 100),
-      weeklyXpTarget: _asInt(xpRaw['weeklyXpTarget'], fallback: 300),
-      weeklyXpEarned: _asInt(xpRaw['weeklyXpEarned'], fallback: 0),
-    );
-
-    // ── next badge progress
-    final nbRaw = raw['nextBadgeProgress'] as Map<String, dynamic>?;
-    final nextBadgeProgress = nbRaw == null
-        ? null
-        : NextBadgeProgressModel(
-            badgeName: (nbRaw['badgeName'] ?? nbRaw['title'] ?? 'Next Badge')
-                .toString(),
-            description: (nbRaw['description'] ?? '').toString(),
-            progressCurrent: _asInt(nbRaw['progressCurrent'], fallback: 0),
-            progressTarget: _asInt(nbRaw['progressTarget'], fallback: 1),
-            xpReward: _asInt(nbRaw['xpReward'] ?? nbRaw['xpValue'], fallback: 0),
-          );
-
-    // ── badges (filter synthetic per-day reward badges)
-    final badges = (raw['badges'] as List? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .where((b) => !_isSyntheticBadgeKey((b['key'] ?? '').toString()))
-        .map(
-          (b) => BadgeModel(
-            id: (b['id'] ?? '').toString(),
-            key: (b['key'] ?? '').toString(),
-            name: (b['name'] ?? 'Badge').toString(),
-            description: (b['description'] ?? '').toString(),
-            iconUrl: (b['iconKey'] ?? 'badge').toString(),
-            iconKey: (b['iconKey'] ?? '').toString(),
-            xpValue: _asInt(b['pointsValue'], fallback: 0),
-          ),
-        )
-        .toList();
-
-    // ── student badges (also filter synthetic)
-    final studentBadges = (raw['studentBadges'] as List? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .where((row) {
-          final badgeRaw =
-              (row['badge'] as Map<String, dynamic>?) ?? const <String, dynamic>{};
-          return !_isSyntheticBadgeKey((badgeRaw['key'] ?? '').toString());
-        })
-        .map((row) {
-          final badgeRaw =
-              (row['badge'] as Map<String, dynamic>?) ?? const <String, dynamic>{};
-          return StudentBadgeModel(
-            studentId: (row['userId'] ?? row['studentId'] ?? 'me').toString(),
-            badge: BadgeModel(
-              id: (badgeRaw['id'] ?? '').toString(),
-              key: (badgeRaw['key'] ?? '').toString(),
-              name: (badgeRaw['name'] ?? 'Badge').toString(),
-              description: (badgeRaw['description'] ?? '').toString(),
-              iconUrl: (badgeRaw['iconKey'] ?? 'badge').toString(),
-              iconKey: (badgeRaw['iconKey'] ?? '').toString(),
-              xpValue: _asInt(badgeRaw['pointsValue'], fallback: 0),
-            ),
-            awardedAt:
-                DateTime.tryParse((row['awardedAt'] ?? '').toString()) ??
-                    DateTime.now(),
-          );
-        })
-        .toList();
-
-    return GamificationHubPayload(
-      streak: streak,
-      achievements: achievements,
-      leaderboardEntries: leaderboardEntries,
-      availableQuizzes: availableQuizzes,
-      dailyMissions: dailyMissions,
-      teamChallenge: teamChallenge,
-      xpProgress: xpProgress,
-      nextBadgeProgress: nextBadgeProgress,
-      badges: badges,
-      studentBadges: studentBadges,
-    );
+  @override
+  GamificationHubPayload? getCachedHub() {
+    return _cachedHub;
   }
 
-  /// Hide auto-generated quiz/mission reward badges from the global galleries —
-  /// they're an internal XP plumbing detail, not real collectables.
-  bool _isSyntheticBadgeKey(String key) {
-    return key.startsWith('quiz_reward_') || key.startsWith('mission_');
+  @override
+  List<LeaderboardEntry>? getCachedLeaderboard() {
+    return _cachedHub?.leaderboardEntries;
   }
 
-  /// Persist hub sub-blocks into the same cache slots that the individual
-  /// fetchers use, so refreshing one section after a mutation still works
-  /// even before the next hub call.
-  Future<void> _writeHubCachePartials(
-    String userId,
-    Map<String, dynamic> raw,
-  ) async {
-    Future<void> writeIf(String suffix, dynamic value) async {
-      if (value == null) return;
-      await _cacheService.write(_cacheKey(userId, suffix), value);
-    }
+  @override
+  List<AchievementModel>? getCachedAchievements() {
+    return _cachedHub?.achievements;
+  }
 
-    await writeIf('streak', raw['streak']);
-    await writeIf('xp_progress', raw['xpProgress']);
-    await writeIf('team_challenge', raw['teamChallenge']);
-    if (raw['achievements'] is List) {
-      await writeIf('achievements', raw['achievements']);
+  @override
+  QuizModel? getCachedQuiz(String subjectId) {
+    final quizzes = _cachedHub?.availableQuizzes;
+    if (quizzes == null || quizzes.isEmpty) return null;
+    for (final quiz in quizzes) {
+      if (quiz.subjectId == subjectId) return quiz;
     }
-    if (raw['dailyMissions'] is List) {
-      await writeIf('missions', raw['dailyMissions']);
-    }
-    if (raw['availableQuizzes'] is List) {
-      await writeIf('quizzes', raw['availableQuizzes']);
-    }
+    return null;
+  }
+
+  @override
+  void clearCache() {
+    _cachedHub = null;
   }
 
   @override
@@ -310,11 +204,14 @@ class RealStudentGamificationRepository
         final firstName = (user?['firstName'] ?? '').toString();
         final lastName = (user?['lastName'] ?? '').toString();
         final displayName = ('$firstName $lastName').trim();
+        final profileImage = (user?['profileImagePath'] ?? user?['avatar_url'] ?? '').toString();
+        final avatarUrl = profileImage.isNotEmpty ? (profileImage.startsWith('/api/') ? profileImage : '/api$profileImage') : null;
         return LeaderboardEntry(
           studentId: (e['userId'] ?? '').toString(),
           studentName: displayName.isEmpty ? 'Student' : displayName,
           rank: _asInt(e['rank'], fallback: 0),
           points: _asInt(e['points'], fallback: 0),
+          avatarUrl: avatarUrl,
           scope: LeaderboardScope.classScope,
           period: normalized == 'monthly'
               ? LeaderboardPeriod.monthly
@@ -323,8 +220,8 @@ class RealStudentGamificationRepository
       }).toList();
       await _writeList(cacheKey, entries);
       return entries;
-    } catch (e) {
-      if (e is DioException && cached != null) return cached;
+    } catch (_) {
+      if (cached != null) return cached;
       rethrow;
     }
   }
@@ -344,8 +241,8 @@ class RealStudentGamificationRepository
           .toList();
       await _writeList(cacheKey, items);
       return items;
-    } catch (e) {
-      if (e is DioException && cached != null) return cached;
+    } catch (_) {
+      if (cached != null) return cached;
       rethrow;
     }
   }
@@ -587,7 +484,6 @@ class RealStudentGamificationRepository
       final rows = await _apiClient.getList(ApiConstants.gamificationBadges);
       final items = rows
           .whereType<Map<String, dynamic>>()
-          .where((b) => !_isSyntheticBadgeKey((b['key'] ?? '').toString()))
           .map(
             (b) => BadgeModel(
               id: (b['id'] ?? '').toString(),
@@ -618,15 +514,7 @@ class RealStudentGamificationRepository
     final cached = _readList(cacheKey, StudentBadgeModel.fromJson);
     try {
       final rows = await _apiClient.getList(ApiConstants.gamificationMyBadges);
-      final items = rows
-          .whereType<Map<String, dynamic>>()
-          .where((row) {
-            final badgeRaw =
-                (row['badge'] as Map<String, dynamic>?) ??
-                    const <String, dynamic>{};
-            return !_isSyntheticBadgeKey((badgeRaw['key'] ?? '').toString());
-          })
-          .map((row) {
+      final items = rows.whereType<Map<String, dynamic>>().map((row) {
         final badgeRaw =
             (row['badge'] as Map<String, dynamic>?) ??
                 const <String, dynamic>{};
@@ -735,10 +623,9 @@ class RealStudentGamificationRepository
 
   List<T>? _readList<T>(
     String key,
-    T Function(Map<String, dynamic>) fromJson, {
-    Duration? maxAge,
-  }) {
-    final entry = _cacheService.read(key, maxAge: maxAge);
+    T Function(Map<String, dynamic>) fromJson,
+  ) {
+    final entry = _cacheService.read(key);
     if (entry == null || entry.data is! List) return null;
     return (entry.data as List)
         .whereType<Map<String, dynamic>>()
@@ -748,10 +635,9 @@ class RealStudentGamificationRepository
 
   T? _readObject<T>(
     String key,
-    T Function(Map<String, dynamic>) fromJson, {
-    Duration? maxAge,
-  }) {
-    final entry = _cacheService.read(key, maxAge: maxAge);
+    T Function(Map<String, dynamic>) fromJson,
+  ) {
+    final entry = _cacheService.read(key);
     if (entry == null || entry.data is! Map<String, dynamic>) return null;
     return fromJson(Map<String, dynamic>.from(entry.data as Map));
   }
@@ -765,10 +651,5 @@ class RealStudentGamificationRepository
 
   Future<void> _writeObject(String key, Map<String, dynamic> value) async {
     await _cacheService.write(key, value);
-  }
-
-  @override
-  void clearCache() {
-    _quizMutationCache.clear();
   }
 }

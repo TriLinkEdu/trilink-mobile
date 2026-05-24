@@ -13,7 +13,7 @@ class RealStudentCalendarRepository implements StudentCalendarRepository {
   final Map<String, List<CalendarEventModel>> _cacheByKey = {};
   final Map<String, DateTime> _fetchedAtByKey = {};
   final Map<String, Future<List<CalendarEventModel>>> _inFlightByKey = {};
-  static const Duration _ttl = Duration(minutes: 15);
+  // No TTL - rely on persistent cache + network fetch
 
   RealStudentCalendarRepository({
     ApiClient? apiClient,
@@ -33,8 +33,8 @@ class RealStudentCalendarRepository implements StudentCalendarRepository {
     final cached = _cacheByKey[cacheKey];
     final fetchedAt = _fetchedAtByKey[cacheKey];
     if (cached != null && fetchedAt != null) {
-      final age = DateTime.now().difference(fetchedAt);
-      if (age < _ttl) return cached;
+      final _age = DateTime.now().difference(fetchedAt);
+      // Return in-memory cache if available (no TTL check)
     }
 
     final inFlight = _inFlightByKey[cacheKey];
@@ -170,6 +170,16 @@ class RealStudentCalendarRepository implements StudentCalendarRepository {
         .map(CalendarEventModel.fromJson)
         .toList();
     _fetchedAtByKey[cacheKey] = entry.savedAt;
+  }
+
+  @override
+  List<CalendarEventModel>? peekMonth(DateTime month) {
+    final suffix =
+        '${month.year}${month.month.toString().padLeft(2, '0')}';
+    for (final entry in _cacheByKey.entries) {
+      if (entry.key.endsWith(suffix)) return entry.value;
+    }
+    return null;
   }
 
   @override

@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
-import '../../../../core/network/api_exceptions.dart';
-import '../../../../core/routes/route_names.dart';
-import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../../core/database/app_database.dart';
 import 'teacher_class_detail_screen.dart';
 
@@ -18,7 +15,7 @@ class _ClassListScreenState extends State<ClassListScreen> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _classes = [];
-
+  
   // Search & Sort
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
@@ -29,7 +26,7 @@ class _ClassListScreenState extends State<ClassListScreen> {
     super.initState();
     _loadData();
   }
-
+  
   @override
   void dispose() {
     _searchController.dispose();
@@ -62,12 +59,12 @@ class _ClassListScreenState extends State<ClassListScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = userMessage(e);
+        _error = e.toString();
         _loading = false;
       });
     }
   }
-
+ 
   void _prefetchRosters(List<Map<String, dynamic>> classes) {
     for (final c in classes) {
       final classId = (c['classOfferingId'] ?? c['id'] ?? '').toString();
@@ -100,10 +97,10 @@ class _ClassListScreenState extends State<ClassListScreen> {
       });
     }
   }
-
+  
   List<Map<String, dynamic>> get _filteredAndSortedClasses {
     var result = _classes;
-
+    
     // Apply search filter
     if (_searchQuery.isNotEmpty) {
       final query = _searchQuery.toLowerCase();
@@ -113,22 +110,22 @@ class _ClassListScreenState extends State<ClassListScreen> {
         final subjectName = (c['subjectName'] as String? ?? '').toLowerCase();
         final gradeName = (c['gradeName'] as String? ?? '').toLowerCase();
         final sectionName = (c['sectionName'] as String? ?? '').toLowerCase();
-
+        
         return className.contains(query) ||
-            classPeriod.contains(query) ||
-            subjectName.contains(query) ||
-            gradeName.contains(query) ||
-            sectionName.contains(query);
+               classPeriod.contains(query) ||
+               subjectName.contains(query) ||
+               gradeName.contains(query) ||
+               sectionName.contains(query);
       }).toList();
     }
-
+    
     // Apply sorting
     result.sort((a, b) {
       final aName = _className(a).toLowerCase();
       final bName = _className(b).toLowerCase();
       return _sortAscending ? aName.compareTo(bName) : bName.compareTo(aName);
     });
-
+    
     return result;
   }
 
@@ -178,10 +175,7 @@ class _ClassListScreenState extends State<ClassListScreen> {
   Widget _buildBody() {
     final theme = Theme.of(context);
     if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.all(16),
-        child: SkeletonListTiles(count: 6),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
     if (_error != null) {
@@ -191,11 +185,7 @@ class _ClassListScreenState extends State<ClassListScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                Icons.error_outline,
-                size: 48,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              Icon(Icons.error_outline, size: 48, color: theme.colorScheme.onSurfaceVariant),
               const SizedBox(height: 16),
               Text(
                 'Failed to load classes',
@@ -209,10 +199,7 @@ class _ClassListScreenState extends State<ClassListScreen> {
               Text(
                 _error ?? '',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+                style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 20),
               ElevatedButton.icon(
@@ -238,11 +225,7 @@ class _ClassListScreenState extends State<ClassListScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.class_outlined,
-              size: 64,
-              color: theme.colorScheme.outlineVariant,
-            ),
+            Icon(Icons.class_outlined, size: 64, color: theme.colorScheme.outlineVariant),
             const SizedBox(height: 16),
             Text(
               'No classes found',
@@ -256,10 +239,7 @@ class _ClassListScreenState extends State<ClassListScreen> {
             Text(
               'You have no class offerings for the current academic year.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -300,11 +280,8 @@ class _ClassListScreenState extends State<ClassListScreen> {
                     children: [
                       if (_searchQuery.isNotEmpty)
                         IconButton(
-                          icon: Icon(
-                            Icons.clear,
-                            color: theme.colorScheme.onSurfaceVariant,
-                            size: 18,
-                          ),
+                          icon: Icon(Icons.clear,
+                              color: theme.colorScheme.onSurfaceVariant, size: 18),
                           onPressed: () {
                             _searchController.clear();
                             setState(() => _searchQuery = '');
@@ -346,10 +323,7 @@ class _ClassListScreenState extends State<ClassListScreen> {
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: AppColors.primary.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(10),
@@ -358,9 +332,7 @@ class _ClassListScreenState extends State<ClassListScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        _sortAscending
-                            ? Icons.arrow_upward
-                            : Icons.arrow_downward,
+                        _sortAscending ? Icons.arrow_upward : Icons.arrow_downward,
                         size: 12,
                         color: AppColors.primary,
                       ),
@@ -386,11 +358,8 @@ class _ClassListScreenState extends State<ClassListScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.search_off,
-                          size: 64,
-                          color: theme.colorScheme.outlineVariant,
-                        ),
+                        Icon(Icons.search_off,
+                            size: 64, color: theme.colorScheme.outlineVariant),
                         const SizedBox(height: 16),
                         Text(
                           'No classes match "$_searchQuery"',
@@ -418,7 +387,7 @@ class _ClassListScreenState extends State<ClassListScreen> {
       ),
     );
   }
-
+  
   Widget _buildClassCard(Map<String, dynamic> c, Color color) {
     final theme = Theme.of(context);
     final classId = c['id'] as String? ?? '';
@@ -426,7 +395,7 @@ class _ClassListScreenState extends State<ClassListScreen> {
     final subjectName = c['subjectName'] as String? ?? _className(c);
     final className = _className(c);
     final classPeriod = _classPeriod(c);
-
+    
     return Container(
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
@@ -471,7 +440,11 @@ class _ClassListScreenState extends State<ClassListScreen> {
                     color: color.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(Icons.class_outlined, color: color, size: 24),
+                  child: Icon(
+                    Icons.class_outlined,
+                    color: color,
+                    size: 24,
+                  ),
                 ),
                 const SizedBox(width: 14),
                 // Content

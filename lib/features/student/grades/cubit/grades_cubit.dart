@@ -7,13 +7,11 @@ export 'grades_state.dart';
 
 class GradesCubit extends Cubit<GradesState> {
   final StudentGradesRepository _repository;
+
   DateTime? _lastLoadedAt;
 
-  /// Timestamp of the most recent successful network refresh, or null if data
-  /// has never loaded from the network in this session.
+  /// Last time grades were refreshed successfully. May be null on cold start.
   DateTime? get lastLoadedAt => _lastLoadedAt;
-
-  static const Duration _ttl = Duration(minutes: 30);
 
   GradesCubit(this._repository) : super(const GradesState());
 
@@ -21,32 +19,35 @@ class GradesCubit extends Cubit<GradesState> {
 
   Future<void> loadIfNeeded({String? term}) async {
     final targetTerm = term ?? state.selectedTerm;
-    // Fresh in-memory cubit state — skip.
-    if (state.status == GradesStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl &&
-        (targetTerm.isEmpty || targetTerm == state.selectedTerm)) return;
+    // Skip if already loaded (state has data)
+    if (state.status == GradesStatus.loaded && state.grades.isNotEmpty) {
+      return;
+    }
 
-    // SWR: if repo has cached grades, render them immediately.
     final cached = _repository.getCached();
-    if (cached != null && state.status != GradesStatus.loaded) {
-      final filtered = targetTerm.isEmpty
+    if (cached != null) {
+      if (state.status != GradesStatus.loaded) {
+        final filtered = targetTerm.isEmpty
           ? cached
           : cached.where((g) => g.term == targetTerm).toList();
-      final terms = _distinctTerms(cached);
-      final resolved = _resolveTerm(
-        requested: targetTerm.isEmpty ? null : targetTerm,
-        current: state.selectedTerm,
-        available: terms,
-      );
-      emit(state.copyWith(
-        status: GradesStatus.loaded,
-        grades: filtered,
-        selectedTerm: resolved,
-        availableTerms: terms,
-      ));
+        final terms = _distinctTerms(cached);
+        final resolved = _resolveTerm(
+          requested: targetTerm.isEmpty ? null : targetTerm,
+          current: state.selectedTerm,
+          available: terms,
+        );
+        emit(state.copyWith(
+          status: GradesStatus.loaded,
+          grades: filtered,
+          selectedTerm: resolved,
+          availableTerms: terms,
+          errorMessage: null,
+        ));
+      }
+      unawaited(_silentRefresh(targetTerm: targetTerm));
+      return;
     }
-    unawaited(_silentRefresh(targetTerm: targetTerm));
+    await loadGrades(term: targetTerm);
   }
 
   Future<void> _silentRefresh({String? targetTerm}) async {
