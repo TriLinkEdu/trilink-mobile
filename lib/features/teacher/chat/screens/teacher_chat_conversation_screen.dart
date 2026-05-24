@@ -13,6 +13,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_exceptions.dart';
 import '../../../../features/auth/services/auth_service.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
 import 'conversation_info_screen.dart';
@@ -390,6 +391,21 @@ class _TeacherChatConversationScreenState
       setState(() => _loading = false);
       return;
     }
+
+    // 1. Show SQLite cache immediately so screen is usable offline
+    final cachedRows = await AppDatabase.instance.getCachedMessages(
+      widget.conversationId,
+      limit: 50,
+    );
+    if (cachedRows.isNotEmpty && mounted) {
+      setState(() {
+        _messages = cachedRows.map((m) => ChatMessage.fromJson(m)).toList();
+        _loading = false;
+      });
+      _scrollToBottom(jump: true);
+    }
+
+    // 2. Fetch fresh from network
     try {
       final result = await ApiService().getConversationMessagesPaginated(
         widget.conversationId,
@@ -397,6 +413,12 @@ class _TeacherChatConversationScreenState
       );
       if (!mounted) return;
       final raw = result.messages;
+
+      // Persist to SQLite
+      await AppDatabase.instance.upsertMessages(
+        widget.conversationId,
+        raw.cast<Map<String, dynamic>>(),
+      );
 
       // API returns newest-first; reverse for display (oldest at top)
       final msgs = raw.reversed
@@ -415,10 +437,15 @@ class _TeacherChatConversationScreenState
       _markLastMessageRead();
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _error = userMessage(e);
-        _loading = false;
-      });
+      // If we already showed cached messages, don't show error
+      if (_messages.isEmpty) {
+        setState(() {
+          _error = userMessage(e);
+          _loading = false;
+        });
+      } else {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -539,6 +566,27 @@ class _TeacherChatConversationScreenState
           e is ApiException &&
           e.statusCode == 403 &&
           e.message.toLowerCase().contains('blocked');
+
+      if (!isBlockedError && text.isNotEmpty) {
+        // Queue the message for later delivery
+        await AppDatabase.instance.enqueueMutation(
+          path: '/chat/conversations/${widget.conversationId}/messages',
+          method: 'POST',
+          body: {
+            'text': text,
+            if (mediaFileId != null) 'mediaFileId': mediaFileId,
+            if (replyToId != null) 'replyToId': replyToId,
+          },
+          feature: 'chat',
+        );
+        // Keep the optimistic bubble with a visual pending indicator
+        if (mounted) {
+          setState(() => _sending = false);
+          AppToast.error(context, 'Offline — message queued');
+        }
+        return;
+      }
+
       setState(() {
         _messages.removeWhere((m) => m.id == tempId);
         _sending = false;

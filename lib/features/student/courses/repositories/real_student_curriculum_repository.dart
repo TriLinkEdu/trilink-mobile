@@ -1,15 +1,14 @@
 import '../../../../core/network/api_client.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/models/curriculum_models.dart';
-import '../../../../core/services/local_cache_service.dart';
+import '../../../../core/database/app_database.dart';
 import 'student_curriculum_repository.dart';
 
 class RealStudentCurriculumRepository implements StudentCurriculumRepository {
   final ApiClient _api;
-  final LocalCacheService _cache;
 
-  static const Duration _subjectsTtl = Duration(minutes: 30);
-  static const Duration _topicsTtl = Duration(minutes: 30);
+  static const Duration _subjectsTtl = Duration(hours: 24);
+  static const Duration _topicsTtl = Duration(hours: 24);
 
   List<SubjectModel>? _subjectsCache;
   DateTime? _subjectsFetchedAt;
@@ -23,13 +22,13 @@ class RealStudentCurriculumRepository implements StudentCurriculumRepository {
 
   RealStudentCurriculumRepository({
     ApiClient? apiClient,
-    required LocalCacheService cacheService,
-  }) : _api = apiClient ?? ApiClient(),
-       _cache = cacheService;
+    // cacheService kept for DI compatibility — SQLite is used instead
+    dynamic cacheService,
+  }) : _api = apiClient ?? ApiClient();
 
   @override
   Future<List<SubjectModel>> fetchSubjects() async {
-    _restoreSubjectsCache();
+    await _restoreSubjectsCache();
     if (_subjectsCache != null && _subjectsFetchedAt != null) {
       final age = DateTime.now().difference(_subjectsFetchedAt!);
       if (age < _subjectsTtl) return _subjectsCache!;
@@ -59,16 +58,16 @@ class RealStudentCurriculumRepository implements StudentCurriculumRepository {
         .whereType<Map<String, dynamic>>()
         .map(SubjectModel.fromJson)
         .toList();
-    await _cache.write(
-      _subjectsCacheKey,
-      subjects.map((item) => item.toJson()).toList(),
+    // Persist subjects as course_resources with type='subject'
+    await AppDatabase.instance.upsertCourseResources(
+      subjects.map((s) => {...s.toJson(), 'type': 'subject'}).toList(),
     );
     return subjects;
   }
 
   @override
   Future<List<TopicModel>> fetchTopics(String subjectId) async {
-    _restoreTopicsCache(subjectId);
+    await _restoreTopicsCache(subjectId);
     final cached = _topicsCache[subjectId];
     final fetchedAt = _topicsFetchedAt[subjectId];
     if (cached != null && fetchedAt != null) {
@@ -101,52 +100,63 @@ class RealStudentCurriculumRepository implements StudentCurriculumRepository {
         .whereType<Map<String, dynamic>>()
         .map(TopicModel.fromJson)
         .toList();
-    await _cache.write(
-      _topicsCacheKey(subjectId),
-      topics.map((item) => item.toJson()).toList(),
+    // Persist topics as course_resources with type='topic'
+    await AppDatabase.instance.upsertCourseResources(
+      topics
+          .map((t) => {...t.toJson(), 'subjectId': subjectId, 'type': 'topic'})
+          .toList(),
     );
     return topics;
   }
 
-  static const String _subjectsCacheKey = 'student_curriculum_subjects_v1';
-
-  static String _topicsCacheKey(String subjectId) =>
-      'student_curriculum_topics_v1_$subjectId';
-
-  void _restoreSubjectsCache() {
+  Future<void> _restoreSubjectsCache() async {
     if (_subjectsCache != null) return;
-    final entry = _cache.read(_subjectsCacheKey);
-    if (entry == null) return;
-    final cached = _decodeSubjects(entry.data);
-    if (cached == null) return;
-    _subjectsCache = cached;
-    _subjectsFetchedAt = entry.savedAt;
+    try {
+      final rows = await AppDatabase.instance.getCachedCourseResources();
+      final subjects = rows
+          .where((r) => r['type'] == 'subject')
+          .map((r) => _decodeSubject(r))
+          .whereType<SubjectModel>()
+          .toList();
+      if (subjects.isEmpty) return;
+      _subjectsCache = subjects;
+      final cachedAt = await AppDatabase.instance.courseResourcesCachedAt();
+      _subjectsFetchedAt = cachedAt ?? DateTime.now();
+    } catch (_) {}
   }
 
-  void _restoreTopicsCache(String subjectId) {
+  Future<void> _restoreTopicsCache(String subjectId) async {
     if (_topicsCache.containsKey(subjectId)) return;
-    final entry = _cache.read(_topicsCacheKey(subjectId));
-    if (entry == null) return;
-    final cached = _decodeTopics(entry.data);
-    if (cached == null) return;
-    _topicsCache[subjectId] = cached;
-    _topicsFetchedAt[subjectId] = entry.savedAt;
+    try {
+      final rows = await AppDatabase.instance.getCachedCourseResources(
+        subjectId: subjectId,
+      );
+      final topics = rows
+          .where((r) => r['type'] == 'topic')
+          .map((r) => _decodeTopic(r))
+          .whereType<TopicModel>()
+          .toList();
+      if (topics.isEmpty) return;
+      _topicsCache[subjectId] = topics;
+      final cachedAt = await AppDatabase.instance.courseResourcesCachedAt();
+      _topicsFetchedAt[subjectId] = cachedAt ?? DateTime.now();
+    } catch (_) {}
   }
 
-  List<SubjectModel>? _decodeSubjects(dynamic raw) {
-    if (raw is! List) return null;
-    return raw
-        .whereType<Map<String, dynamic>>()
-        .map(SubjectModel.fromJson)
-        .toList();
+  SubjectModel? _decodeSubject(Map<String, dynamic> r) {
+    try {
+      return SubjectModel.fromJson(r);
+    } catch (_) {
+      return null;
+    }
   }
 
-  List<TopicModel>? _decodeTopics(dynamic raw) {
-    if (raw is! List) return null;
-    return raw
-        .whereType<Map<String, dynamic>>()
-        .map(TopicModel.fromJson)
-        .toList();
+  TopicModel? _decodeTopic(Map<String, dynamic> r) {
+    try {
+      return TopicModel.fromJson(r);
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

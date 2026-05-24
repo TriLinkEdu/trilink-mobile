@@ -1,14 +1,13 @@
 import '../../../../core/network/api_client.dart';
 import '../../../../core/constants/api_constants.dart';
-import '../../../../core/services/local_cache_service.dart';
+import '../../../../core/database/app_database.dart';
 import '../models/course_resource_model.dart';
 import 'student_courses_repository.dart';
 
 class RealStudentCoursesRepository implements StudentCoursesRepository {
   final ApiClient _api;
-  final LocalCacheService _cache;
 
-  static const Duration _ttl = Duration(minutes: 20);
+  static const Duration _ttl = Duration(hours: 24);
 
   List<CourseResourceModel>? _resourcesCache;
   DateTime? _resourcesFetchedAt;
@@ -16,13 +15,13 @@ class RealStudentCoursesRepository implements StudentCoursesRepository {
 
   RealStudentCoursesRepository({
     ApiClient? apiClient,
-    required LocalCacheService cacheService,
-  }) : _api = apiClient ?? ApiClient(),
-       _cache = cacheService;
+    // cacheService kept for DI compatibility — SQLite is used instead
+    dynamic cacheService,
+  }) : _api = apiClient ?? ApiClient();
 
   @override
   Future<List<CourseResourceModel>> fetchCourseResources() async {
-    _restoreCache();
+    await _restoreCache();
     if (_resourcesCache != null && _resourcesFetchedAt != null) {
       final age = DateTime.now().difference(_resourcesFetchedAt!);
       if (age < _ttl) return _resourcesCache!;
@@ -72,26 +71,25 @@ class RealStudentCoursesRepository implements StudentCoursesRepository {
         .whereType<Map<String, dynamic>>()
         .map((json) => CourseResourceModel.fromJson(json))
         .toList();
-    await _cache.write(
-      _cacheKey,
-      resources.map((item) => item.toJson()).toList(),
+    // Persist to SQLite
+    await AppDatabase.instance.upsertCourseResources(
+      resources.map((r) => r.toJson()).toList(),
     );
     return resources;
   }
 
-  static const String _cacheKey = 'student_course_resources_v1';
-
-  void _restoreCache() {
+  Future<void> _restoreCache() async {
     if (_resourcesCache != null) return;
-    final entry = _cache.read(_cacheKey);
-    if (entry == null) return;
-    final raw = entry.data;
-    if (raw is! List) return;
-    _resourcesCache = raw
-        .whereType<Map<String, dynamic>>()
-        .map((json) => CourseResourceModel.fromJson(json))
-        .toList();
-    _resourcesFetchedAt = entry.savedAt;
+    try {
+      final cachedAt = await AppDatabase.instance.courseResourcesCachedAt();
+      if (cachedAt == null) return;
+      final rows = await AppDatabase.instance.getCachedCourseResources();
+      if (rows.isEmpty) return;
+      _resourcesCache = rows
+          .map((json) => CourseResourceModel.fromJson(json))
+          .toList();
+      _resourcesFetchedAt = cachedAt;
+    } catch (_) {}
   }
 
   @override
@@ -103,5 +101,4 @@ class RealStudentCoursesRepository implements StudentCoursesRepository {
     _resourcesFetchedAt = null;
     _resourcesInFlight = null;
   }
-
 }

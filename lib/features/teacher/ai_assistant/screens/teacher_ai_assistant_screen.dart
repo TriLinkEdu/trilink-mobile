@@ -14,8 +14,10 @@ class TeacherAiAssistantScreen extends StatefulWidget {
       _TeacherAiAssistantScreenState();
 }
 
-class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
+class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _askController = TextEditingController();
+  late final TabController _tabController;
 
   bool _loadingClasses = true;
   bool _loadingAtRisk = false;
@@ -24,6 +26,7 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
   bool _sendingAsk = false;
 
   List<Map<String, dynamic>> _classOfferings = [];
+  String? _selectedClassOfferingId;
   String? _selectedSubjectId;
   String _selectedClassName = '';
 
@@ -34,15 +37,18 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
   final Map<String, List<Map<String, dynamic>>> _recommendations = {};
 
   String? _aiDraft;
+  List<String> _aiActionItems = [];
 
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 4, vsync: this);
     _loadClasses();
   }
 
   @override
   void dispose() {
+    _tabController.dispose();
     _askController.dispose();
     super.dispose();
   }
@@ -67,10 +73,11 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
       });
 
       if (classes.isNotEmpty) {
-        // Use subjectId for AI endpoints
         final first = classes.first;
+        final offeringId = first['id'] as String?;
         final subjectId = _extractSubjectId(first);
-        if (subjectId != null) {
+        if (offeringId != null && subjectId != null) {
+          _selectedClassOfferingId = offeringId;
           _selectedSubjectId = subjectId;
           _selectedClassName = _labelFor(first);
           await Future.wait([_loadAtRisk(), _loadClassPerformance()]);
@@ -112,8 +119,16 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
     try {
       final data = await ApiService().getAiAtRiskStudents(_selectedSubjectId!);
       if (!mounted) return;
+      // Backend returns { high_risk: [...], medium_risk: [...], recommendations: [...] }
+      final highRisk = (data['high_risk'] as List<dynamic>? ?? [])
+          .cast<Map<String, dynamic>>();
+      final mediumRisk = (data['medium_risk'] as List<dynamic>? ?? [])
+          .cast<Map<String, dynamic>>();
+      final aiRecommendations =
+          (data['recommendations'] as List<dynamic>? ?? []).cast<String>();
       setState(() {
-        _atRiskStudents = data.cast<Map<String, dynamic>>();
+        _atRiskStudents = [...highRisk, ...mediumRisk];
+        _aiActionItems = aiRecommendations;
         _loadingAtRisk = false;
       });
       // Fire-and-forget: fetch recommendations for at-risk students
@@ -152,12 +167,13 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
         if (sid == null) continue;
         final data = r['data'] as Map<String, dynamic>?;
         if (data == null) continue;
-        final items = (data['items'] ??
-                data['recommendations'] ??
-                data['resources'] ??
-                []) as List<dynamic>;
-        _recommendations[sid] =
-            items.cast<Map<String, dynamic>>().toList();
+        final items =
+            (data['items'] ??
+                    data['recommendations'] ??
+                    data['resources'] ??
+                    [])
+                as List<dynamic>;
+        _recommendations[sid] = items.cast<Map<String, dynamic>>().toList();
       }
       setState(() {
         _loadingRecommendations = false;
@@ -176,8 +192,14 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
         _selectedSubjectId!,
       );
       if (!mounted) return;
+      // Backend returns { weak_topics: [...], strong_topics: [...], all_topics: [...], overall_avg_mastery }
+      final allTopics =
+          (data['all_topics'] as List<dynamic>? ??
+                  data['weak_topics'] as List<dynamic>? ??
+                  [])
+              .cast<Map<String, dynamic>>();
       setState(() {
-        _classPerformance = data.cast<Map<String, dynamic>>();
+        _classPerformance = allTopics;
         _loadingPerformance = false;
       });
     } catch (_) {
@@ -200,6 +222,7 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
       );
       if (!mounted) return;
       final draft =
+          result['suggestion'] as String? ??
           result['draft'] as String? ??
           result['response'] as String? ??
           result['message'] as String? ??
@@ -240,53 +263,143 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
             ),
           ),
         ],
+        bottom: _loadingClasses
+            ? null
+            : TabBar(
+                controller: _tabController,
+                isScrollable: false,
+                labelStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+                unselectedLabelStyle: const TextStyle(fontSize: 12),
+                tabs: const [
+                  Tab(
+                    icon: Icon(Icons.dashboard_outlined, size: 18),
+                    text: 'Overview',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.warning_amber_outlined, size: 18),
+                    text: 'At-Risk',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.bar_chart_outlined, size: 18),
+                    text: 'Topics',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.smart_toy_outlined, size: 18),
+                    text: 'Assistant',
+                  ),
+                ],
+              ),
       ),
       body: RolePageBackground(
         flavor: RoleThemeFlavor.teacher,
         child: _loadingClasses
             ? const Center(child: CircularProgressIndicator())
-            : Stack(
+            : Column(
                 children: [
-                  SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  // Class selector always visible at top
+                  if (_classOfferings.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: _buildClassSelector(theme),
+                    ),
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabController,
                       children: [
-                        // Class selector
-                        if (_classOfferings.isNotEmpty)
-                          _buildClassSelector(theme),
-                        const SizedBox(height: 20),
-                        _buildClassInsightsCard(),
-                        const SizedBox(height: 16),
-                        _buildClassHealthCard(theme),
-                        const SizedBox(height: 24),
-                        _buildSectionTitle('At-Risk Students'),
-                        const SizedBox(height: 12),
-                        _buildAtRiskSection(theme),
-                        const SizedBox(height: 24),
-                        _buildSectionTitle('Struggling Topics'),
-                        const SizedBox(height: 12),
-                        _buildClassPerformanceSection(theme),
-                        const SizedBox(height: 24),
-                        _buildSectionTitle('AI Recommendations'),
-                        const SizedBox(height: 12),
-                        _buildRecommendationsSection(theme),
-                        if (_aiDraft != null) ...[
-                          const SizedBox(height: 24),
-                          _buildAiResponseCard(theme),
-                        ],
+                        _buildOverviewTab(theme),
+                        _buildAtRiskTab(theme),
+                        _buildTopicsTab(theme),
+                        _buildAssistantTab(theme),
                       ],
                     ),
-                  ),
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: 24,
-                    child: _buildAskBar(),
                   ),
                 ],
               ),
       ),
+    );
+  }
+
+  // ── Tab: Overview ───────────────────────────────────────────────────────────
+
+  Widget _buildOverviewTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildClassInsightsCard(),
+          const SizedBox(height: 16),
+          _buildClassHealthCard(theme),
+        ],
+      ),
+    );
+  }
+
+  // ── Tab: At-Risk ────────────────────────────────────────────────────────────
+
+  Widget _buildAtRiskTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionTitle('At-Risk Students'),
+          const SizedBox(height: 12),
+          _buildAtRiskSection(theme),
+          const SizedBox(height: 24),
+          _buildSectionTitle('AI Recommendations'),
+          const SizedBox(height: 12),
+          _buildRecommendationsSection(theme),
+        ],
+      ),
+    );
+  }
+
+  // ── Tab: Topics ─────────────────────────────────────────────────────────────
+
+  Widget _buildTopicsTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionTitle('Struggling Topics'),
+          const SizedBox(height: 12),
+          _buildClassPerformanceSection(theme),
+        ],
+      ),
+    );
+  }
+
+  // ── Tab: AI Assistant ───────────────────────────────────────────────────────
+
+  Widget _buildAssistantTab(ThemeData theme) {
+    return Stack(
+      children: [
+        SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSectionTitle('Feedback Assistant'),
+              const SizedBox(height: 8),
+              Text(
+                'Ask AI to help you draft feedback, emails, or summaries.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (_aiDraft != null) _buildAiResponseCard(theme),
+            ],
+          ),
+        ),
+        Positioned(left: 16, right: 16, bottom: 24, child: _buildAskBar()),
+      ],
     );
   }
 
@@ -300,7 +413,7 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
-          value: _selectedSubjectId,
+          value: _selectedClassOfferingId,
           isExpanded: true,
           icon: Icon(
             Icons.keyboard_arrow_down,
@@ -311,21 +424,27 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
             fontWeight: FontWeight.w600,
             color: theme.colorScheme.onSurface,
           ),
-          items: _classOfferings.map((c) {
-            final subjectId = _extractSubjectId(c);
-            return DropdownMenuItem(
-              value: subjectId,
-              child: Text(_labelFor(c)),
-            );
-          }).toList(),
+          items: _classOfferings
+              .where((c) => (c['id'] as String?)?.isNotEmpty == true)
+              .map((c) {
+                final offeringId = c['id'] as String?;
+                return DropdownMenuItem(
+                  value: offeringId,
+                  child: Text(_labelFor(c)),
+                );
+              })
+              .toList(),
           onChanged: (val) {
-            if (val != null && val != _selectedSubjectId) {
+            if (val != null && val != _selectedClassOfferingId) {
               final offering = _classOfferings.firstWhere(
-                (c) => _extractSubjectId(c) == val,
-                orElse: () => {},
+                (c) => c['id'] == val,
+                orElse: () => <String, dynamic>{},
               );
+              final subjectId = _extractSubjectId(offering);
+              if (subjectId == null) return;
               setState(() {
-                _selectedSubjectId = val;
+                _selectedClassOfferingId = val;
+                _selectedSubjectId = subjectId;
                 _selectedClassName = _labelFor(offering);
                 _atRiskStudents = [];
                 _classPerformance = [];
@@ -356,7 +475,7 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: AppGradients.primaryHero,
-        
+
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
@@ -414,6 +533,37 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
               ],
             ),
           ),
+          if (_aiActionItems.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            ..._aiActionItems
+                .take(2)
+                .map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.arrow_right,
+                          color: Colors.white70,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            item,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.white70,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+          ],
         ],
       ),
     );
@@ -466,17 +616,26 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
 
   Widget _buildAtRiskCard(Map<String, dynamic> student) {
     final theme = Theme.of(context);
+    // AI engine returns: { student_id, name, avg_mastery, topics_assessed, critical_topics, last_active, risk_level }
     final name =
-        '${student['firstName'] ?? student['name'] ?? 'Unknown'} ${student['lastName'] ?? ''}'
+        (student['name'] as String? ??
+                '${student['firstName'] ?? ''} ${student['lastName'] ?? ''}'
+                    .trim())
             .trim();
-    final riskScore = student['riskScore'] as num? ?? 0;
-    final reason =
-        student['reason'] as String? ??
-        student['insight'] as String? ??
-        'Low mastery or attendance detected';
-    final isHigh =
-        riskScore >= 0.7 ||
-        (student['riskLevel'] as String? ?? '').toLowerCase() == 'high';
+    final avgMastery =
+        student['avg_mastery'] as num? ?? student['riskScore'] as num? ?? 0;
+    final riskLevelStr =
+        (student['risk_level'] as String? ??
+                student['riskLevel'] as String? ??
+                '')
+            .toUpperCase();
+    final criticalTopics = student['critical_topics'] as int? ?? 0;
+    final reason = criticalTopics > 0
+        ? '$criticalTopics critical topic${criticalTopics == 1 ? '' : 's'} below mastery'
+        : student['reason'] as String? ??
+              student['insight'] as String? ??
+              'Low mastery or attendance detected';
+    final isHigh = riskLevelStr == 'HIGH' || avgMastery < 0.4;
     final riskColor = isHigh ? AppColors.error : Colors.orange;
     final riskLabel = isHigh ? 'High Risk' : 'Medium Risk';
 
@@ -594,11 +753,15 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
     return Column(
       children: _classPerformance.take(5).map((topic) {
         final topicName =
+            topic['topic_name'] as String? ??
             topic['topicName'] as String? ??
             topic['name'] as String? ??
             'Unknown Topic';
         final mastery =
-            (topic['averageMastery'] as num? ?? topic['mastery'] as num? ?? 0)
+            (topic['avg_mastery'] as num? ??
+                    topic['averageMastery'] as num? ??
+                    topic['mastery'] as num? ??
+                    0)
                 .toDouble();
         final pct = (mastery * 100).clamp(0.0, 100.0);
         final color = pct >= 70
@@ -719,22 +882,29 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
     }
     String topWeak = '—';
     if (_classPerformance.isNotEmpty) {
-      final sorted = [..._classPerformance]..sort((a, b) {
-          final va = (a['averageMastery'] ?? a['mastery'] ?? 1) as num;
-          final vb = (b['averageMastery'] ?? b['mastery'] ?? 1) as num;
+      final sorted = [..._classPerformance]
+        ..sort((a, b) {
+          final va =
+              (a['avg_mastery'] ?? a['averageMastery'] ?? a['mastery'] ?? 1)
+                  as num;
+          final vb =
+              (b['avg_mastery'] ?? b['averageMastery'] ?? b['mastery'] ?? 1)
+                  as num;
           return va.compareTo(vb);
         });
-      topWeak = (sorted.first['topicName'] ??
-              sorted.first['name'] ??
-              '—')
-          .toString();
+      topWeak =
+          (sorted.first['topic_name'] ??
+                  sorted.first['topicName'] ??
+                  sorted.first['name'] ??
+                  '—')
+              .toString();
     }
 
     final healthColor = avgMastery >= 70
         ? AppColors.success
         : avgMastery >= 50
-            ? AppColors.warning
-            : AppColors.error;
+        ? AppColors.warning
+        : AppColors.error;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -748,8 +918,11 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
         children: [
           Row(
             children: [
-              Icon(Icons.health_and_safety_outlined,
-                  color: healthColor, size: 20),
+              Icon(
+                Icons.health_and_safety_outlined,
+                color: healthColor,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Text(
                 'CLASS HEALTH',
@@ -770,9 +943,7 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
                   theme,
                   label: 'At Risk',
                   value: '$atRiskCount',
-                  color: atRiskCount > 0
-                      ? AppColors.error
-                      : AppColors.success,
+                  color: atRiskCount > 0 ? AppColors.error : AppColors.success,
                 ),
               ),
               const SizedBox(width: 10),
@@ -802,8 +973,12 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
     );
   }
 
-  Widget _buildHealthMetric(ThemeData theme,
-      {required String label, required String value, required Color color}) {
+  Widget _buildHealthMetric(
+    ThemeData theme, {
+    required String label,
+    required String value,
+    required Color color,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
       decoration: BoxDecoration(
@@ -883,9 +1058,12 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
 
     return Column(
       children: _atRiskStudents.take(5).map((student) {
-        final id = (student['studentId'] ?? student['id'] ?? student['userId'])
-            as String?;
-        final items = id != null ? (_recommendations[id] ?? []) : <Map<String, dynamic>>[];
+        final id =
+            (student['studentId'] ?? student['id'] ?? student['userId'])
+                as String?;
+        final items = id != null
+            ? (_recommendations[id] ?? [])
+            : <Map<String, dynamic>>[];
         final name =
             '${student['firstName'] ?? student['name'] ?? 'Student'} ${student['lastName'] ?? ''}'
                 .trim();
@@ -946,7 +1124,9 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
                       ),
                     ),
                   ]
-                : items.map((it) => _buildRecommendationItem(theme, it)).toList(),
+                : items
+                      .map((it) => _buildRecommendationItem(theme, it))
+                      .toList(),
           ),
         );
       }).toList(),
@@ -974,11 +1154,7 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
               color: AppColors.primary.withOpacity(0.12),
               borderRadius: BorderRadius.circular(6),
             ),
-            child: Icon(
-              _iconForType(type),
-              size: 14,
-              color: AppColors.primary,
-            ),
+            child: Icon(_iconForType(type), size: 14, color: AppColors.primary),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1007,7 +1183,9 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
                   const SizedBox(height: 4),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 6, vertical: 2),
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.warning.withOpacity(0.12),
                       borderRadius: BorderRadius.circular(6),

@@ -4,6 +4,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/services/socket_service.dart';
+import '../../../../core/database/app_database.dart';
 
 class ParentChildConversationViewScreen extends StatefulWidget {
   final String studentId;
@@ -95,6 +96,30 @@ class _ParentChildConversationViewScreenState
       _error = null;
     });
 
+    // 1. Show SQLite cache immediately
+    if (widget.conversationId.isNotEmpty) {
+      try {
+        final cached = await AppDatabase.instance.getCachedMessages(
+          widget.conversationId,
+          limit: 100,
+        );
+        if (cached.isNotEmpty && mounted) {
+          setState(() {
+            _messages = cached;
+            _loading = false;
+          });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (_scrollController.hasClients) {
+              _scrollController.jumpTo(
+                _scrollController.position.maxScrollExtent,
+              );
+            }
+          });
+        }
+      } catch (_) {}
+    }
+
+    // 2. Fetch fresh from network
     try {
       final response = await ApiService().getChildConversationMessages(
         widget.studentId,
@@ -109,12 +134,20 @@ class _ParentChildConversationViewScreenState
           .reversed // backend returns DESC (newest first) — reverse for display
           .toList();
 
+      // Persist to SQLite
+      if (widget.conversationId.isNotEmpty) {
+        await AppDatabase.instance.upsertMessages(
+          widget.conversationId,
+          messages,
+        );
+      }
+
+      if (!mounted) return;
       setState(() {
         _messages = messages;
         _loading = false;
       });
 
-      // Scroll to bottom after loading
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scrollController.hasClients) {
           _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
@@ -122,10 +155,14 @@ class _ParentChildConversationViewScreenState
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _error = userMessage(e);
-        _loading = false;
-      });
+      if (_messages.isEmpty) {
+        setState(() {
+          _error = userMessage(e);
+          _loading = false;
+        });
+      } else {
+        setState(() => _loading = false);
+      }
     }
   }
 

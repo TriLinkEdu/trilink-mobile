@@ -4,6 +4,7 @@ import '../../../../core/services/api_service.dart';
 import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/database/app_database.dart';
 
 class TeacherCalendarScreen extends StatefulWidget {
   const TeacherCalendarScreen({super.key});
@@ -52,27 +53,48 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
       _loading = true;
       _error = null;
     });
+
+    // Get current month date range
+    final firstDay = DateTime(_currentMonth.year, _currentMonth.month, 1);
+    final lastDay = DateTime(_currentMonth.year, _currentMonth.month + 1, 0);
+    final from =
+        '${firstDay.year}-${firstDay.month.toString().padLeft(2, '0')}-${firstDay.day.toString().padLeft(2, '0')}';
+    final to =
+        '${lastDay.year}-${lastDay.month.toString().padLeft(2, '0')}-${lastDay.day.toString().padLeft(2, '0')}';
+
+    // 1. Load from SQLite first
     try {
-      // Get current month date range
-      final firstDay = DateTime(_currentMonth.year, _currentMonth.month, 1);
-      final lastDay = DateTime(_currentMonth.year, _currentMonth.month + 1, 0);
+      final cached = await AppDatabase.instance.getCachedCalendarEvents(
+        from: from,
+        to: to,
+      );
+      if (cached.isNotEmpty && mounted) {
+        setState(() {
+          _allEvents = cached.map((e) => _CalendarEvent.fromJson(e)).toList();
+          _loading = false;
+        });
+        final cachedAt = await AppDatabase.instance.calendarCachedAt();
+        if (cachedAt != null && DateTime.now().difference(cachedAt).inHours < 6)
+          return;
+      }
+    } catch (_) {}
 
-      final from =
-          '${firstDay.year}-${firstDay.month.toString().padLeft(2, '0')}-${firstDay.day.toString().padLeft(2, '0')}';
-      final to =
-          '${lastDay.year}-${lastDay.month.toString().padLeft(2, '0')}-${lastDay.day.toString().padLeft(2, '0')}';
-
+    // 2. Fetch fresh from network
+    try {
       final raw = await ApiService().getCalendarEvents(from: from, to: to);
-
+      await AppDatabase.instance.upsertCalendarEvents(
+        raw.cast<Map<String, dynamic>>(),
+      );
+      if (!mounted) return;
       setState(() {
         _allEvents = raw
             .map((e) => _CalendarEvent.fromJson(e as Map<String, dynamic>))
             .toList();
       });
     } catch (e) {
-      setState(() => _error = userMessage(e));
+      if (_allEvents.isEmpty) setState(() => _error = userMessage(e));
     } finally {
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -434,7 +456,10 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
       _loadData();
     } catch (e) {
       if (!mounted) return;
-      AppToast.error(context, userMessage(e, fallback: 'Error deleting event: '));
+      AppToast.error(
+        context,
+        userMessage(e, fallback: 'Error deleting event: '),
+      );
     }
   }
 
