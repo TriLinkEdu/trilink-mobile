@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'core/di/injection_container.dart';
+import 'core/database/app_database.dart';
 import 'core/services/connectivity_service.dart';
 import 'core/services/local_cache_service.dart';
+import 'core/services/sqlite_sync_service.dart';
 import 'core/services/telemetry_service.dart';
 import 'app.dart';
 
@@ -13,13 +15,11 @@ void main() async {
   // Note: Syncfusion license registration is no longer required for community/trial use.
   
   await initDependencies();
-
-  // Cleanup old cache entries on app startup
-  unawaited(sl<LocalCacheService>().cleanupOldEntries());
-
-  // Start real connectivity monitoring (updates OfflineBanner + flushes sync queue)
-  await sl<ConnectivityService>().init();
-
+  await AppDatabase.instance.database; // pre-warm SQLite
+  ConnectivityService.instance.init();
+  ConnectivityService.instance.onConnected.listen(
+    (_) => SqliteSyncService.instance.flush(),
+  );
   runApp(const App());
 
   // Record cold start time after first frame

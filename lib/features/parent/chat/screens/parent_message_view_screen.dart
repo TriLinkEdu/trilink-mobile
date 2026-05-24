@@ -11,6 +11,7 @@ import '../../../../core/services/api_service.dart';
 import '../../../../core/services/socket_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../../features/auth/services/auth_service.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -414,15 +415,32 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
   }
 
   Future<void> _loadInitial() async {
-    try {
-      setState(() {
-        _loading = true;
-        _error = null;
-        _messages = [];
-        _hasMore = true;
-        _nextCursor = null;
-      });
+    setState(() {
+      _loading = true;
+      _error = null;
+      _hasMore = true;
+      _nextCursor = null;
+    });
 
+    // 1. Show SQLite cache immediately
+    if (widget.conversationId.isNotEmpty) {
+      try {
+        final cached = await AppDatabase.instance.getCachedMessages(
+          widget.conversationId,
+          limit: 50,
+        );
+        if (cached.isNotEmpty && mounted) {
+          setState(() {
+            _messages = cached.map((m) => ChatMessage.fromJson(m)).toList();
+            _loading = false;
+          });
+          _scrollToBottom(jump: true);
+        }
+      } catch (_) {}
+    }
+
+    // 2. Fetch fresh from network
+    try {
       final result = await ApiService().getConversationMessagesPaginated(
         widget.conversationId,
         limit: 30,
@@ -430,6 +448,12 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
 
       if (!mounted) return;
       final msgs = result.messages;
+
+      // Persist to SQLite
+      await AppDatabase.instance.upsertMessages(
+        widget.conversationId,
+        msgs.whereType<Map<String, dynamic>>().toList(),
+      );
 
       final reversed = msgs
           .map((m) => ChatMessage.fromJson(m as Map<String, dynamic>))
@@ -450,10 +474,16 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
       _markLastRead();
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _error = userMessage(e);
-        _loading = false;
-      });
+      if (_messages.isEmpty) {
+        setState(() {
+          _error = e is NetworkException
+              ? 'You are offline. Open this chat while online at least once to enable offline viewing.'
+              : userMessage(e);
+          _loading = false;
+        });
+      } else {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -593,6 +623,26 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
           e is ApiException &&
           e.statusCode == 403 &&
           e.message.toLowerCase().contains('blocked');
+
+      if (!isBlockedError && (text.isNotEmpty || mediaFileId != null)) {
+        // Queue the message for later delivery
+        await AppDatabase.instance.enqueueMutation(
+          path: '/conversations/${widget.conversationId}/messages',
+          method: 'POST',
+          body: {
+            'text': text,
+            if (mediaFileId != null) 'mediaFileId': mediaFileId,
+            if (replyToId != null) 'replyToId': replyToId,
+          },
+          feature: 'chat',
+        );
+        if (mounted) {
+          setState(() => _sending = false);
+          AppToast.error(context, 'Offline — message queued');
+        }
+        return;
+      }
+
       setState(() {
         _messages.removeWhere((m) => m.id == tempId);
         _sending = false;
@@ -612,6 +662,8 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
   }
 
   Future<void> _pickMedia(String source) async {
+    String? replyToId;
+    String? localPath;
     try {
       dynamic file;
       if (source == 'gallery') {
@@ -625,6 +677,16 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
         }
       }
       if (file == null) return;
+
+      replyToId = _replyTo?.id;
+      if (file is XFile) {
+        localPath = file.path;
+      } else {
+        final dynamic rawPath = file.path;
+        if (rawPath is String && rawPath.isNotEmpty) {
+          localPath = rawPath;
+        }
+      }
 
       int? size;
       if (file is XFile) {
@@ -685,6 +747,22 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _uploading = false);
+
+      if (localPath != null && localPath.isNotEmpty) {
+        await AppDatabase.instance.enqueueMutation(
+          path: '/_offline/chat-media-message',
+          method: 'POST',
+          body: {
+            'conversationId': widget.conversationId,
+            'filePath': localPath,
+            if (replyToId != null) 'replyToId': replyToId,
+          },
+          feature: 'chat',
+        );
+        AppToast.error(context, 'Offline — media message queued');
+        return;
+      }
+
       AppToast.error(context, userMessage(e, fallback: 'Upload failed: '));
     }
   }

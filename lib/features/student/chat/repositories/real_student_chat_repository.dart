@@ -1,7 +1,10 @@
+import 'package:dio/dio.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/local_cache_service.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../../features/auth/services/auth_service.dart';
+import '../../../../core/database/app_database.dart';
 import '../models/chat_models.dart';
 import 'student_chat_repository.dart';
 
@@ -132,9 +135,18 @@ class RealStudentChatRepository implements StudentChatRepository {
     _restoreMessagesCache(conversationId);
     final fetchedAt = _messagesFetchedAt[conversationId];
     final cached = _messagesCache[conversationId];
-    if (cached != null && fetchedAt != null) {
-      final age = DateTime.now().difference(fetchedAt);
-      if (age < _messagesTtl) return cached;
+
+    // 1. Restore from disk if in-memory is cold.
+    if (cached == null) {
+      _restoreMessagesCache(conversationId);
+    }
+
+    // 2. Return in-memory if fresh enough.
+    final memCached = _messagesCache[conversationId];
+    final memFetchedAt = _messagesFetchedAt[conversationId];
+    if (memCached != null && memFetchedAt != null) {
+      final age = DateTime.now().difference(memFetchedAt);
+      if (age < _messagesTtl) return memCached;
     }
 
     final inFlight = _messagesInFlight[conversationId];
@@ -146,10 +158,19 @@ class RealStudentChatRepository implements StudentChatRepository {
       final data = await future;
       _messagesCache[conversationId] = data;
       _messagesFetchedAt[conversationId] = DateTime.now();
-      await _persistMessages(conversationId, data);
+      // Persist to disk (keep last 100 messages per conversation).
+      final toCache = data.length > 100
+          ? data.sublist(data.length - 100)
+          : data;
+      await _cacheService.write(
+        _messagesCacheKey(conversationId),
+        toCache.map((m) => m.toJson()).toList(),
+      );
       return data;
-    } catch (_) {
-      if (cached != null) return cached;
+    } catch (e) {
+      if (e is DioException && _messagesCache[conversationId] != null) {
+        return _messagesCache[conversationId]!;
+      }
       rethrow;
     } finally {
       _messagesInFlight.remove(conversationId);
@@ -221,6 +242,24 @@ class RealStudentChatRepository implements StudentChatRepository {
     _messagesInFlight.clear();
   }
 
+  Future<void> _restoreMessagesCacheFromSqlite(String conversationId) async {
+    try {
+      final rows = await AppDatabase.instance.getCachedMessages(
+        conversationId,
+        limit: 100,
+      );
+      if (rows.isEmpty) return;
+      final me = await _currentUserId();
+      _messagesCache[conversationId] = rows
+          .map((r) => _mapMessage(r, me))
+          .toList();
+      // Use a past timestamp so fresh fetch is still attempted when online.
+      _messagesFetchedAt[conversationId] = DateTime.now().subtract(
+        const Duration(hours: 1),
+      );
+    } catch (_) {}
+  }
+
   Future<List<ChatMessageModel>> _fetchMessagesFresh(
     String conversationId,
   ) async {
@@ -246,23 +285,41 @@ class RealStudentChatRepository implements StudentChatRepository {
     String? replyToId,
   }) async {
     final me = await _currentUserId();
-    final data = {'text': content};
-    if (replyToId != null) data['replyToId'] = replyToId;
-    
-    final raw = await _api.post(
+    try {
+      final raw = await _api.post(
       ApiConstants.conversationMessages(conversationId),
-      data: data,
+      data: {'text': content},
     );
     final sent = _mapMessage(raw, me);
 
+    // Optimistically update in-memory and disk cache.
     final existing = _messagesCache[conversationId] ?? const [];
     final updated = [...existing, sent];
     _messagesCache[conversationId] = updated;
     _messagesFetchedAt[conversationId] = DateTime.now();
-    _conversationsFetchedAt = null;
-    await _persistMessages(conversationId, updated);
+    _conversationsFetchedAt = null; // Invalidate conversation list.
 
-    return sent;
+    final toCache = updated.length > 100
+        ? updated.sublist(updated.length - 100)
+        : updated;
+    unawaited(
+      _cacheService.write(
+        _messagesCacheKey(conversationId),
+        toCache.map((m) => m.toJson()).toList(),
+      ),
+    );
+
+      return sent;
+    } on DioException {
+      // Offline — queue for later delivery
+      await AppDatabase.instance.enqueueMutation(
+        path: '/conversations/$conversationId/messages',
+        method: 'POST',
+        body: {'text': content},
+        feature: 'chat',
+      );
+      rethrow;
+    }
   }
 
   @override
@@ -270,36 +327,59 @@ class RealStudentChatRepository implements StudentChatRepository {
     String conversationId,
     String imagePath,
   ) async {
-    final uploadResponse = await _api.uploadFile(
-      ApiConstants.chatUpload,
-      imagePath,
-      fieldName: 'file',
-    );
+    final me = await _currentUserId();
+    try {
+      final uploadResponse = await _api.uploadFile(
+        ApiConstants.chatUpload,
+        imagePath,
+        fieldName: 'file',
+      );
 
-    final fileId = _extractUploadFileId(uploadResponse);
-    if (fileId.isEmpty) {
-      throw Exception('Failed to upload image');
-    }
+    final fileId = (uploadResponse['fileId'] ?? '').toString();
+    if (fileId.isEmpty) throw Exception('Failed to upload image');
+
+    // Use the Cloudinary CDN URL directly from the upload response.
+    // This avoids an extra /files/:id/download redirect and makes
+    // Image.network work without auth headers.
+    final directUrl = (uploadResponse['url'] ?? '').toString();
 
     final me = await _currentUserId();
     final raw = await _api.post(
       ApiConstants.conversationMessages(conversationId),
-      data: {
-        'mediaFileId': fileId,
-        'mediaType': 'image',
-        'mediaName': _fileNameFromPath(imagePath),
-      },
+      data: {'mediaFileId': fileId},
     );
-    final sent = _mapMessage(raw, me);
+    // Merge the direct URL into the raw response so _mapMessage picks it up.
+    final enriched = Map<String, dynamic>.from(raw)
+      ..['_directMediaUrl'] = directUrl;
+    final sent = _mapMessage(enriched, me);
 
     final existing = _messagesCache[conversationId] ?? const [];
     final updated = [...existing, sent];
     _messagesCache[conversationId] = updated;
     _messagesFetchedAt[conversationId] = DateTime.now();
     _conversationsFetchedAt = null;
-    await _persistMessages(conversationId, updated);
+
+    final toCache = updated.length > 100
+        ? updated.sublist(updated.length - 100)
+        : updated;
+    unawaited(
+      _cacheService.write(
+        _messagesCacheKey(conversationId),
+        toCache.map((m) => m.toJson()).toList(),
+      ),
+    );
 
     return sent;
+    } on DioException {
+      // Offline — queue image message for later upload
+      await AppDatabase.instance.enqueueMutation(
+        path: '/conversations/$conversationId/messages',
+        method: 'POST',
+        body: {'mediaFilePath': imagePath},
+        feature: 'chat',
+      );
+      rethrow;
+    }
   }
 
   @override

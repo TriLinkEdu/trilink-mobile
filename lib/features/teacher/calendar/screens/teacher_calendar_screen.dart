@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/connectivity_service.dart';
 import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
@@ -366,29 +367,66 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
                                   final timeStr =
                                       '${startTime.hour.toString().padLeft(2, '0')}:${startTime.minute.toString().padLeft(2, '0')}';
 
+                                  // Check connectivity
+                                  final online = await ConnectivityService
+                                      .instance
+                                      .isOnline;
+                                  final eventBody = {
+                                    'title': titleController.text.trim(),
+                                    'date': dateStr,
+                                    'time': timeStr,
+                                    'type': selectedType.toLowerCase(),
+                                    'description': locationController.text
+                                        .trim(),
+                                  };
+
                                   if (isEdit) {
-                                    await ApiService()
-                                        .updateCalendarEvent(existing.id, {
-                                          'title': titleController.text.trim(),
-                                          'date': dateStr,
-                                          'time': timeStr,
-                                          'type': selectedType.toLowerCase(),
-                                          'description': locationController.text
-                                              .trim(),
-                                        });
+                                    if (online) {
+                                      await ApiService().updateCalendarEvent(
+                                        existing.id,
+                                        eventBody,
+                                      );
+                                    } else {
+                                      await AppDatabase.instance
+                                          .enqueueMutation(
+                                            path: '/_offline/calendar-event',
+                                            method: 'POST',
+                                            body: {
+                                              'action': 'update',
+                                              'eventId': existing.id,
+                                              ...eventBody,
+                                            },
+                                            feature: 'calendar',
+                                          );
+                                    }
                                   } else {
-                                    await ApiService().createCalendarEvent({
-                                      'title': titleController.text.trim(),
-                                      'date': dateStr,
-                                      'time': timeStr,
-                                      'type': selectedType.toLowerCase(),
-                                      'description': locationController.text
-                                          .trim(),
-                                    });
+                                    if (online) {
+                                      await ApiService().createCalendarEvent(
+                                        eventBody,
+                                      );
+                                    } else {
+                                      await AppDatabase.instance
+                                          .enqueueMutation(
+                                            path: '/_offline/calendar-event',
+                                            method: 'POST',
+                                            body: {
+                                              'action': 'create',
+                                              ...eventBody,
+                                            },
+                                            feature: 'calendar',
+                                          );
+                                    }
                                   }
                                   if (!ctx.mounted) return;
                                   Navigator.pop(ctx);
-                                  _loadData();
+                                  if (online) {
+                                    _loadData();
+                                  } else {
+                                    AppToast.success(
+                                      ctx,
+                                      'Event ${isEdit ? 'updated' : 'created'} offline — will sync when connected',
+                                    );
+                                  }
                                 } catch (e) {
                                   setSheetState(() => submitting = false);
                                   if (!ctx.mounted) return;
@@ -452,14 +490,48 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
     );
     if (confirmed != true) return;
     try {
-      await ApiService().deleteCalendarEvent(event.id);
-      _loadData();
+      // Check connectivity
+      final online = await ConnectivityService.instance.isOnline;
+
+      if (online) {
+        await ApiService().deleteCalendarEvent(event.id);
+        _loadData();
+      } else {
+        // Queue delete for later
+        await AppDatabase.instance.enqueueMutation(
+          path: '/_offline/calendar-event',
+          method: 'POST',
+          body: {'action': 'delete', 'eventId': event.id},
+          feature: 'calendar',
+        );
+        if (!mounted) return;
+        AppToast.success(
+          context,
+          'Event deletion queued — will delete when connected',
+        );
+      }
     } catch (e) {
       if (!mounted) return;
-      AppToast.error(
-        context,
-        userMessage(e, fallback: 'Error deleting event: '),
-      );
+      // If delete failed, queue it for retry
+      try {
+        await AppDatabase.instance.enqueueMutation(
+          path: '/_offline/calendar-event',
+          method: 'POST',
+          body: {'action': 'delete', 'eventId': event.id},
+          feature: 'calendar',
+        );
+        if (!mounted) return;
+        AppToast.warning(
+          context,
+          'Connection lost — deletion queued for retry',
+        );
+      } catch (_) {
+        if (!mounted) return;
+        AppToast.error(
+          context,
+          userMessage(e, fallback: 'Error deleting event: '),
+        );
+      }
     }
   }
 
@@ -527,44 +599,6 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
         onPressed: _showAddEventDialog,
         backgroundColor: AppColors.primary,
         child: const Icon(Icons.add, color: Colors.white),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () {},
-            child: Icon(Icons.menu, color: theme.colorScheme.onSurface),
-          ),
-          Expanded(
-            child: Center(
-              child: Text(
-                'Schedule',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-            ),
-          ),
-          IconButton(
-            icon: Icon(
-              Icons.notifications_outlined,
-              color: theme.colorScheme.onSurface,
-            ),
-            onPressed: () {},
-          ),
-          const CircleAvatar(
-            radius: 18,
-            backgroundImage: NetworkImage('https://i.pravatar.cc/80?img=32'),
-          ),
-        ],
       ),
     );
   }

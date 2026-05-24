@@ -1,17 +1,22 @@
 import 'package:flutter/foundation.dart';
 
-enum ApiEnvironment { local, production }
+enum ApiEnvironment { local, production, production2 }
 
 class ApiConstants {
   ApiConstants._();
 
   static ApiEnvironment get environment {
-        // API environment is selected at build time using:
-        // --dart-define=API_ENV=production
-        const env = String.fromEnvironment('API_ENV', defaultValue: 'local');
-        return env.toLowerCase() == 'production'
-                ? ApiEnvironment.production
-                : ApiEnvironment.local;
+    // API environment is selected at build time using:
+    // --dart-define=API_ENV=production
+    const env = String.fromEnvironment('API_ENV', defaultValue: 'local');
+    switch (env.toLowerCase()) {
+      case 'production':
+        return ApiEnvironment.production;
+      case 'production2':
+        return ApiEnvironment.production2;
+      default:
+        return ApiEnvironment.local;
+    }
   }
 
   // Single switch point for data source mode.
@@ -43,6 +48,10 @@ class ApiConstants {
       'https://trilink-backend-ms68.onrender.com/api';
   static const String productionDocsUrl =
       'https://trilink-backend-ms68.onrender.com/api-docs';
+  static const String production2BaseUrl =
+      'https://trilink-backend-442323680557.us-central1.run.app/api';
+  static const String production2DocsUrl =
+      'https://trilink-backend-442323680557.us-central1.run.app/api-docs';
 
   // Optional override for special cases:
   // --dart-define=API_BASE_URL=...
@@ -53,9 +62,25 @@ class ApiConstants {
     );
     if (overrideUrl.isNotEmpty) return overrideUrl;
 
-    return environment == ApiEnvironment.production
-        ? productionBaseUrl
-        : localBaseUrl;
+    switch (environment) {
+      case ApiEnvironment.production:
+        return productionBaseUrl;
+      case ApiEnvironment.production2:
+        return production2BaseUrl;
+      case ApiEnvironment.local:
+        return localBaseUrl;
+    }
+  }
+
+  static String get docsUrl {
+    switch (environment) {
+      case ApiEnvironment.production:
+        return productionDocsUrl;
+      case ApiEnvironment.production2:
+        return production2DocsUrl;
+      case ApiEnvironment.local:
+        return '$localBaseUrl/api-docs';
+    }
   }
 
   // Base URL without /api suffix for file downloads
@@ -70,13 +95,20 @@ class ApiConstants {
           ? overrideUrl.substring(0, overrideUrl.length - 4)
           : overrideUrl;
     }
-
-    if (environment == ApiEnvironment.production) {
-      return 'https://trilink-backend-ms68.onrender.com';
+    switch (environment) {
+      case ApiEnvironment.production:
+        return productionBaseUrl.endsWith('/api')
+            ? productionBaseUrl.substring(0, productionBaseUrl.length - 4)
+            : productionBaseUrl;
+      case ApiEnvironment.production2:
+        return production2BaseUrl.endsWith('/api')
+            ? production2BaseUrl.substring(0, production2BaseUrl.length - 4)
+            : production2BaseUrl;
+      case ApiEnvironment.local:
+        return localBaseUrl.endsWith('/api')
+            ? localBaseUrl.substring(0, localBaseUrl.length - 4)
+            : localBaseUrl;
     }
-    return localBaseUrl.endsWith('/api')
-        ? localBaseUrl.substring(0, localBaseUrl.length - 4)
-        : localBaseUrl;
   }
 
   // Auth
@@ -117,6 +149,7 @@ class ApiConstants {
 
   // Calendar
   static const String calendarEvents = '/calendar-events';
+  static String calendarEvent(String id) => '/calendar-events/$id';
 
   // Announcements
   static const String announcements = '/announcements';
