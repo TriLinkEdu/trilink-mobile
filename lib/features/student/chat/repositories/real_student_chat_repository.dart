@@ -1,7 +1,9 @@
+import 'package:dio/dio.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/local_cache_service.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../../features/auth/services/auth_service.dart';
 import '../../../../core/database/app_database.dart';
 import '../models/chat_models.dart';
 import 'student_chat_repository.dart';
@@ -283,7 +285,8 @@ class RealStudentChatRepository implements StudentChatRepository {
     String? replyToId,
   }) async {
     final me = await _currentUserId();
-    final raw = await _api.post(
+    try {
+      final raw = await _api.post(
       ApiConstants.conversationMessages(conversationId),
       data: {'text': content},
     );
@@ -367,6 +370,16 @@ class RealStudentChatRepository implements StudentChatRepository {
     );
 
     return sent;
+    } on DioException {
+      // Offline — queue image message for later upload
+      await AppDatabase.instance.enqueueMutation(
+        path: '/conversations/$conversationId/messages',
+        method: 'POST',
+        body: {'mediaFilePath': imagePath},
+        feature: 'chat',
+      );
+      rethrow;
+    }
   }
 
   @override
