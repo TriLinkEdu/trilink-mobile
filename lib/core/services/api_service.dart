@@ -787,12 +787,19 @@ class ApiService {
         if (limit != null) 'limit': limit.toString(),
       },
     ),
-    {'recommendations': [], 'items': []},
+    // Backend returns { studentId, source, items: [...], weakTopicCount, generatedAt }
+    {'items': [], 'weakTopicCount': 0, 'source': 'not_configured'},
   );
 
   Future<Map<String, dynamic>> getAiLearningPath(String studentId) => _tryOr(
     () => _api.get(ApiConstants.aiLearningPath(studentId)),
-    {'learningPath': []},
+    // Backend returns { studentId, subjectId, source, overallProgress, topics: [...], weeks: [...] }
+    {
+      'topics': [],
+      'weeks': [],
+      'overallProgress': null,
+      'source': 'not_configured',
+    },
   );
 
   Future<Map<String, dynamic>> getAiAtRiskStudents(String subjectId) =>
@@ -822,6 +829,17 @@ class ApiService {
       data: {'context': context, 'audience': audience},
     ),
     {'suggestion': '', 'sources': []},
+  );
+
+  Future<Map<String, dynamic>> getAiEngagement(String studentId) => _tryOr(
+    () => _api.get(ApiConstants.aiEngagement(studentId)),
+    // Backend: { total_sessions, total_assessments, average_mastery, total_study_minutes }
+    {
+      'total_sessions': 0,
+      'total_assessments': 0,
+      'average_mastery': null,
+      'total_study_minutes': 0,
+    },
   );
 
   Future<Map<String, dynamic>> getAiWeeklySummary(String studentId) =>

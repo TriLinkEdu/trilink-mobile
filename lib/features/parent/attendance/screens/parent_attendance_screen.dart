@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
 class ParentAttendanceScreen extends StatefulWidget {
@@ -46,24 +47,45 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
       _error = null;
     });
 
-    try {
-      String sid = _currentStudentId;
-      if (sid.isEmpty) {
+    String sid = _currentStudentId;
+    if (sid.isEmpty) {
+      try {
         final children = await ApiService().getMyChildren();
         if (children.isNotEmpty) {
           final s = children[0]['student'] as Map<String, dynamic>?;
           sid =
               s?['id'] as String? ?? children[0]['studentId'] as String? ?? '';
         }
-      }
-      if (sid.isEmpty) {
-        setState(() => _loading = false);
-        return;
-      }
+      } catch (_) {}
+    }
+    if (sid.isEmpty) {
+      setState(() => _loading = false);
+      return;
+    }
 
-      final dateStr =
-          '${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}';
+    final dateStr =
+        '${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}';
 
+    // 1. Show SQLite cache for this owner immediately
+    try {
+      final cachedAll = await AppDatabase.instance.getCachedAttendanceRecords(
+        sid,
+      );
+      final cachedDay = cachedAll.where((r) {
+        final d = r['sessionDate'] as String? ?? r['date'] as String? ?? '';
+        return d.startsWith(dateStr);
+      }).toList();
+      if (cachedDay.isNotEmpty && mounted) {
+        setState(() {
+          _studentName = widget.childName;
+          _dayRecords = cachedDay.cast<Map<String, dynamic>>().toList();
+          _loading = false;
+        });
+      }
+    } catch (_) {}
+
+    // 2. Fetch fresh from network
+    try {
       // GET /reports/attendance/student/:studentId/by-day?date=YYYY-MM-DD
       final data = await ApiService().getStudentAttendanceByDay(sid, dateStr);
 
@@ -72,6 +94,25 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
       final firstName = data['firstName'] as String? ?? '';
       final lastName = data['lastName'] as String? ?? '';
       final name = '$firstName $lastName'.trim();
+
+      final records = (data['records'] as List<dynamic>? ?? [])
+          .cast<Map<String, dynamic>>()
+          .map(
+            (r) => {
+              ...r,
+              'sessionDate': dateStr,
+              'subjectId': r['subjectId'] ?? '',
+              'subjectName': r['subjectName'] ?? '',
+            },
+          )
+          .toList();
+
+      // Persist to SQLite
+      await AppDatabase.instance.upsertAttendanceRecords(
+        sid,
+        'parent',
+        records,
+      );
 
       setState(() {
         _studentName = name.isNotEmpty ? name : widget.childName;
@@ -83,10 +124,14 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _error = userMessage(e);
-        _loading = false;
-      });
+      if (_dayRecords.isEmpty) {
+        setState(() {
+          _error = userMessage(e);
+          _loading = false;
+        });
+      } else {
+        setState(() => _loading = false);
+      }
     }
   }
 

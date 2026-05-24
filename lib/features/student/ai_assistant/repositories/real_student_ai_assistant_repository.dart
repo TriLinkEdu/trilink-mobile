@@ -168,12 +168,15 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
         queryParameters: {'limit': '5'},
       );
 
-      // Check if it's stub data
-      if (response['source'] == 'stub') {
+      // Skip stub / not-configured responses
+      if (response['source'] == 'stub' ||
+          response['source'] == 'not_configured') {
         return [];
       }
 
-      final resources = response['resources'] as List? ?? [];
+      // Backend returns { items: [...] } (GET convenience) or { resources: [...] } (POST raw)
+      final resources =
+          response['items'] as List? ?? response['resources'] as List? ?? [];
       return resources
           .map(
             (r) =>

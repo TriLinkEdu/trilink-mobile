@@ -14,8 +14,10 @@ class TeacherAiAssistantScreen extends StatefulWidget {
       _TeacherAiAssistantScreenState();
 }
 
-class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
+class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _askController = TextEditingController();
+  late final TabController _tabController;
 
   bool _loadingClasses = true;
   bool _loadingAtRisk = false;
@@ -40,11 +42,13 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 4, vsync: this);
     _loadClasses();
   }
 
   @override
   void dispose() {
+    _tabController.dispose();
     _askController.dispose();
     super.dispose();
   }
@@ -259,53 +263,143 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
             ),
           ),
         ],
+        bottom: _loadingClasses
+            ? null
+            : TabBar(
+                controller: _tabController,
+                isScrollable: false,
+                labelStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+                unselectedLabelStyle: const TextStyle(fontSize: 12),
+                tabs: const [
+                  Tab(
+                    icon: Icon(Icons.dashboard_outlined, size: 18),
+                    text: 'Overview',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.warning_amber_outlined, size: 18),
+                    text: 'At-Risk',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.bar_chart_outlined, size: 18),
+                    text: 'Topics',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.smart_toy_outlined, size: 18),
+                    text: 'Assistant',
+                  ),
+                ],
+              ),
       ),
       body: RolePageBackground(
         flavor: RoleThemeFlavor.teacher,
         child: _loadingClasses
             ? const Center(child: CircularProgressIndicator())
-            : Stack(
+            : Column(
                 children: [
-                  SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  // Class selector always visible at top
+                  if (_classOfferings.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: _buildClassSelector(theme),
+                    ),
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabController,
                       children: [
-                        // Class selector
-                        if (_classOfferings.isNotEmpty)
-                          _buildClassSelector(theme),
-                        const SizedBox(height: 20),
-                        _buildClassInsightsCard(),
-                        const SizedBox(height: 16),
-                        _buildClassHealthCard(theme),
-                        const SizedBox(height: 24),
-                        _buildSectionTitle('At-Risk Students'),
-                        const SizedBox(height: 12),
-                        _buildAtRiskSection(theme),
-                        const SizedBox(height: 24),
-                        _buildSectionTitle('Struggling Topics'),
-                        const SizedBox(height: 12),
-                        _buildClassPerformanceSection(theme),
-                        const SizedBox(height: 24),
-                        _buildSectionTitle('AI Recommendations'),
-                        const SizedBox(height: 12),
-                        _buildRecommendationsSection(theme),
-                        if (_aiDraft != null) ...[
-                          const SizedBox(height: 24),
-                          _buildAiResponseCard(theme),
-                        ],
+                        _buildOverviewTab(theme),
+                        _buildAtRiskTab(theme),
+                        _buildTopicsTab(theme),
+                        _buildAssistantTab(theme),
                       ],
                     ),
-                  ),
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: 24,
-                    child: _buildAskBar(),
                   ),
                 ],
               ),
       ),
+    );
+  }
+
+  // ── Tab: Overview ───────────────────────────────────────────────────────────
+
+  Widget _buildOverviewTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildClassInsightsCard(),
+          const SizedBox(height: 16),
+          _buildClassHealthCard(theme),
+        ],
+      ),
+    );
+  }
+
+  // ── Tab: At-Risk ────────────────────────────────────────────────────────────
+
+  Widget _buildAtRiskTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionTitle('At-Risk Students'),
+          const SizedBox(height: 12),
+          _buildAtRiskSection(theme),
+          const SizedBox(height: 24),
+          _buildSectionTitle('AI Recommendations'),
+          const SizedBox(height: 12),
+          _buildRecommendationsSection(theme),
+        ],
+      ),
+    );
+  }
+
+  // ── Tab: Topics ─────────────────────────────────────────────────────────────
+
+  Widget _buildTopicsTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionTitle('Struggling Topics'),
+          const SizedBox(height: 12),
+          _buildClassPerformanceSection(theme),
+        ],
+      ),
+    );
+  }
+
+  // ── Tab: AI Assistant ───────────────────────────────────────────────────────
+
+  Widget _buildAssistantTab(ThemeData theme) {
+    return Stack(
+      children: [
+        SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSectionTitle('Feedback Assistant'),
+              const SizedBox(height: 8),
+              Text(
+                'Ask AI to help you draft feedback, emails, or summaries.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (_aiDraft != null) _buildAiResponseCard(theme),
+            ],
+          ),
+        ),
+        Positioned(left: 16, right: 16, bottom: 24, child: _buildAskBar()),
+      ],
     );
   }
 

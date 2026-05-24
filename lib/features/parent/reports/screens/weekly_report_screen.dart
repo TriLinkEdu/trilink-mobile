@@ -3,6 +3,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
 class WeeklyReportScreen extends StatefulWidget {
@@ -19,7 +20,9 @@ class WeeklyReportScreen extends StatefulWidget {
   State<WeeklyReportScreen> createState() => _WeeklyReportScreenState();
 }
 
-class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
+class _WeeklyReportScreenState extends State<WeeklyReportScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
   bool _loading = true;
   String? _error;
 
@@ -31,12 +34,20 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
 
   // AI weekly mastery summary
   Map<String, dynamic>? _aiSummary;
+  Map<String, dynamic>? _aiEngagement;
   bool _loadingAi = false;
 
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 3, vsync: this);
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadData() async {
@@ -44,12 +55,57 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
       _loading = true;
       _error = null;
     });
+
+    final cacheKey = widget.childStudentId ?? 'default';
+
+    // 1. Show SQLite cache immediately
+    try {
+      final cached = await AppDatabase.instance.getCachedWeeklyReport(cacheKey);
+      if (cached != null && mounted) {
+        final children = (cached['children'] as List<dynamic>?) ?? [];
+        Map<String, dynamic> child = {};
+        if (children.isNotEmpty) {
+          child =
+              (widget.childStudentId != null
+                      ? children.firstWhere(
+                          (c) =>
+                              (c as Map)['studentId'] == widget.childStudentId,
+                          orElse: () => children.first,
+                        )
+                      : children.first)
+                  as Map<String, dynamic>;
+        }
+        setState(() {
+          _summary = cached;
+          _childData = child;
+          _loading = false;
+        });
+        // Check freshness — 2 h TTL for weekly report
+        final cachedAt = await AppDatabase.instance.weeklyReportCachedAt(
+          cacheKey,
+        );
+        if (cachedAt != null &&
+            DateTime.now().difference(cachedAt).inHours < 2) {
+          final sid = widget.childStudentId ?? (child['studentId'] as String?);
+          if (sid != null && sid.isNotEmpty) {
+            _loadAiSummary(sid);
+            _loadAiEngagement(sid);
+          }
+          return;
+        }
+      }
+    } catch (_) {}
+
+    // 2. Fetch fresh from network
     try {
       // GET /reports/parent/weekly-summary?childStudentId=...
       final data = await ApiService().getWeeklyParentSummary(
         childStudentId: widget.childStudentId,
       );
       if (!mounted) return;
+
+      // Persist to SQLite
+      await AppDatabase.instance.upsertWeeklyReport(cacheKey, data);
 
       final children = (data['children'] as List<dynamic>?) ?? [];
 
@@ -74,17 +130,22 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
         _loading = false;
       });
 
-      // Fire AI weekly summary in background (non-blocking)
+      // Fire AI calls in background (non-blocking)
       final sid = widget.childStudentId ?? (child['studentId'] as String?);
       if (sid != null && sid.isNotEmpty) {
         _loadAiSummary(sid);
+        _loadAiEngagement(sid);
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _error = userMessage(e);
-        _loading = false;
-      });
+      if (_summary == null) {
+        setState(() {
+          _error = userMessage(e);
+          _loading = false;
+        });
+      } else {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -106,6 +167,19 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
       }
     } catch (_) {}
     if (mounted) setState(() => _loadingAi = false);
+  }
+
+  Future<void> _loadAiEngagement(String studentId) async {
+    try {
+      final eng = await ApiService().getAiEngagement(studentId);
+      if (!mounted) return;
+      // Only store if backend returned real data
+      final sessions = eng['total_sessions'] as int? ?? 0;
+      final assessments = eng['total_assessments'] as int? ?? 0;
+      if (sessions > 0 || assessments > 0) {
+        setState(() => _aiEngagement = eng);
+      }
+    } catch (_) {}
   }
 
   String get _displayName {
@@ -137,6 +211,25 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
           ),
         ),
         centerTitle: true,
+        bottom: _loading
+            ? null
+            : TabBar(
+                controller: _tabController,
+                tabs: const [
+                  Tab(
+                    icon: Icon(Icons.summarize_outlined, size: 18),
+                    text: 'Summary',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.assignment_outlined, size: 18),
+                    text: 'Assessments',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.auto_awesome_outlined, size: 18),
+                    text: 'AI Insights',
+                  ),
+                ],
+              ),
       ),
       body: RolePageBackground(
         flavor: RoleThemeFlavor.parent,
@@ -147,25 +240,57 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
               )
             : _error != null
             ? _buildError()
-            : RefreshIndicator(
-                onRefresh: _loadData,
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildWeekHeader(),
-                      const SizedBox(height: 16),
-                      _buildAttendanceCard(),
-                      const SizedBox(height: 16),
-                      _buildExamsCard(),
-                      const SizedBox(height: 16),
-                      _buildAiMasteryCard(),
-                      const SizedBox(height: 20),
-                    ],
+            : TabBarView(
+                controller: _tabController,
+                children: [
+                  // Tab 0: Summary
+                  RefreshIndicator(
+                    onRefresh: _loadData,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildWeekHeader(),
+                          const SizedBox(height: 16),
+                          _buildAttendanceCard(),
+                          const SizedBox(height: 20),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                  // Tab 1: Assessments
+                  RefreshIndicator(
+                    onRefresh: _loadData,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildExamsCard(),
+                          const SizedBox(height: 20),
+                        ],
+                      ),
+                    ),
+                  ),
+                  // Tab 2: AI Insights
+                  RefreshIndicator(
+                    onRefresh: _loadData,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildAiMasteryCard(),
+                          const SizedBox(height: 20),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
       ),
     );
@@ -806,6 +931,33 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
               ),
             ],
           ),
+          // Engagement metrics row (from /analytics/engagement/:studentId)
+          if (_aiEngagement != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _aiChip(
+                  Icons.chat_bubble_outline,
+                  '${_aiEngagement!['total_sessions'] ?? 0} sessions',
+                  AppColors.primary,
+                ),
+                const SizedBox(width: 8),
+                _aiChip(
+                  Icons.timer_outlined,
+                  '${_aiEngagement!['total_study_minutes'] ?? 0} mins',
+                  AppColors.warning,
+                ),
+                if ((_aiEngagement!['average_mastery'] as num?) != null) ...[
+                  const SizedBox(width: 8),
+                  _aiChip(
+                    Icons.trending_up,
+                    '${(((_aiEngagement!['average_mastery'] as num) * 100)).toStringAsFixed(0)}% avg',
+                    AppColors.success,
+                  ),
+                ],
+              ],
+            ),
+          ],
           // Subject breakdown
           if (subjects.isNotEmpty) ...[
             const SizedBox(height: 12),

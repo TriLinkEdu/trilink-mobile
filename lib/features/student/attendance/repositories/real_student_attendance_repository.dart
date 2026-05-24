@@ -1,37 +1,61 @@
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/services/local_cache_service.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../../core/database/app_database.dart';
 import '../models/attendance_model.dart';
 import 'student_attendance_repository.dart';
 
 class RealStudentAttendanceRepository implements StudentAttendanceRepository {
   final ApiClient _api;
   final StorageService _storage;
-  final LocalCacheService _cacheService;
 
-  List<AttendanceModel>? _cache;
+  List<AttendanceModel>? _memCache;
   DateTime? _fetchedAt;
   Future<List<AttendanceModel>>? _inFlight;
   String? _cacheStudentId;
-  static const Duration _ttl = Duration(minutes: 20);
+  static const Duration _ttl = Duration(hours: 4);
 
   RealStudentAttendanceRepository({
     ApiClient? apiClient,
     required StorageService storageService,
-    required LocalCacheService cacheService,
+    // LocalCacheService kept as optional param so DI wiring doesn't break
+    dynamic cacheService,
   }) : _api = apiClient ?? ApiClient(),
-       _storage = storageService,
-       _cacheService = cacheService;
+       _storage = storageService;
 
   @override
   Future<List<AttendanceModel>> fetchAttendanceRecords() async {
     final studentId = await _resolveStudentId();
-    _restoreCache(studentId);
-    if (_cache != null && _fetchedAt != null) {
-      final age = DateTime.now().difference(_fetchedAt!);
-      if (age < _ttl) return _cache!;
+
+    // 1. Return in-memory cache if still fresh
+    if (_memCache != null &&
+        _fetchedAt != null &&
+        _cacheStudentId == studentId &&
+        DateTime.now().difference(_fetchedAt!) < _ttl) {
+      return _memCache!;
     }
+
+    // 2. Try SQLite
+    try {
+      final rows = await AppDatabase.instance.getCachedAttendanceRecords(
+        studentId,
+      );
+      if (rows.isNotEmpty) {
+        final cachedAt = await AppDatabase.instance.attendanceCachedAt(
+          studentId,
+        );
+        final records = rows.map(_mapFromRow).toList();
+        if (cachedAt != null && DateTime.now().difference(cachedAt) < _ttl) {
+          _memCache = records;
+          _cacheStudentId = studentId;
+          _fetchedAt = cachedAt;
+          return records;
+        }
+        // Stale but show while revalidating
+        _memCache = records;
+        _cacheStudentId = studentId;
+      }
+    } catch (_) {}
 
     final inFlight = _inFlight;
     if (inFlight != null) return inFlight;
@@ -40,18 +64,12 @@ class RealStudentAttendanceRepository implements StudentAttendanceRepository {
     _inFlight = future;
     try {
       final data = await future;
-      _cache = data;
+      _memCache = data;
       _cacheStudentId = studentId;
       _fetchedAt = DateTime.now();
-      if (studentId.isNotEmpty) {
-        await _cacheService.write(
-          _cacheKey(studentId),
-          data.map((item) => item.toJson()).toList(),
-        );
-      }
       return data;
     } catch (_) {
-      if (_cache != null) return _cache!;
+      if (_memCache != null) return _memCache!;
       rethrow;
     } finally {
       _inFlight = null;
@@ -66,8 +84,18 @@ class RealStudentAttendanceRepository implements StudentAttendanceRepository {
     final records = data['marks'];
     if (records is! List) return const [];
 
-    return records.whereType<Map<String, dynamic>>().map(_mapRecord).toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
+    final mapped =
+        records.whereType<Map<String, dynamic>>().map(_mapRecord).toList()
+          ..sort((a, b) => b.date.compareTo(a.date));
+
+    // Persist to SQLite
+    await AppDatabase.instance.upsertAttendanceRecords(
+      studentId,
+      'student',
+      mapped.map((m) => m.toJson()).toList(),
+    );
+
+    return mapped;
   }
 
   AttendanceModel _mapRecord(Map<String, dynamic> raw) {
@@ -75,16 +103,16 @@ class RealStudentAttendanceRepository implements StudentAttendanceRepository {
     final markId = (raw['markId'] ?? '').toString();
     final sessionId = (raw['sessionId'] ?? '').toString();
     final classOfferingId = (raw['classOfferingId'] ?? '').toString();
-    
+
     // Extract subject info from nested object
     final subject = raw['subject'];
     final subjectId = subject is Map<String, dynamic>
         ? (subject['id'] ?? classOfferingId).toString()
         : classOfferingId;
-    final subjectName = subject is Map<String, dynamic> 
+    final subjectName = subject is Map<String, dynamic>
         ? (subject['name'] ?? 'Unknown Subject').toString()
         : 'Unknown Subject';
-    
+
     // Parse session date from the session object or fall back to top-level date
     final sessionDate = (raw['sessionDate'] ?? raw['date'] ?? '').toString();
 
@@ -115,31 +143,32 @@ class RealStudentAttendanceRepository implements StudentAttendanceRepository {
     return (user?['id'] ?? '').toString();
   }
 
+  /// Map a SQLite row back to AttendanceModel.
+  AttendanceModel _mapFromRow(Map<String, dynamic> row) {
+    return AttendanceModel(
+      id: (row['id'] ?? '').toString(),
+      subjectId: (row['subjectId'] ?? row['subject_id'] ?? '').toString(),
+      subjectName:
+          (row['subjectName'] ?? row['subject_name'] ?? 'Unknown Subject')
+              .toString(),
+      date:
+          DateTime.tryParse(
+            (row['sessionDate'] ?? row['session_date'] ?? row['date'] ?? '')
+                .toString(),
+          ) ??
+          DateTime.now(),
+      status: _parseStatus((row['status'] ?? '').toString()),
+    );
+  }
+
   @override
-  List<AttendanceModel>? getCached() => _cache;
+  List<AttendanceModel>? getCached() => _memCache;
 
   @override
   void clearCache() {
-    _cache = null;
+    _memCache = null;
     _fetchedAt = null;
     _inFlight = null;
     _cacheStudentId = null;
   }
-
-  void _restoreCache(String studentId) {
-    if (_cache != null && _cacheStudentId == studentId) return;
-    if (studentId.isEmpty) return;
-    final entry = _cacheService.read(_cacheKey(studentId));
-    if (entry == null || entry.data is! List) return;
-    final records = (entry.data as List)
-        .whereType<Map<String, dynamic>>()
-        .map(AttendanceModel.fromJson)
-        .toList();
-    _cache = records;
-    _cacheStudentId = studentId;
-    _fetchedAt = entry.savedAt;
-  }
-
-  String _cacheKey(String studentId) =>
-      'student_attendance_records_v1_$studentId';
 }

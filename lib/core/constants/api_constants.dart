@@ -319,6 +319,10 @@ class ApiConstants {
       '/ai/content/next-question/$studentId/$topicId';
   static String aiWeeklySummary(String studentId) =>
       '/ai/analytics/student/$studentId/weekly-summary';
+  static String aiEngagement(String studentId) =>
+      '/ai/analytics/engagement/$studentId';
+  static String aiLearningCurve(String studentId, String topicId) =>
+      '/ai/analytics/learning-curve/$studentId/$topicId';
   static String aiEvaluate(String studentId) =>
       '/ai/students/$studentId/evaluate';
 

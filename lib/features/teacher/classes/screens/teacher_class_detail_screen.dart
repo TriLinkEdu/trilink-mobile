@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/database/app_database.dart';
 import 'teacher_student_detail_screen.dart';
 
 class TeacherClassDetailScreen extends StatefulWidget {
@@ -87,36 +88,65 @@ class _TeacherClassDetailScreenState extends State<TeacherClassDetailScreen>
   }
 
   Future<void> _loadStudents() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    // 1. Show SQLite cache immediately
+    final cached = await AppDatabase.instance.getCachedClassStudents(
+      widget.classId,
+    );
+    final cachedAt = await AppDatabase.instance.classStudentsCachedAt(
+      widget.classId,
+    );
+    final cacheAge = cachedAt != null
+        ? DateTime.now().difference(cachedAt)
+        : null;
+
+    if (cached.isNotEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _students = cached;
+        _loading = false;
+      });
+      // If cache is fresh (<24 h) skip network call
+      if (cacheAge != null && cacheAge.inHours < 24) return;
+    } else {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+
+    // 2. Fetch fresh from network
     try {
       final response = await ApiService().getClassStudents(widget.classId);
       if (!mounted) return;
       final students = (response['students'] as List<dynamic>? ?? [])
           .cast<Map<String, dynamic>>();
+      final mapped = students
+          .map(
+            (s) => {
+              'id': s['studentId'] ?? '',
+              'firstName': s['firstName'] ?? '',
+              'lastName': s['lastName'] ?? '',
+              'email': s['email'] ?? '',
+              'phone': s['phone'] ?? '',
+              'enrollmentId': s['enrollmentId'] ?? '',
+            },
+          )
+          .toList();
+      await AppDatabase.instance.upsertClassStudents(widget.classId, mapped);
+      if (!mounted) return;
       setState(() {
-        _students = students
-            .map(
-              (s) => {
-                'id': s['studentId'] ?? '',
-                'firstName': s['firstName'] ?? '',
-                'lastName': s['lastName'] ?? '',
-                'email': s['email'] ?? '',
-                'phone': s['phone'] ?? '',
-                'enrollmentId': s['enrollmentId'] ?? '',
-              },
-            )
-            .toList();
+        _students = mapped;
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _error = userMessage(e);
-        _loading = false;
-      });
+      if (_students.isEmpty) {
+        setState(() {
+          _error = userMessage(e);
+          _loading = false;
+        });
+      }
+      // else keep showing cached data silently
     }
   }
 
