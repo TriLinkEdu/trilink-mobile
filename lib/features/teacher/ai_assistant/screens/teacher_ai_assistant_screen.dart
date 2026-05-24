@@ -333,12 +333,13 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
           items: _classOfferings
               .where((c) => (c['id'] as String?)?.isNotEmpty == true)
               .map((c) {
-            final offeringId = c['id'] as String?;
-            return DropdownMenuItem(
-              value: offeringId,
-              child: Text(_labelFor(c)),
-            );
-          }).toList(),
+                final offeringId = c['id'] as String?;
+                return DropdownMenuItem(
+                  value: offeringId,
+                  child: Text(_labelFor(c)),
+                );
+              })
+              .toList(),
           onChanged: (val) {
             if (val != null && val != _selectedClassOfferingId) {
               final offering = _classOfferings.firstWhere(
