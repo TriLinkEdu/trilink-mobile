@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../models/notification_model.dart';
 import '../repositories/student_notifications_repository.dart';
@@ -9,16 +10,25 @@ class NotificationsCubit extends Cubit<NotificationsState> {
   final StudentNotificationsRepository _repository;
   DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 20);
-
   NotificationsCubit(this._repository) : super(const NotificationsState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == NotificationsStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    if (state.status == NotificationsStatus.loaded && state.items.isNotEmpty) {
       return;
     }
+
+    final cached = _repository.getCached();
+    if (cached != null) {
+      if (state.status != NotificationsStatus.loaded) {
+        emit(NotificationsState(
+          status: NotificationsStatus.loaded,
+          items: cached,
+        ));
+      }
+      _silentRefresh();
+      return;
+    }
+
     await loadNotifications();
   }
 
@@ -38,6 +48,19 @@ class NotificationsCubit extends Cubit<NotificationsState> {
         ),
       );
     }
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final items = await _repository.fetchNotifications();
+      if (!isClosed) {
+        emit(NotificationsState(
+          status: NotificationsStatus.loaded,
+          items: items,
+        ));
+        _lastLoadedAt = DateTime.now();
+      }
+    } catch (_) {}
   }
 
   Future<void> markAllAsRead() async {

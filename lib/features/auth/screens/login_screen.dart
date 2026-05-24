@@ -150,14 +150,15 @@ class _LoginScreenState extends State<LoginScreen>
                       width: 88,
                       height: 88,
                       decoration: BoxDecoration(
-                        gradient: AppGradients.primaryHero,
                         borderRadius: BorderRadius.circular(AppRadius.xl),
-                        boxShadow: AppShadows.glow(AppColors.primary),
+                        boxShadow: AppShadows.glow(AppColors.primary.withOpacity(0.3)),
                       ),
-                      child: const Icon(
-                        Icons.school_rounded,
-                        color: Colors.white,
-                        size: 44,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.xl),
+                        child: Image.asset(
+                          'assets/images/logo.png',
+                          fit: BoxFit.cover,
+                        ),
                       ),
                     ),
                   ),

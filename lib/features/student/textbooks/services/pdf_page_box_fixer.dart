@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:pdfx/pdfx.dart';
 
 /// Fixes PDF page bounding box issues

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../models/exam_model.dart';
@@ -40,16 +41,25 @@ class ExamListCubit extends Cubit<ExamListState> {
   final StudentExamsRepository _repository;
   DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 20);
+  // No TTL - rely on cache-first loading with background refresh
 
   ExamListCubit(this._repository) : super(const ExamListState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == ExamListStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == ExamListStatus.loaded && state.exams.isNotEmpty) {
       return;
     }
+
+    final cached = _repository.getCached();
+    if (cached != null) {
+      if (state.status != ExamListStatus.loaded) {
+        emit(ExamListState(status: ExamListStatus.loaded, exams: cached));
+      }
+      unawaited(_silentRefresh());
+      return;
+    }
+
     await loadExams();
   }
 
@@ -67,5 +77,15 @@ class ExamListCubit extends Cubit<ExamListState> {
         ),
       );
     }
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final exams = await _repository.fetchAvailableExams();
+      if (!isClosed) {
+        emit(ExamListState(status: ExamListStatus.loaded, exams: exams));
+        _lastLoadedAt = DateTime.now();
+      }
+    } catch (_) {}
   }
 }

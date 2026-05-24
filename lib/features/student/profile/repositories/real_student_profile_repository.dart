@@ -10,7 +10,7 @@ class RealStudentProfileRepository implements StudentProfileRepository {
   final StorageService _storage;
   final LocalCacheService _cacheService;
 
-  static const Duration _ttl = Duration(hours: 2);
+  // No TTL - rely on persistent cache + network fetch
   UserModel? _cache;
   DateTime? _fetchedAt;
 
@@ -28,7 +28,7 @@ class RealStudentProfileRepository implements StudentProfileRepository {
     _restoreCache(userId);
     if (_cache != null && _fetchedAt != null) {
       final age = DateTime.now().difference(_fetchedAt!);
-      if (age < _ttl) return _cache!;
+      // Return in-memory cache if available (no TTL check)
     }
 
     try {
@@ -76,7 +76,30 @@ class RealStudentProfileRepository implements StudentProfileRepository {
 
     await _api.patch(ApiConstants.updateProfile, data: payload);
 
-    final updated = await fetchProfile();
+    UserModel updated;
+    try {
+      final raw = await _api.get(ApiConstants.me);
+      updated = UserModel.fromJson(raw);
+    } catch (_) {
+      final nextProfileImageFileId = avatarUrl != null && avatarUrl.isNotEmpty
+          ? avatarUrl
+          : current.profileImageFileId;
+        final nextProfileImagePath = avatarUrl != null && avatarUrl.isNotEmpty
+          ? '/api/files/$avatarUrl/download'
+          : current.profileImagePath;
+      updated = current.copyWith(
+        firstName: firstName,
+        lastName: lastName,
+        phone: phone ?? current.phone,
+        profileImageFileId: nextProfileImageFileId,
+        profileImagePath: nextProfileImagePath,
+        name: nextName,
+      );
+    }
+
+    await _storage.saveUser(updated.toJson());
+    _cache = updated;
+    _fetchedAt = DateTime.now();
     await _cacheService.write(_cacheKey(updated.id), updated.toJson());
     return updated;
   }

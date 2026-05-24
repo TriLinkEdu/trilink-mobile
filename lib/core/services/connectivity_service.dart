@@ -1,33 +1,56 @@
 import 'dart:async';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
 
-/// Thin wrapper around connectivity_plus.
-/// Call [isOnline] anywhere; listen to [onConnected] to trigger sync.
+import '../widgets/offline_banner.dart';
+import 'sync_queue_service.dart';
+
+// ignore_for_file: invalid_use_of_visible_for_testing_member
+
+/// Monitors real network connectivity and:
+/// - Keeps [OfflineBanner.isOnline] in sync.
+/// - Flushes the [SyncQueueService] when connectivity is restored.
 class ConnectivityService {
-  ConnectivityService._();
-  static final ConnectivityService instance = ConnectivityService._();
+  final SyncQueueService _syncQueue;
+  StreamSubscription<List<ConnectivityResult>>? _subscription;
+  bool _wasOffline = false;
 
-  final _connectivity = Connectivity();
-  final _onConnectedController = StreamController<void>.broadcast();
+  ConnectivityService({required SyncQueueService syncQueue})
+      : _syncQueue = syncQueue;
 
-  Stream<void> get onConnected => _onConnectedController.stream;
+  Future<void> init() async {
+    final results = await Connectivity().checkConnectivity();
+    handleResultsForTesting(results);
 
-  StreamSubscription<List<ConnectivityResult>>? _sub;
+    _subscription =
+        Connectivity().onConnectivityChanged.listen(handleResultsForTesting);
+  }
 
-  void init() {
-    _sub = _connectivity.onConnectivityChanged.listen((results) {
-      final online = results.any((r) => r != ConnectivityResult.none);
-      if (online) _onConnectedController.add(null);
-    });
+  @visibleForTesting
+  void handleResultsForTesting(List<ConnectivityResult> results) {
+    final isOnline = results.any((r) => r != ConnectivityResult.none);
+
+    OfflineBanner.isOnline.value = isOnline;
+
+    if (isOnline && _wasOffline) {
+      if (kDebugMode) {
+        debugPrint('[ConnectivityService] Back online — flushing sync queue');
+      }
+      _syncQueue.flush();
+    }
+
+    if (kDebugMode) {
+      debugPrint(
+        '[ConnectivityService] ${isOnline ? "Online" : "Offline"} '
+        '(${results.map((r) => r.name).join(", ")})',
+      );
+    }
+
+    _wasOffline = !isOnline;
   }
 
   void dispose() {
-    _sub?.cancel();
-    _onConnectedController.close();
-  }
-
-  Future<bool> get isOnline async {
-    final results = await _connectivity.checkConnectivity();
-    return results.any((r) => r != ConnectivityResult.none);
+    _subscription?.cancel();
   }
 }

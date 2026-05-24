@@ -1,9 +1,9 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../exams/models/exam_model.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/services/storage_service.dart';
-import '../models/gamification_models.dart';
 import '../repositories/student_gamification_repository.dart';
 import 'gamification_state.dart';
 
@@ -14,7 +14,7 @@ class GamificationCubit extends Cubit<GamificationState> {
   final StorageService _storage = sl<StorageService>();
   DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 30);
+  // No TTL - rely on cache-first loading with background refresh
 
   GamificationCubit(this._repository) : super(const GamificationState());
 
@@ -24,11 +24,24 @@ class GamificationCubit extends Cubit<GamificationState> {
   }
 
   Future<void> loadIfNeeded() async {
+    // Skip if already loaded (state has core data)
     if (state.status == GamificationStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+        (state.streak != null || state.xpProgress != null || state.dailyMissions.isNotEmpty)) {
       return;
     }
+
+    final cached = _repository.getCachedHub();
+    if (cached != null) {
+      if (state.status != GamificationStatus.loaded) {
+        final userId = state.currentUserId.isEmpty
+            ? await _currentUserId()
+            : state.currentUserId;
+        emit(_stateFromHub(cached, userId));
+      }
+      unawaited(_silentRefresh());
+      return;
+    }
+
     await loadAll();
   }
 
@@ -37,32 +50,46 @@ class GamificationCubit extends Cubit<GamificationState> {
     try {
       final userId = await _currentUserId();
       final hub = await _repository.fetchHub();
-
-      emit(
-        state.copyWith(
-          status: GamificationStatus.loaded,
-          currentUserId: userId,
-          streak: hub.streak,
-          xpProgress: hub.xpProgress,
-          nextBadgeProgress: hub.nextBadgeProgress,
-          dailyMissions: hub.dailyMissions,
-          achievements: hub.achievements,
-          leaderboardEntries: hub.leaderboardEntries,
-          availableQuizzes: hub.availableQuizzes,
-          teamChallenge: hub.teamChallenge,
-          badges: hub.badges,
-          studentBadges: hub.studentBadges,
-        ),
-      );
-      _lastLoadedAt = DateTime.now();
+      if (!isClosed) {
+        emit(_stateFromHub(hub, userId));
+        _lastLoadedAt = DateTime.now();
+      }
     } catch (e) {
-      emit(
-        state.copyWith(
+      if (!isClosed) {
+        emit(state.copyWith(
           status: GamificationStatus.error,
           errorMessage: 'Unable to load gamification data: $e',
-        ),
-      );
+        ));
+      }
     }
+  }
+
+  GamificationState _stateFromHub(GamificationHubPayload hub, String userId) {
+    return state.copyWith(
+      status: GamificationStatus.loaded,
+      currentUserId: userId,
+      streak: hub.streak,
+      xpProgress: hub.xpProgress,
+      nextBadgeProgress: hub.nextBadgeProgress,
+      dailyMissions: hub.dailyMissions,
+      achievements: hub.achievements,
+      leaderboardEntries: hub.leaderboardEntries,
+      availableQuizzes: hub.availableQuizzes,
+      teamChallenge: hub.teamChallenge,
+      badges: hub.badges,
+      studentBadges: hub.studentBadges,
+    );
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final userId = await _currentUserId();
+      final hub = await _repository.fetchHub();
+      if (!isClosed) {
+        emit(_stateFromHub(hub, userId));
+        _lastLoadedAt = DateTime.now();
+      }
+    } catch (_) {}
   }
 
   Future<void> toggleLeaderboardPeriod() async {

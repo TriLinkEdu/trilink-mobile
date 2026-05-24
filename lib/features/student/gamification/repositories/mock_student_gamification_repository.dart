@@ -11,6 +11,21 @@ class MockStudentGamificationRepository
 
   MockStudentGamificationRepository(this._progressRepository);
 
+  @override
+  GamificationHubPayload? getCachedHub() => null;
+
+  @override
+  List<LeaderboardEntry>? getCachedLeaderboard() => null;
+
+  @override
+  List<AchievementModel>? getCachedAchievements() => null;
+
+  @override
+  QuizModel? getCachedQuiz(String subjectId) => null;
+
+  @override
+  void clearCache() {}
+
   static final Map<String, List<LeaderboardEntry>> _leaderboards = {
     'weekly': [
       const LeaderboardEntry(
@@ -1209,7 +1224,4 @@ class MockStudentGamificationRepository
       _studentBadgesById[studentId] ?? const <StudentBadgeModel>[],
     );
   }
-
-  @override
-  void clearCache() {}
 }

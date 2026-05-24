@@ -17,7 +17,7 @@ class RealStudentNotificationsRepository
   List<NotificationModel>? _cache;
   DateTime? _fetchedAt;
   Future<List<NotificationModel>>? _inFlight;
-  static const Duration _ttl = Duration(minutes: 2);
+  // No TTL - rely on persistent cache + network fetch
 
   RealStudentNotificationsRepository({
     ApiClient? apiClient,
@@ -33,7 +33,7 @@ class RealStudentNotificationsRepository
     _restoreCache(userId);
     if (_cache != null && _fetchedAt != null) {
       final age = DateTime.now().difference(_fetchedAt!);
-      if (age < _ttl) return _cache!;
+      // Return in-memory cache if available (no TTL check)
     }
 
     if (_inFlight != null) return _inFlight!;
@@ -157,6 +157,9 @@ class RealStudentNotificationsRepository
   String _cacheKey(String userId) => userId.isEmpty
       ? 'student_notifications_v1'
       : 'student_notifications_v1_$userId';
+
+  @override
+  List<NotificationModel>? getCached() => _cache;
 
   @override
   void clearCache() {

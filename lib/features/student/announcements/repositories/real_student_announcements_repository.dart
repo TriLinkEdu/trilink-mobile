@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/local_cache_service.dart';
@@ -15,7 +14,7 @@ class RealStudentAnnouncementsRepository
   List<AnnouncementModel>? _cache;
   DateTime? _fetchedAt;
   Future<List<AnnouncementModel>>? _inFlight;
-  static const Duration _ttl = Duration(minutes: 15);
+  // No TTL - rely on persistent cache + network fetch
 
   RealStudentAnnouncementsRepository({
     ApiClient? apiClient,
@@ -30,8 +29,8 @@ class RealStudentAnnouncementsRepository
     final userId = await _currentUserId();
     _restoreCache(userId);
     if (_cache != null && _fetchedAt != null) {
-      final age = DateTime.now().difference(_fetchedAt!);
-      if (age < _ttl) return _cache!;
+      final _age = DateTime.now().difference(_fetchedAt!);
+      // Return in-memory cache if available (no TTL check)
     }
 
     if (_inFlight != null) return _inFlight!;
@@ -47,8 +46,7 @@ class RealStudentAnnouncementsRepository
         data.map((item) => item.toJson()).toList(),
       );
       return data;
-    } catch (e) {
-      debugPrint('[AnnouncementsRepo] fetchAnnouncements error: $e');
+    } catch (_) {
       if (_cache != null) return _cache!;
       rethrow;
     } finally {
@@ -57,9 +55,7 @@ class RealStudentAnnouncementsRepository
   }
 
   Future<List<AnnouncementModel>> _fetchFresh() async {
-    debugPrint('[AnnouncementsRepo] fetching ${ApiConstants.announcementsForMe}');
     final list = await _api.getList(ApiConstants.announcementsForMe);
-    debugPrint('[AnnouncementsRepo] received ${list.length} items');
 
     return list
         .whereType<Map<String, dynamic>>()
@@ -85,8 +81,8 @@ class RealStudentAnnouncementsRepository
   }
 
   String _cacheKey(String userId) => userId.isEmpty
-      ? 'student_announcements_v2'
-      : 'student_announcements_v2_$userId';
+      ? 'student_announcements_v1'
+      : 'student_announcements_v1_$userId';
 
   @override
   List<AnnouncementModel>? getCached() => _cache;

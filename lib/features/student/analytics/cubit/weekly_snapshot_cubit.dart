@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../repositories/student_analytics_repository.dart';
@@ -5,18 +6,30 @@ import 'weekly_snapshot_state.dart';
 
 class WeeklySnapshotCubit extends Cubit<WeeklySnapshotState> {
   final StudentAnalyticsRepository _repository;
-  DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 30);
+  // No TTL - rely on cache-first loading with background refresh
 
   WeeklySnapshotCubit(this._repository) : super(const WeeklySnapshotState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == WeeklySnapshotStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == WeeklySnapshotStatus.loaded && state.snapshot != null) {
       return;
     }
+
+    final cached = _repository.getCachedSnapshot();
+    if (cached != null) {
+      if (state.status != WeeklySnapshotStatus.loaded) {
+        emit(state.copyWith(
+          status: WeeklySnapshotStatus.loaded,
+          snapshot: cached,
+          errorMessage: null,
+        ));
+      }
+      _silentRefresh();
+      return;
+    }
+
     await loadSnapshot();
   }
 
@@ -31,7 +44,6 @@ class WeeklySnapshotCubit extends Cubit<WeeklySnapshotState> {
           errorMessage: null,
         ),
       );
-      _lastLoadedAt = DateTime.now();
     } catch (e) {
       emit(
         state.copyWith(
@@ -40,5 +52,18 @@ class WeeklySnapshotCubit extends Cubit<WeeklySnapshotState> {
         ),
       );
     }
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final snapshot = await _repository.fetchWeeklySnapshot();
+      if (!isClosed) {
+        emit(state.copyWith(
+          status: WeeklySnapshotStatus.loaded,
+          snapshot: snapshot,
+          errorMessage: null,
+        ));
+      }
+    } catch (_) {}
   }
 }

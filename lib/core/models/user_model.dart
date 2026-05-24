@@ -180,13 +180,16 @@ class UserModel {
     // First check if profileImagePath is explicitly provided
     final explicitPath = _parseNullableString(json['profileImagePath']);
     if (explicitPath != null && explicitPath.isNotEmpty) {
+      if (explicitPath.startsWith('/files/')) {
+        return '/api$explicitPath';
+      }
       return explicitPath;
     }
 
     // Otherwise, construct download endpoint path from profileImageFileId
     final fileId = _parseNullableString(json['profileImageFileId']);
     if (fileId != null && fileId.isNotEmpty) {
-      return '/files/$fileId/download';
+      return '/api/files/$fileId/download';
     }
 
     return null;

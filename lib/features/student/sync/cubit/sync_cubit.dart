@@ -8,16 +8,29 @@ class SyncCubit extends Cubit<SyncState> {
   final StudentSyncRepository _repository;
   DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 20);
+  // No TTL - rely on cache-first loading with background refresh
 
   SyncCubit(this._repository) : super(const SyncState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == SyncStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == SyncStatus.loaded && state.items.isNotEmpty) {
       return;
     }
+
+    final cached = _repository.getCached();
+    if (cached != null) {
+      if (state.status != SyncStatus.loaded) {
+        emit(state.copyWith(
+          status: SyncStatus.loaded,
+          items: cached,
+          errorMessage: null,
+        ));
+      }
+      _silentRefresh();
+      return;
+    }
+
     await loadSyncStatus();
   }
 
@@ -41,5 +54,15 @@ class SyncCubit extends Cubit<SyncState> {
     final items = await _repository.triggerSync();
     emit(SyncState(status: SyncStatus.loaded, items: items));
     _lastLoadedAt = DateTime.now();
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final items = await _repository.fetchSyncStatus();
+      if (!isClosed) {
+        emit(SyncState(status: SyncStatus.loaded, items: items));
+        _lastLoadedAt = DateTime.now();
+      }
+    } catch (_) {}
   }
 }

@@ -1,7 +1,6 @@
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/local_cache_service.dart';
-import '../../../../core/services/storage_service.dart';
 import '../models/textbook_model.dart';
 import 'textbook_repository.dart';
 
@@ -16,7 +15,7 @@ class RealTextbookRepository implements TextbookRepository {
   final ApiClient _api;
   final LocalCacheService _cacheService;
 
-  static const Duration _ttl = Duration(hours: 1);
+  // No TTL - rely on persistent cache + network fetch
 
   // Separate caches keyed by "grade_subject" to handle filtered queries.
   final Map<String, List<TextbookModel>> _cache = {};
@@ -56,7 +55,7 @@ class RealTextbookRepository implements TextbookRepository {
     final memAt = _fetchedAt[cacheKey];
     if (memData != null && memAt != null) {
       final age = DateTime.now().difference(memAt);
-      if (age < _ttl) return memData;
+      // Return in-memory cache if available (no TTL check)
     }
 
     // 3. Deduplicate concurrent requests.

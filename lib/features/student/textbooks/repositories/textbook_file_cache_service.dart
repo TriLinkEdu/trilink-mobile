@@ -129,9 +129,22 @@ class TextbookFileCacheService {
     CancelCallback? shouldCancel,
   }) async {
     final dio = Dio();
+
+    // Attach auth token for backend-hosted files (local storage provider).
+    // Public CDN URLs (Cloudinary etc.) ignore unknown headers safely.
+    final token = await _storage.accessToken;
+    final headers = <String, dynamic>{
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+
     final response = await dio.getUri<List<int>>(
       Uri.parse(url),
-      options: Options(responseType: ResponseType.bytes),
+      options: Options(
+        responseType: ResponseType.bytes,
+        headers: headers,
+        followRedirects: true,
+        maxRedirects: 3,
+      ),
       onReceiveProgress: (received, total) {
         if (onProgress != null) {
           onProgress(received, total);

@@ -13,7 +13,7 @@ class RealStudentProgressRepository implements StudentProgressRepository {
   StudentProgressModel? _cache;
   DateTime? _fetchedAt;
   Future<StudentProgressModel>? _inFlight;
-  static const Duration _ttl = Duration(minutes: 15);
+  // No TTL - rely on persistent cache + network fetch
 
   RealStudentProgressRepository({
     ApiClient? apiClient,
@@ -29,7 +29,7 @@ class RealStudentProgressRepository implements StudentProgressRepository {
     _restoreCache(userId);
     if (_cache != null && _fetchedAt != null) {
       final age = DateTime.now().difference(_fetchedAt!);
-      if (age < _ttl) return _cache!;
+      // Return in-memory cache if available (no TTL check)
     }
 
     final inFlight = _inFlight;

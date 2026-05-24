@@ -691,15 +691,58 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
   }
 
   Future<PdfPageImage?> _renderPage(PdfPage page) {
-    final aspectRatio = page.width / page.height;
-    final hasIssue = aspectRatio > 2.0 || aspectRatio < 0.3;
-    final renderWidth = page.width * 2;
-    final renderHeight = hasIssue ? renderWidth / 0.707 : page.height * 2;
-    return page.render(
-      width: renderWidth,
-      height: renderHeight,
-      format: PdfPageImageFormat.png,
-      backgroundColor: '#FFFFFF',
-    );
+    return _renderPageSafe(page);
+  }
+
+  Future<PdfPageImage?> _renderPageSafe(PdfPage page) async {
+    try {
+      // Check for bounding box issues
+      final aspectRatio = page.width / page.height;
+      final isProblematic = aspectRatio > 2.0 || aspectRatio < 0.3 || 
+                           page.width > 2000 || page.height > 2000;
+      
+      double targetWidth, targetHeight;
+      
+      if (isProblematic) {
+        // Use standard A4 aspect ratio for problematic pages
+        const standardAspectRatio = 0.707; // 210/297
+        const maxDim = 2000.0;
+        targetWidth = maxDim;
+        targetHeight = maxDim / standardAspectRatio;
+        
+        print('⚠️ Fixing problematic page: ${page.width}x${page.height} (ratio: ${aspectRatio.toStringAsFixed(2)})');
+        print('   Using fixed dimensions: ${targetWidth}x${targetHeight}');
+      } else {
+        // Normal page - use scaled dimensions
+        const maxDim = 2000.0;
+        targetWidth = page.width * 2;
+        targetHeight = page.height * 2;
+        final maxTarget = targetWidth > targetHeight ? targetWidth : targetHeight;
+        final scale = maxTarget > maxDim ? maxDim / maxTarget : 1.0;
+        targetWidth = targetWidth * scale;
+        targetHeight = targetHeight * scale;
+      }
+      
+      return await page.render(
+        width: targetWidth,
+        height: targetHeight,
+        format: PdfPageImageFormat.png,
+        backgroundColor: '#FFFFFF',
+      );
+    } catch (e) {
+      print('Error rendering page: $e');
+      // Fallback to basic rendering
+      try {
+        return await page.render(
+          width: 800,
+          height: 1131, // A4 aspect ratio
+          format: PdfPageImageFormat.png,
+          backgroundColor: '#FFFFFF',
+        );
+      } catch (e2) {
+        print('Fallback rendering also failed: $e2');
+        return null;
+      }
+    }
   }
 }

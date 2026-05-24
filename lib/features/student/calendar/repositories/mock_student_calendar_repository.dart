@@ -4,6 +4,9 @@ import 'student_calendar_repository.dart';
 class MockStudentCalendarRepository implements StudentCalendarRepository {
   static const Duration _latency = Duration(milliseconds: 350);
 
+  @override
+  List<CalendarEventModel>? peekMonth(DateTime month) => null;
+
   static List<CalendarEventModel> _buildEvents() {
     final now = DateTime.now();
     return [
