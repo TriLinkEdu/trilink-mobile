@@ -29,6 +29,10 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
   // The child entry we care about
   Map<String, dynamic> _childData = {};
 
+  // AI weekly mastery summary
+  Map<String, dynamic>? _aiSummary;
+  bool _loadingAi = false;
+
   @override
   void initState() {
     super.initState();
@@ -69,6 +73,12 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
         _childData = child;
         _loading = false;
       });
+
+      // Fire AI weekly summary in background (non-blocking)
+      final sid = widget.childStudentId ?? (child['studentId'] as String?);
+      if (sid != null && sid.isNotEmpty) {
+        _loadAiSummary(sid);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -76,6 +86,26 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
         _loading = false;
       });
     }
+  }
+
+  Future<void> _loadAiSummary(String studentId) async {
+    if (!mounted) return;
+    setState(() => _loadingAi = true);
+    try {
+      final ai = await ApiService().getAiWeeklySummary(studentId);
+      if (!mounted) return;
+      // Ignore stub / not-configured responses
+      final mastery = ai['overall_mastery'];
+      final summary = ai['summary'] as String?;
+      if (mastery != null || (summary != null && summary.isNotEmpty)) {
+        setState(() {
+          _aiSummary = ai;
+          _loadingAi = false;
+        });
+        return;
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _loadingAi = false);
   }
 
   String get _displayName {
@@ -130,6 +160,8 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
                       _buildAttendanceCard(),
                       const SizedBox(height: 16),
                       _buildExamsCard(),
+                      const SizedBox(height: 16),
+                      _buildAiMasteryCard(),
                       const SizedBox(height: 20),
                     ],
                   ),
@@ -625,6 +657,268 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
                 ),
               );
             }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAiMasteryCard() {
+    // While loading, show nothing (non-blocking — card appears when ready)
+    if (_loadingAi) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Theme.of(context).shadowColor.withValues(alpha: 0.03),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              'Loading AI insights…',
+              style: TextStyle(
+                fontSize: 13,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // If no data (AI not configured or no mastery data yet), hide card silently
+    if (_aiSummary == null) return const SizedBox.shrink();
+
+    final ai = _aiSummary!;
+    final overallMastery = ai['overall_mastery'] as num?;
+    final topicsMastered = ai['topics_mastered'] as int? ?? 0;
+    final topicsAssessed = ai['topics_assessed'] as int? ?? 0;
+    final activeThisWeek = ai['active_topics_this_week'] as int? ?? 0;
+    final aiText = ai['summary'] as String?;
+    final subjects = (ai['subjects'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>();
+
+    final masteryPct = overallMastery != null
+        ? (overallMastery * 100).clamp(0, 100)
+        : null;
+    final masteryColor = masteryPct == null
+        ? AppColors.primary
+        : masteryPct >= 70
+        ? AppColors.success
+        : masteryPct >= 50
+        ? AppColors.warning
+        : AppColors.error;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Theme.of(context).shadowColor.withValues(alpha: 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.auto_awesome,
+                  color: AppColors.primary,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'AI Learning Insights',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              if (masteryPct != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: masteryColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${masteryPct.toStringAsFixed(0)}% mastery',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: masteryColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Metric chips row
+          Row(
+            children: [
+              _aiChip(
+                Icons.check_circle_outline,
+                '$topicsMastered mastered',
+                AppColors.success,
+              ),
+              const SizedBox(width: 8),
+              _aiChip(
+                Icons.quiz_outlined,
+                '$topicsAssessed assessed',
+                AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              _aiChip(
+                Icons.bolt_outlined,
+                '$activeThisWeek active',
+                AppColors.warning,
+              ),
+            ],
+          ),
+          // Subject breakdown
+          if (subjects.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ...subjects.take(3).map((s) {
+              final subj = s['subject'] as String? ?? '';
+              final avg = s['avg_mastery'] as num? ?? 0;
+              final pct = (avg * 100).clamp(0.0, 100.0);
+              final c = pct >= 70
+                  ? AppColors.success
+                  : pct >= 50
+                  ? AppColors.warning
+                  : AppColors.error;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        subj,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 80,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: pct / 100,
+                          minHeight: 5,
+                          backgroundColor: c.withValues(alpha: 0.12),
+                          valueColor: AlwaysStoppedAnimation<Color>(c),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${pct.toStringAsFixed(0)}%',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: c,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+          // AI-generated text summary
+          if (aiText != null && aiText.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: AppColors.primary.withValues(alpha: 0.12),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.lightbulb_outline,
+                    size: 14,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      aiText,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onSurface,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _aiChip(IconData icon, String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              color: color,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
         ],
       ),
     );

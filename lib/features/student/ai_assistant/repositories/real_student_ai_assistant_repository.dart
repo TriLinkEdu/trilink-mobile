@@ -15,10 +15,10 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
     required String studentId,
     required LocalCacheService cacheService,
     int gradeLevel = 9,
-  })  : _api = apiClient ?? ApiClient(),
-        _studentId = studentId,
-        _cacheService = cacheService,
-        _gradeLevel = gradeLevel;
+  }) : _api = apiClient ?? ApiClient(),
+       _studentId = studentId,
+       _cacheService = cacheService,
+       _gradeLevel = gradeLevel;
 
   @override
   Future<AiAssistantData> fetchAssistantData() async {
@@ -60,7 +60,8 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
         },
       );
 
-      final answer = (response['answer'] as String?) ??
+      final answer =
+          (response['answer'] as String?) ??
           'Sorry, I could not generate a response.';
 
       // Backend explicitly signals "AI not configured" — treat as a real error
@@ -89,13 +90,15 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
         queryParameters: {'limit': limit.toString()},
       );
 
-      final messages = (response['messages'] ?? response['history']) as List? ?? const [];
+      final messages =
+          (response['messages'] ?? response['history']) as List? ?? const [];
       final history = <AiChatMessage>[];
       for (final m in messages) {
         if (m is! Map<String, dynamic>) continue;
         final text = (m['message'] ?? m['content'] ?? '').toString();
         if (text.isEmpty) continue;
-        final ts = DateTime.tryParse((m['timestamp'] ?? '').toString()) ??
+        final ts =
+            DateTime.tryParse((m['timestamp'] ?? '').toString()) ??
             DateTime.now();
         history.add(
           AiChatMessage(
@@ -125,13 +128,15 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
       } else if (item is Map) {
         final title = (item['title'] ?? item['name'] ?? '').toString().trim();
         if (title.isNotEmpty) {
-          out.add(AiChatSource(
-            title: title,
-            topicId: item['topic_id']?.toString(),
-            score: item['score'] is num
-                ? (item['score'] as num).toDouble()
-                : null,
-          ));
+          out.add(
+            AiChatSource(
+              title: title,
+              topicId: item['topic_id']?.toString(),
+              score: item['score'] is num
+                  ? (item['score'] as num).toDouble()
+                  : null,
+            ),
+          );
         }
       }
     }
@@ -140,15 +145,13 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
 
   Future<List<LearningPathItemModel>> _fetchLearningPath() async {
     try {
-      final response = await _api.get(
-        ApiConstants.aiLearningPath(_studentId),
-      );
-      
+      final response = await _api.get(ApiConstants.aiLearningPath(_studentId));
+
       // Check if it's stub data
       if (response['source'] == 'stub') {
         return [];
       }
-      
+
       final topics = response['topics'] as List? ?? [];
       return topics
           .map((t) => LearningPathItemModel.fromJson(t as Map<String, dynamic>))
@@ -164,15 +167,18 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
         ApiConstants.aiRecommendations(_studentId),
         queryParameters: {'limit': '5'},
       );
-      
+
       // Check if it's stub data
       if (response['source'] == 'stub') {
         return [];
       }
-      
+
       final resources = response['resources'] as List? ?? [];
       return resources
-          .map((r) => ResourceRecommendationModel.fromJson(r as Map<String, dynamic>))
+          .map(
+            (r) =>
+                ResourceRecommendationModel.fromJson(r as Map<String, dynamic>),
+          )
           .toList();
     } catch (e) {
       return [];
@@ -181,44 +187,87 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
 
   Future<List<EvaluateInsightModel>> _fetchEvaluate() async {
     try {
-      final response = await _api.get(
-        ApiConstants.aiEvaluate(_studentId),
-      );
-      
-      // Convert backend response to insights
+      final response = await _api.get(ApiConstants.aiEvaluate(_studentId));
+
+      // Backend shape: { source, metrics: { attendanceSessionsRecorded, attendancePresentOrLateRate,
+      //   releasedExamsCount, averageReleasedScore, loginStreakDays },
+      //   attendanceRating, academicPerformanceSummary, strengths[], areasForImprovement[] }
       final insights = <EvaluateInsightModel>[];
-      
-      if (response['attendance'] != null) {
-        final att = response['attendance'] as Map<String, dynamic>;
-        insights.add(EvaluateInsightModel(
-          title: 'Attendance',
-          summary: '${att['rate']}% attendance rate',
-          recommendation: att['status'] == 'good' 
-              ? 'Keep up the great attendance!' 
-              : 'Try to attend more classes',
-        ));
+      final metrics = response['metrics'] as Map<String, dynamic>? ?? {};
+      final strengths = (response['strengths'] as List<dynamic>? ?? [])
+          .cast<String>();
+      final improvements =
+          (response['areasForImprovement'] as List<dynamic>? ?? [])
+              .cast<String>();
+
+      // Attendance insight
+      final attRate = metrics['attendancePresentOrLateRate'] as num?;
+      final attRating = response['attendanceRating'] as String? ?? '';
+      if (attRate != null) {
+        insights.add(
+          EvaluateInsightModel(
+            title: 'Attendance',
+            summary:
+                '${(attRate * 100).toStringAsFixed(0)}% present-or-late rate (${metrics['attendanceSessionsRecorded'] ?? 0} sessions)',
+            recommendation: attRating == 'excellent'
+                ? 'Excellent attendance — keep it up!'
+                : attRating == 'good'
+                ? 'Good attendance — try to maintain it.'
+                : 'Focus on attending every scheduled class.',
+          ),
+        );
       }
-      
-      if (response['performance'] != null) {
-        final perf = response['performance'] as Map<String, dynamic>;
-        insights.add(EvaluateInsightModel(
-          title: 'Performance',
-          summary: '${perf['average_score']}% average score',
-          recommendation: perf['trend'] == 'improving' 
-              ? 'Great progress!' 
-              : 'Focus on weak areas',
-        ));
+
+      // Academic insight
+      final avgScore = metrics['averageReleasedScore'] as num?;
+      final academicSummary =
+          response['academicPerformanceSummary'] as String? ?? '';
+      if (avgScore != null || academicSummary.isNotEmpty) {
+        insights.add(
+          EvaluateInsightModel(
+            title: 'Academic Performance',
+            summary: academicSummary.isNotEmpty
+                ? academicSummary
+                : 'Average score: ${avgScore?.toStringAsFixed(1) ?? '--'} across ${metrics['releasedExamsCount'] ?? 0} released assessment(s).',
+            recommendation: avgScore != null && avgScore >= 80
+                ? 'Strong performance on released assessments!'
+                : 'Review feedback on past assessments and ask teachers for help.',
+          ),
+        );
       }
-      
-      if (response['engagement'] != null) {
-        final eng = response['engagement'] as Map<String, dynamic>;
-        insights.add(EvaluateInsightModel(
+
+      // Engagement insight
+      final streak = metrics['loginStreakDays'] as int? ?? 0;
+      insights.add(
+        EvaluateInsightModel(
           title: 'Engagement',
-          summary: '${eng['streak']} day streak',
-          recommendation: 'Keep logging in daily!',
-        ));
+          summary: '$streak-day login streak',
+          recommendation: streak >= 7
+              ? 'Great platform engagement!'
+              : 'Log in daily to build your streak.',
+        ),
+      );
+
+      // Strengths / improvements as bonus insights
+      if (strengths.isNotEmpty) {
+        insights.add(
+          EvaluateInsightModel(
+            title: 'Strengths',
+            summary: strengths.join(' '),
+            recommendation: 'Keep building on these.',
+          ),
+        );
       }
-      
+      if (improvements.isNotEmpty) {
+        insights.add(
+          EvaluateInsightModel(
+            title: 'Areas to Improve',
+            summary: improvements.join(' '),
+            recommendation: 'Focus here next.',
+          ),
+        );
+      }
+
       return insights;
     } catch (e) {
       return [];
@@ -240,9 +289,7 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
   }
 
   Future<Map<String, dynamic>> getMastery(String topicId) async {
-    return await _api.get(
-      ApiConstants.aiMastery(_studentId, topicId),
-    );
+    return await _api.get(ApiConstants.aiMastery(_studentId, topicId));
   }
 
   Future<List<Map<String, dynamic>>> getWeakTopics(String subjectId) async {
@@ -253,15 +300,11 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
   }
 
   Future<Map<String, dynamic>> getNextQuestion(String topicId) async {
-    return await _api.get(
-      ApiConstants.aiNextQuestion(_studentId, topicId),
-    );
+    return await _api.get(ApiConstants.aiNextQuestion(_studentId, topicId));
   }
 
   Future<Map<String, dynamic>> getWeeklySummary() async {
-    return await _api.get(
-      ApiConstants.aiWeeklySummary(_studentId),
-    );
+    return await _api.get(ApiConstants.aiWeeklySummary(_studentId));
   }
 
   String get _cacheKey => 'student_ai_assistant_v1_$_studentId';

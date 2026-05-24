@@ -795,13 +795,23 @@ class ApiService {
     {'learningPath': []},
   );
 
-  Future<List<dynamic>> getAiAtRiskStudents(String subjectId) =>
-      _tryOr(() => _api.getList(ApiConstants.aiAtRiskStudents(subjectId)), []);
+  Future<Map<String, dynamic>> getAiAtRiskStudents(String subjectId) =>
+      _tryOr(() => _api.get(ApiConstants.aiAtRiskStudents(subjectId)), {
+        'high_risk': [],
+        'medium_risk': [],
+        'high_risk_count': 0,
+        'medium_risk_count': 0,
+        'recommendations': [],
+      });
 
-  Future<List<dynamic>> getAiClassPerformance(String subjectId) => _tryOr(
-    () => _api.getList(ApiConstants.aiClassPerformance(subjectId)),
-    [],
-  );
+  Future<Map<String, dynamic>> getAiClassPerformance(String subjectId) =>
+      _tryOr(() => _api.get(ApiConstants.aiClassPerformance(subjectId)), {
+        'overall_avg_mastery': 0,
+        'total_students': 0,
+        'weak_topics': [],
+        'strong_topics': [],
+        'all_topics': [],
+      });
 
   Future<Map<String, dynamic>> postAiFeedbackAssistant(
     String context,
@@ -811,8 +821,18 @@ class ApiService {
       ApiConstants.aiFeedbackAssistant,
       data: {'context': context, 'audience': audience},
     ),
-    {'draft': '', 'suggestions': []},
+    {'suggestion': '', 'sources': []},
   );
+
+  Future<Map<String, dynamic>> getAiWeeklySummary(String studentId) =>
+      _tryOr(() => _api.get(ApiConstants.aiWeeklySummary(studentId)), {
+        'overall_mastery': null,
+        'topics_mastered': 0,
+        'topics_assessed': 0,
+        'active_topics_this_week': 0,
+        'subjects': [],
+        'summary': null,
+      });
 
   // ═══════════════════════════════════════════════════════
   // ─── PARENT-SPECIFIC ENDPOINTS ─────────────────────────
@@ -1552,9 +1572,6 @@ class ApiService {
         ),
         [],
       );
-
-  Future<Map<String, dynamic>> getAiWeeklySummary(String studentId) =>
-      _tryOr(() => _api.get(ApiConstants.aiWeeklySummary(studentId)), {});
 
   Future<Map<String, dynamic>> getAiEvaluate(String studentId) =>
       _tryOr(() => _api.get(ApiConstants.aiEvaluate(studentId)), {});
