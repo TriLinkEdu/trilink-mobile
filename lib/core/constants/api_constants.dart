@@ -149,6 +149,7 @@ class ApiConstants {
 
   // Calendar
   static const String calendarEvents = '/calendar-events';
+  static String calendarEvent(String id) => '/calendar-events/$id';
 
   // Announcements
   static const String announcements = '/announcements';

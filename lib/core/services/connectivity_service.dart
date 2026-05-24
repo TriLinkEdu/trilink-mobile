@@ -1,10 +1,6 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/foundation.dart';
-
-import '../widgets/offline_banner.dart';
-import 'sync_queue_service.dart';
 
 // ignore_for_file: invalid_use_of_visible_for_testing_member
 
@@ -16,6 +12,10 @@ class ConnectivityService {
 
   final _connectivity = Connectivity();
   final _onConnectedController = StreamController<void>.broadcast();
+  
+  // Debug/test overrides
+  bool _debugForceOffline = false;
+  bool? _isOnlineCached;
 
   Stream<void> get onConnected => _onConnectedController.stream;
 
@@ -24,7 +24,9 @@ class ConnectivityService {
   void init() {
     _sub = _connectivity.onConnectivityChanged.listen((results) {
       final online = results.any((r) => r != ConnectivityResult.none);
-      if (online) _onConnectedController.add(null);
+      if (online && !_debugForceOffline) {
+        _onConnectedController.add(null);
+      }
     });
   }
 
@@ -34,7 +36,23 @@ class ConnectivityService {
   }
 
   Future<bool> get isOnline async {
+    if (_debugForceOffline) return false;
     final results = await _connectivity.checkConnectivity();
     return results.any((r) => r != ConnectivityResult.none);
+  }
+  
+  bool get isOnlineCached => _isOnlineCached ?? true;
+  
+  bool get debugForceOffline => _debugForceOffline;
+  
+  void debugSimulateOffline() {
+    _debugForceOffline = true;
+    _isOnlineCached = false;
+  }
+  
+  void debugSimulateReconnect() {
+    _debugForceOffline = false;
+    _isOnlineCached = true;
+    _onConnectedController.add(null);
   }
 }
