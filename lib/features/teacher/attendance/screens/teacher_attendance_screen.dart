@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/connectivity_service.dart';
 import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/widgets/offline_banner.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/database/app_database.dart';
 import 'attendance_session_detail_screen.dart';
 
 // ─── Enums & Models ──────────────────────────────────────────────────────────
@@ -54,6 +56,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen>
   bool _submitting = false;
   String? _todaySessionId;
   bool _isEditMode = false;
+  bool _offlineDraftSaved = false; // true = submitted offline, pending sync
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
@@ -153,15 +156,74 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen>
     if (_selectedClassId == null || _selectedClassId!.isEmpty) return;
     setState(() => _loadingSession = true);
 
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final online = await ConnectivityService.instance.isOnline;
+
+    if (!online) {
+      // Offline: restore from SQLite cache
+      final cached = await AppDatabase.instance.getCachedClassStudents(
+        _selectedClassId!,
+      );
+      final draftMap = await AppDatabase.instance.getDraftStatusMap(
+        _selectedClassId!,
+      );
+      if (!mounted) return;
+      if (cached.isNotEmpty) {
+        final attendanceList = cached.map((s) {
+          final sid = s['id'] as String? ?? '';
+          final status = draftMap[sid];
+          return _StudentAttendance(
+            id: sid,
+            name: '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'.trim(),
+            email: s['email'] as String? ?? '',
+            status: status != null
+                ? _parseStatus(status)
+                : AttendanceStatus.present,
+            note: '',
+          );
+        }).toList();
+        setState(() {
+          _students = attendanceList;
+          _offlineDraftSaved = draftMap.isNotEmpty;
+          _todaySessionId = null;
+          _loadingSession = false;
+        });
+      } else {
+        setState(() => _loadingSession = false);
+      }
+      return;
+    }
+
     try {
-      final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      // If we have unsynced drafts, auto-submit them now that we're online
+      final unsynced = await AppDatabase.instance.getUnsynced(
+        _selectedClassId!,
+      );
+      if (unsynced.isNotEmpty) {
+        await _flushOfflineDraft(today, unsynced);
+      }
 
       // Load students
       final studentsResp = await ApiService().getClassStudents(
         _selectedClassId!,
       );
       final studentList = (studentsResp['students'] as List<dynamic>? ?? [])
-          .cast<Map<String, dynamic>>();
+          .whereType<Map<String, dynamic>>()
+          .toList();
+
+      // Cache the roster
+      final mapped = studentList
+          .map(
+            (s) => {
+              'id': s['studentId'] ?? s['id'] ?? '',
+              'firstName': s['firstName'] ?? '',
+              'lastName': s['lastName'] ?? '',
+              'email': s['email'] ?? '',
+              'enrollmentId': s['enrollmentId'] ?? '',
+            },
+          )
+          .toList();
+      await AppDatabase.instance.upsertClassStudents(_selectedClassId!, mapped);
 
       // Check for existing session today
       final sessions = await ApiService().getAttendanceSessions(
@@ -210,12 +272,59 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen>
       setState(() {
         _students = attendanceList;
         _todaySessionId = sessionId;
+        _offlineDraftSaved = false;
         _isEditMode = false;
         _loadingSession = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadingSession = false);
+    }
+  }
+
+  /// Submits unsynced offline drafts now that we're back online.
+  Future<void> _flushOfflineDraft(
+    String today,
+    List<Map<String, dynamic>> unsynced,
+  ) async {
+    try {
+      String sessionId;
+      final sessions = await ApiService().getAttendanceSessions(
+        classOfferingId: _selectedClassId!,
+      );
+      final existing = sessions.cast<Map<String, dynamic>>().where((s) {
+        return (s['date'] as String? ?? '').startsWith(today);
+      }).firstOrNull;
+
+      if (existing != null) {
+        sessionId = existing['id'] as String? ?? '';
+      } else {
+        final created = await ApiService().createAttendanceSession(
+          classOfferingId: _selectedClassId!,
+          date: today,
+        );
+        sessionId = created['id'] as String? ?? '';
+      }
+      if (sessionId.isEmpty) return;
+
+      final marks = unsynced
+          .map(
+            (d) => {
+              'studentId': d['student_id'] as String,
+              'status': d['status'] as String,
+              'note': '',
+            },
+          )
+          .toList();
+
+      await ApiService().saveAttendanceMarks(sessionId, marks);
+
+      // Clear drafts
+      for (final d in unsynced) {
+        await AppDatabase.instance.markDraftSynced(d['local_id'] as String);
+      }
+    } catch (_) {
+      // Will retry next time _loadSession is called while online
     }
   }
 
@@ -271,6 +380,32 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen>
     if (_selectedClassId == null || _submitting) return;
     setState(() => _submitting = true);
 
+    final online = await ConnectivityService.instance.isOnline;
+
+    if (!online) {
+      // Save every mark as a draft so we can restore + auto-sync later
+      for (final s in _students) {
+        await AppDatabase.instance.upsertAttendanceDraft(
+          localId:
+              '${_selectedClassId}_${DateFormat('yyyy-MM-dd').format(DateTime.now())}_${s.id}',
+          classId: _selectedClassId!,
+          sessionId: '',
+          studentId: s.id,
+          status: _statusString(s.status),
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _offlineDraftSaved = true;
+      });
+      AppToast.warning(
+        context,
+        'Saved offline — will sync automatically when connected',
+      );
+      return;
+    }
+
     try {
       final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
       String sessionId;
@@ -309,7 +444,10 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen>
       await _loadHistory();
     } catch (e) {
       if (!mounted) return;
-      AppToast.error(context, userMessage(e, fallback: 'Failed to save attendance: '));
+      AppToast.error(
+        context,
+        userMessage(e, fallback: 'Failed to save attendance'),
+      );
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -585,6 +723,53 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen>
                   ),
                 ),
               ),
+              if (_offlineDraftSaved && _todaySessionId == null)
+                SliverToBoxAdapter(
+                  child: Container(
+                    margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.shade50,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.orange.shade300,
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.wifi_off,
+                          color: Colors.orange,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Saved Offline',
+                                style: TextStyle(
+                                  color: Colors.orange,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
+                              ),
+                              Text(
+                                'Attendance will sync automatically when you reconnect',
+                                style: TextStyle(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               if (_todaySessionId != null)
                 SliverToBoxAdapter(
                   child: Container(
@@ -868,7 +1053,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen>
             ],
           ),
         ),
-        if (!readOnly && _students.isNotEmpty)
+        if (!readOnly && !_offlineDraftSaved && _students.isNotEmpty)
           Positioned(
             left: 16,
             right: 16,

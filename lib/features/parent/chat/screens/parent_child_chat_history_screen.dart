@@ -4,6 +4,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/services/socket_service.dart';
+import '../../../../core/database/app_database.dart';
 import 'parent_child_conversation_view_screen.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
@@ -105,11 +106,33 @@ class _ParentChildChatHistoryScreenState
           SocketService().joinConversation(conversationId);
         }
       }
+
+      // Pre-cache messages for each conversation for offline access
+      _prefetchMessages();
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _error = userMessage(e);
         _loading = false;
+      });
+    }
+  }
+
+  void _prefetchMessages() {
+    for (final conv in _conversations) {
+      final cid = conv['id']?.toString() ?? '';
+      if (cid.isEmpty) continue;
+      AppDatabase.instance.getCachedMessages(cid, limit: 1).then((existing) {
+        if (existing.isNotEmpty) return;
+        ApiService()
+            .getChildConversationMessages(widget.studentId, cid, limit: 50)
+            .then((response) {
+              final msgs = (response['messages'] as List<dynamic>? ?? [])
+                  .whereType<Map<String, dynamic>>()
+                  .toList();
+              AppDatabase.instance.upsertMessages(cid, msgs);
+            })
+            .catchError((_) {});
       });
     }
   }

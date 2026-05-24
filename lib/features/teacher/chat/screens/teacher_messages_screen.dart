@@ -7,6 +7,7 @@ import '../../../../core/services/socket_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../features/auth/services/auth_service.dart';
+import '../../../../core/database/app_database.dart';
 import 'create_group_screen.dart';
 import 'teacher_chat_conversation_screen.dart';
 
@@ -135,11 +136,31 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
       for (final conversation in _conversations) {
         SocketService().joinConversation(conversation.id);
       }
+
+      // Pre-cache recent messages for all conversations in background
+      _prefetchMessages(_conversations.map((c) => c.id).toList());
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _error = userMessage(e);
         _loading = false;
+      });
+    }
+  }
+
+  void _prefetchMessages(List<String> conversationIds) {
+    for (final cid in conversationIds) {
+      AppDatabase.instance.getCachedMessages(cid, limit: 1).then((existing) {
+        if (existing.isNotEmpty) return;
+        ApiService()
+            .getConversationMessagesPaginated(cid, limit: 50)
+            .then((result) {
+              AppDatabase.instance.upsertMessages(
+                cid,
+                result.messages.whereType<Map<String, dynamic>>().toList(),
+              );
+            })
+            .catchError((_) {});
       });
     }
   }

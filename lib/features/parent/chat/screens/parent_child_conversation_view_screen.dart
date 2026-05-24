@@ -130,7 +130,8 @@ class _ParentChildConversationViewScreenState
       if (!mounted) return;
 
       final messages = (response['messages'] as List<dynamic>? ?? [])
-          .cast<Map<String, dynamic>>()
+          .whereType<Map<String, dynamic>>()
+          .toList()
           .reversed // backend returns DESC (newest first) — reverse for display
           .toList();
 
@@ -157,7 +158,9 @@ class _ParentChildConversationViewScreenState
       if (!mounted) return;
       if (_messages.isEmpty) {
         setState(() {
-          _error = userMessage(e);
+          _error = e is NetworkException
+              ? 'You are offline. Open this chat while online at least once to enable offline viewing.'
+              : userMessage(e);
           _loading = false;
         });
       } else {

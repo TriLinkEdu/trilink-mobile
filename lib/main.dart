@@ -15,9 +15,26 @@ void main() async {
 
   await initDependencies();
   await AppDatabase.instance.database; // pre-warm SQLite
-  ConnectivityService.instance.init();
+  
+  // Initialize connectivity service (checks initial state + sets up listeners)
+  await ConnectivityService.instance.init();
+  
+  // Listen for reconnection events and flush pending mutations
   ConnectivityService.instance.onConnected.listen(
-    (_) => SqliteSyncService.instance.flush(),
+    (_) {
+      print('[Main] Connectivity restored → flushing sync queue');
+      SqliteSyncService.instance.flush();
+    },
   );
+
+  // Also flush on startup if already online (catches pending mutations from crashes)
+  if (ConnectivityService.instance.isOnlineCached) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await Future.delayed(const Duration(milliseconds: 500)); // Allow UI to settle
+      print('[Main] App started while online → flushing pending mutations');
+      await SqliteSyncService.instance.flush();
+    });
+  }
+
   runApp(const App());
 }

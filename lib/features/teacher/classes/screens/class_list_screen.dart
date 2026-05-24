@@ -4,6 +4,7 @@ import '../../../../core/services/api_service.dart';
 import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/routes/route_names.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/database/app_database.dart';
 import 'teacher_class_detail_screen.dart';
 
 class ClassListScreen extends StatefulWidget {
@@ -55,11 +56,47 @@ class _ClassListScreenState extends State<ClassListScreen> {
         _classes = offerings.cast<Map<String, dynamic>>();
         _loading = false;
       });
+
+      // Pre-cache every class roster in the background so offline attendance works
+      _prefetchRosters(offerings.cast<Map<String, dynamic>>());
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _error = userMessage(e);
         _loading = false;
+      });
+    }
+  }
+
+  void _prefetchRosters(List<Map<String, dynamic>> classes) {
+    for (final c in classes) {
+      final classId = (c['classOfferingId'] ?? c['id'] ?? '').toString();
+      if (classId.isEmpty) continue;
+      AppDatabase.instance.classStudentsCachedAt(classId).then((cachedAt) {
+        final stale =
+            cachedAt == null ||
+            DateTime.now().difference(cachedAt).inHours >= 24;
+        if (!stale) return;
+        ApiService()
+            .getClassStudents(classId)
+            .then((response) {
+              final raw = (response['students'] as List<dynamic>? ?? [])
+                  .whereType<Map<String, dynamic>>()
+                  .toList();
+              final mapped = raw
+                  .map(
+                    (s) => {
+                      'id': s['studentId'] ?? '',
+                      'firstName': s['firstName'] ?? '',
+                      'lastName': s['lastName'] ?? '',
+                      'email': s['email'] ?? '',
+                      'enrollmentId': s['enrollmentId'] ?? '',
+                    },
+                  )
+                  .toList();
+              AppDatabase.instance.upsertClassStudents(classId, mapped);
+            })
+            .catchError((_) {});
       });
     }
   }

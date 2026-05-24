@@ -7,6 +7,7 @@ import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/utils/app_exit_helper.dart';
 import '../../../../features/auth/services/auth_service.dart';
@@ -95,11 +96,54 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       }
 
       await _loadChildSummary();
+
+      // Pre-cache attendance + weekly report for every child in background
+      _prefetchChildData(_children);
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _error = userMessage(e);
         _loading = false;
+      });
+    }
+  }
+
+  void _prefetchChildData(List<Map<String, dynamic>> children) {
+    for (final child in children) {
+      final sid = (child['studentId'] ?? child['id'] ?? '').toString();
+      if (sid.isEmpty) return;
+
+      // Pre-cache today's attendance
+      final today = DateTime.now();
+      final dateStr =
+          '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+      ApiService()
+          .getStudentAttendanceByDay(sid, dateStr)
+          .then((data) {
+            final records = (data['records'] as List<dynamic>? ?? [])
+                .whereType<Map<String, dynamic>>()
+                .map((r) => {...r, 'sessionDate': dateStr})
+                .toList();
+            AppDatabase.instance.upsertAttendanceRecords(
+              sid,
+              'parent',
+              records,
+            );
+          })
+          .catchError((_) {});
+
+      // Pre-cache weekly report
+      AppDatabase.instance.weeklyReportCachedAt(sid).then((cachedAt) {
+        final stale =
+            cachedAt == null ||
+            DateTime.now().difference(cachedAt).inHours >= 2;
+        if (!stale) return;
+        ApiService()
+            .getWeeklyParentSummary(childStudentId: sid)
+            .then((data) {
+              AppDatabase.instance.upsertWeeklyReport(sid, data);
+            })
+            .catchError((_) {});
       });
     }
   }

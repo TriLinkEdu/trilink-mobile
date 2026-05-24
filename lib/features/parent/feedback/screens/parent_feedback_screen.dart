@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/connectivity_service.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_toast.dart';
-import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
 class ParentFeedbackScreen extends StatefulWidget {
@@ -54,10 +55,13 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadingHistory = false);
-      AppToast.error(
-        context,
-        userMessage(e, fallback: 'Failed to load feedback history.'),
-      );
+      // Silently fail on offline (don't show error toast)
+      if (e is! ApiException || e.statusCode != 0) {
+        AppToast.error(
+          context,
+          userMessage(e, fallback: 'Failed to load feedback history.'),
+        );
+      }
     }
   }
 
@@ -73,10 +77,13 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadingTeachers = false);
-      AppToast.error(
-        context,
-        userMessage(e, fallback: 'Failed to load teachers.'),
-      );
+      // Silently fail on offline (don't show error toast)
+      if (e is! ApiException || e.statusCode != 0) {
+        AppToast.error(
+          context,
+          userMessage(e, fallback: 'Failed to load teachers.'),
+        );
+      }
     }
   }
 
@@ -103,22 +110,77 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
     }
 
     setState(() => _sending = true);
+    
+    // Check connectivity
+    final online = await ConnectivityService.instance.isOnline;
+    
+    final feedbackBody = {
+      'category': _selectedCategory,
+      'message': msg,
+      'isAnonymous': _isAnonymous,
+      if (_selectedCategory == 'teacher' && _selectedTeacherId != null)
+        'teacherId': _selectedTeacherId,
+    };
+    
+    if (!online) {
+      // Offline: queue for later
+      try {
+        await AppDatabase.instance.enqueueMutation(
+          path: '/feedback',
+          method: 'POST',
+          body: feedbackBody,
+          feature: 'feedback',
+        );
+        if (!mounted) return;
+        _messageController.clear();
+        setState(() {
+          _sending = false;
+          _selectedTeacherId = null;
+        });
+        AppToast.success(
+          context,
+          'Feedback saved offline — will send when connected',
+        );
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _sending = false);
+        AppToast.error(context, 'Failed to save feedback: $e');
+      }
+      return;
+    }
+    
+    // Online: send immediately
     try {
-      await ApiService().submitFeedback({
-        'category': _selectedCategory,
-        'message': msg,
-        'isAnonymous': _isAnonymous,
-        if (_selectedCategory == 'teacher' && _selectedTeacherId != null)
-          'teacherId': _selectedTeacherId,
-      });
+      await ApiService().submitFeedback(feedbackBody);
       if (!mounted) return;
       _messageController.clear();
-      setState(() => _selectedTeacherId = null); // Reset teacher selection
+      setState(() => _selectedTeacherId = null);
       _loadHistory();
       AppToast.success(context, 'Feedback sent successfully.');
     } catch (e) {
       if (!mounted) return;
-      AppToast.error(context, userMessage(e, fallback: 'Failed to send: '));
+      // If send failed, queue it for retry
+      try {
+        await AppDatabase.instance.enqueueMutation(
+          path: '/feedback',
+          method: 'POST',
+          body: feedbackBody,
+          feature: 'feedback',
+        );
+        if (!mounted) return;
+        _messageController.clear();
+        setState(() => _selectedTeacherId = null);
+        AppToast.warning(
+          context,
+          'Connection lost — feedback queued for retry',
+        );
+      } catch (queueError) {
+        if (!mounted) return;
+        AppToast.error(
+          context,
+          userMessage(e, fallback: 'Failed to send feedback: '),
+        );
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }

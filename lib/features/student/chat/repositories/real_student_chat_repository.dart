@@ -4,6 +4,7 @@ import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/local_cache_service.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../../core/database/app_database.dart';
 import '../models/chat_models.dart';
 import 'student_chat_repository.dart';
 
@@ -225,6 +226,10 @@ class RealStudentChatRepository implements StudentChatRepository {
     if (cached == null) {
       _restoreMessagesCache(conversationId);
     }
+    // 1b. Also try SQLite if still cold (SQLite has no short TTL).
+    if (_messagesCache[conversationId] == null) {
+      await _restoreMessagesCacheFromSqlite(conversationId);
+    }
 
     // 2. Return in-memory if fresh enough.
     final memCached = _messagesCache[conversationId];
@@ -252,9 +257,14 @@ class RealStudentChatRepository implements StudentChatRepository {
         _messagesCacheKey(conversationId),
         toCache.map((m) => m.toJson()).toList(),
       );
+      // Also persist to SQLite for long-term offline access.
+      await AppDatabase.instance.upsertMessages(
+        conversationId,
+        toCache.map((m) => m.toJson()).toList(),
+      );
       return data;
     } catch (e) {
-      if (e is DioException && _messagesCache[conversationId] != null) {
+      if (_messagesCache[conversationId] != null) {
         return _messagesCache[conversationId]!;
       }
       rethrow;
@@ -278,6 +288,24 @@ class RealStudentChatRepository implements StudentChatRepository {
     } catch (_) {
       // Ignore malformed cache.
     }
+  }
+
+  Future<void> _restoreMessagesCacheFromSqlite(String conversationId) async {
+    try {
+      final rows = await AppDatabase.instance.getCachedMessages(
+        conversationId,
+        limit: 100,
+      );
+      if (rows.isEmpty) return;
+      final me = await _currentUserId();
+      _messagesCache[conversationId] = rows
+          .map((r) => _mapMessage(r, me))
+          .toList();
+      // Use a past timestamp so fresh fetch is still attempted when online.
+      _messagesFetchedAt[conversationId] = DateTime.now().subtract(
+        const Duration(hours: 1),
+      );
+    } catch (_) {}
   }
 
   Future<List<ChatMessageModel>> _fetchMessagesFresh(
@@ -310,30 +338,55 @@ class RealStudentChatRepository implements StudentChatRepository {
     String content,
   ) async {
     final me = await _currentUserId();
-    final raw = await _api.post(
-      ApiConstants.conversationMessages(conversationId),
-      data: {'text': content},
-    );
-    final sent = _mapMessage(raw, me);
+    try {
+      final raw = await _api.post(
+        ApiConstants.conversationMessages(conversationId),
+        data: {'text': content},
+      );
+      if ((raw['status']?.toString() ?? '') == 'queued_offline' ||
+          (raw['id']?.toString() ?? '').isEmpty) {
+        final now = DateTime.now();
+        return ChatMessageModel(
+          id: 'queued-${now.millisecondsSinceEpoch}',
+          senderId: me,
+          senderName: 'You',
+          content: content,
+          timestamp: now,
+          isRead: true,
+          isPending: true,
+        );
+      }
 
-    // Optimistically update in-memory and disk cache.
-    final existing = _messagesCache[conversationId] ?? const [];
-    final updated = [...existing, sent];
-    _messagesCache[conversationId] = updated;
-    _messagesFetchedAt[conversationId] = DateTime.now();
-    _conversationsFetchedAt = null; // Invalidate conversation list.
+      final sent = _mapMessage(raw, me);
 
-    final toCache = updated.length > 100
-        ? updated.sublist(updated.length - 100)
-        : updated;
-    unawaited(
-      _cacheService.write(
-        _messagesCacheKey(conversationId),
-        toCache.map((m) => m.toJson()).toList(),
-      ),
-    );
+      // Optimistically update in-memory and disk cache.
+      final existing = _messagesCache[conversationId] ?? const [];
+      final updated = [...existing, sent];
+      _messagesCache[conversationId] = updated;
+      _messagesFetchedAt[conversationId] = DateTime.now();
+      _conversationsFetchedAt = null; // Invalidate conversation list.
 
-    return sent;
+      final toCache = updated.length > 100
+          ? updated.sublist(updated.length - 100)
+          : updated;
+      unawaited(
+        _cacheService.write(
+          _messagesCacheKey(conversationId),
+          toCache.map((m) => m.toJson()).toList(),
+        ),
+      );
+
+      return sent;
+    } on DioException {
+      // Offline — queue for later delivery
+      await AppDatabase.instance.enqueueMutation(
+        path: '/conversations/$conversationId/messages',
+        method: 'POST',
+        body: {'text': content},
+        feature: 'chat',
+      );
+      rethrow;
+    }
   }
 
   @override
@@ -341,47 +394,93 @@ class RealStudentChatRepository implements StudentChatRepository {
     String conversationId,
     String imagePath,
   ) async {
-    final uploadResponse = await _api.uploadFile(
-      ApiConstants.chatUpload,
-      imagePath,
-      fieldName: 'file',
-    );
-
-    final fileId = (uploadResponse['fileId'] ?? '').toString();
-    if (fileId.isEmpty) throw Exception('Failed to upload image');
-
-    // Use the Cloudinary CDN URL directly from the upload response.
-    // This avoids an extra /files/:id/download redirect and makes
-    // Image.network work without auth headers.
-    final directUrl = (uploadResponse['url'] ?? '').toString();
-
     final me = await _currentUserId();
-    final raw = await _api.post(
-      ApiConstants.conversationMessages(conversationId),
-      data: {'mediaFileId': fileId},
-    );
-    // Merge the direct URL into the raw response so _mapMessage picks it up.
-    final enriched = Map<String, dynamic>.from(raw)
-      ..['_directMediaUrl'] = directUrl;
-    final sent = _mapMessage(enriched, me);
+    try {
+      final uploadResponse = await _api.uploadFile(
+        ApiConstants.chatUpload,
+        imagePath,
+        fieldName: 'file',
+      );
 
-    final existing = _messagesCache[conversationId] ?? const [];
-    final updated = [...existing, sent];
-    _messagesCache[conversationId] = updated;
-    _messagesFetchedAt[conversationId] = DateTime.now();
-    _conversationsFetchedAt = null;
+      final fileId = (uploadResponse['fileId'] ?? uploadResponse['id'] ?? '')
+          .toString();
+      if (fileId.isEmpty || uploadResponse['status'] == 'queued_offline') {
+        throw Exception('queued_offline');
+      }
 
-    final toCache = updated.length > 100
-        ? updated.sublist(updated.length - 100)
-        : updated;
-    unawaited(
-      _cacheService.write(
-        _messagesCacheKey(conversationId),
-        toCache.map((m) => m.toJson()).toList(),
-      ),
-    );
+      // Use the Cloudinary CDN URL directly from the upload response.
+      // This avoids an extra /files/:id/download redirect and makes
+      // Image.network work without auth headers.
+      final directUrl = (uploadResponse['url'] ?? '').toString();
 
-    return sent;
+      final raw = await _api.post(
+        ApiConstants.conversationMessages(conversationId),
+        data: {'mediaFileId': fileId},
+      );
+      if ((raw['status']?.toString() ?? '') == 'queued_offline' ||
+          (raw['id']?.toString() ?? '').isEmpty) {
+        final now = DateTime.now();
+        return ChatMessageModel(
+          id: 'queued-${now.millisecondsSinceEpoch}',
+          senderId: me,
+          senderName: 'You',
+          content: '[Image queued]',
+          timestamp: now,
+          isRead: true,
+          type: MessageType.image,
+          mediaFileId: fileId,
+          mediaUrl: directUrl.isNotEmpty ? directUrl : imagePath,
+          isPending: true,
+        );
+      }
+
+      // Merge the direct URL into the raw response so _mapMessage picks it up.
+      final enriched = Map<String, dynamic>.from(raw)
+        ..['_directMediaUrl'] = directUrl;
+      final sent = _mapMessage(enriched, me);
+
+      final existing = _messagesCache[conversationId] ?? const [];
+      final updated = [...existing, sent];
+      _messagesCache[conversationId] = updated;
+      _messagesFetchedAt[conversationId] = DateTime.now();
+      _conversationsFetchedAt = null;
+
+      final toCache = updated.length > 100
+          ? updated.sublist(updated.length - 100)
+          : updated;
+      unawaited(
+        _cacheService.write(
+          _messagesCacheKey(conversationId),
+          toCache.map((m) => m.toJson()).toList(),
+        ),
+      );
+      return sent;
+    } catch (e) {
+      if (e.toString().contains('queued_offline')) {
+        final now = DateTime.now();
+        await AppDatabase.instance.enqueueMutation(
+          path: '/_offline/chat-media-message',
+          method: 'POST',
+          body: {
+            'conversationId': conversationId,
+            'filePath': imagePath,
+          },
+          feature: 'chat',
+        );
+        return ChatMessageModel(
+          id: 'queued-${now.millisecondsSinceEpoch}',
+          senderId: me,
+          senderName: 'You',
+          content: '[Image queued]',
+          timestamp: now,
+          isRead: true,
+          type: MessageType.image,
+          mediaUrl: imagePath,
+          isPending: true,
+        );
+      }
+      rethrow;
+    }
   }
 
   @override

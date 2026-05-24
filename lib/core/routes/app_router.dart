@@ -60,6 +60,7 @@ import '../../features/shared/screens/theme_customization_screen.dart';
 import '../../features/shared/screens/route_not_found_screen.dart';
 import '../../features/shared/screens/global_search_screen.dart';
 import '../../features/shared/screens/sync_status_screen.dart';
+import '../../features/shared/screens/debug_screen.dart';
 
 class AppRouter {
   static Route<dynamic> onGenerateRoute(RouteSettings settings) {
@@ -218,6 +219,8 @@ class AppRouter {
         return MaterialPageRoute(builder: (_) => const GlobalSearchScreen());
       case RouteNames.syncStatus:
         return MaterialPageRoute(builder: (_) => const SyncStatusScreen());
+      case RouteNames.debug:
+        return MaterialPageRoute(builder: (_) => const DebugScreen());
 
       // ── Parent routes ──
       case RouteNames.parentHome:
