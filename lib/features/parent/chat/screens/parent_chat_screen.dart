@@ -11,6 +11,7 @@ import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../features/auth/services/auth_service.dart';
+import '../../../../core/database/app_database.dart';
 import 'parent_message_view_screen.dart';
 
 class ParentChatScreen extends StatefulWidget {
@@ -127,11 +128,31 @@ class _ParentChatScreenState extends State<ParentChatScreen>
       for (final conv in conversations) {
         SocketService().joinConversation(conv.id);
       }
+
+      // Pre-cache messages for offline access
+      _prefetchMessages(conversations.map((c) => c.id).toList());
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _error = userMessage(e);
         _loading = false;
+      });
+    }
+  }
+
+  void _prefetchMessages(List<String> ids) {
+    for (final cid in ids) {
+      AppDatabase.instance.getCachedMessages(cid, limit: 1).then((existing) {
+        if (existing.isNotEmpty) return;
+        ApiService()
+            .getConversationMessagesPaginated(cid, limit: 50)
+            .then((result) {
+              AppDatabase.instance.upsertMessages(
+                cid,
+                result.messages.whereType<Map<String, dynamic>>().toList(),
+              );
+            })
+            .catchError((_) {});
       });
     }
   }

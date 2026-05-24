@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/database/app_database.dart';
+import '../../../../core/services/api_service.dart';
+import '../../../../features/auth/services/auth_service.dart';
 import '../repositories/student_dashboard_repository.dart';
 import 'dashboard_state.dart';
 
@@ -39,11 +42,14 @@ class DashboardCubit extends Cubit<DashboardState> {
       final data = await _repository.fetchDashboardData();
       emit(DashboardState(status: DashboardStatus.loaded, data: data));
       _lastLoadedAt = DateTime.now();
+      unawaited(_prefetchOfflineData());
     } catch (e) {
-      emit(state.copyWith(
-        status: DashboardStatus.error,
-        errorMessage: e.toString(),
-      ));
+      emit(
+        state.copyWith(
+          status: DashboardStatus.error,
+          errorMessage: e.toString(),
+        ),
+      );
     }
   }
 
@@ -55,5 +61,32 @@ class DashboardCubit extends Cubit<DashboardState> {
         _lastLoadedAt = DateTime.now();
       }
     } catch (_) {} // keep showing cached data on network failure
+  }
+
+  Future<void> _prefetchOfflineData() async {
+    try {
+      final sid = AuthService().currentUser?.id;
+      if (sid == null || sid.isEmpty) return;
+
+      // Pre-cache attendance records
+      final cachedAt = await AppDatabase.instance.attendanceCachedAt(sid);
+      final stale =
+          cachedAt == null || DateTime.now().difference(cachedAt).inHours >= 4;
+      if (stale) {
+        final today = DateTime.now();
+        final dateStr =
+            '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+        final data = await ApiService().getStudentAttendanceByDay(sid, dateStr);
+        final records = (data['records'] as List<dynamic>? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .map((r) => {...r, 'sessionDate': dateStr})
+            .toList();
+        await AppDatabase.instance.upsertAttendanceRecords(
+          sid,
+          'student',
+          records,
+        );
+      }
+    } catch (_) {}
   }
 }

@@ -417,7 +417,7 @@ class _TeacherChatConversationScreenState
       // Persist to SQLite
       await AppDatabase.instance.upsertMessages(
         widget.conversationId,
-        raw.cast<Map<String, dynamic>>(),
+        raw.whereType<Map<String, dynamic>>().toList(),
       );
 
       // API returns newest-first; reverse for display (oldest at top)
@@ -437,13 +437,15 @@ class _TeacherChatConversationScreenState
       _markLastMessageRead();
     } catch (e) {
       if (!mounted) return;
-      // If we already showed cached messages, don't show error
       if (_messages.isEmpty) {
         setState(() {
-          _error = userMessage(e);
+          _error = e is NetworkException
+              ? 'You are offline. Open this chat while online at least once to enable offline viewing.'
+              : userMessage(e);
           _loading = false;
         });
       } else {
+        // Already showing cache — swallow network error silently
         setState(() => _loading = false);
       }
     }
@@ -567,10 +569,10 @@ class _TeacherChatConversationScreenState
           e.statusCode == 403 &&
           e.message.toLowerCase().contains('blocked');
 
-      if (!isBlockedError && text.isNotEmpty) {
+      if (!isBlockedError && (text.isNotEmpty || mediaFileId != null)) {
         // Queue the message for later delivery
         await AppDatabase.instance.enqueueMutation(
-          path: '/chat/conversations/${widget.conversationId}/messages',
+          path: '/conversations/${widget.conversationId}/messages',
           method: 'POST',
           body: {
             'text': text,
@@ -620,6 +622,8 @@ class _TeacherChatConversationScreenState
   // ── Media upload ──────────────────────────────────────────────────────────
 
   Future<void> _pickMedia(String source) async {
+    String? replyToId;
+    String? localPath;
     try {
       dynamic file;
       if (source == 'gallery') {
@@ -633,6 +637,16 @@ class _TeacherChatConversationScreenState
         }
       }
       if (file == null) return;
+
+      replyToId = _replyTo?.id;
+      if (file is XFile) {
+        localPath = file.path;
+      } else {
+        final dynamic rawPath = file.path;
+        if (rawPath is String && rawPath.isNotEmpty) {
+          localPath = rawPath;
+        }
+      }
 
       // Size check
       int? size;
@@ -696,6 +710,22 @@ class _TeacherChatConversationScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() => _uploading = false);
+
+      if (localPath != null && localPath.isNotEmpty) {
+        await AppDatabase.instance.enqueueMutation(
+          path: '/_offline/chat-media-message',
+          method: 'POST',
+          body: {
+            'conversationId': widget.conversationId,
+            'filePath': localPath,
+            if (replyToId != null) 'replyToId': replyToId,
+          },
+          feature: 'chat',
+        );
+        AppToast.error(context, 'Offline — media message queued');
+        return;
+      }
+
       AppToast.error(context, userMessage(e, fallback: 'Upload failed: '));
     }
   }

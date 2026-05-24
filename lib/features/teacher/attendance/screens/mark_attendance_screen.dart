@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/services/connectivity_service.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/theme/app_colors.dart';
 
@@ -137,30 +138,38 @@ class _MarkAttendanceScreenState extends State<MarkAttendanceScreen> {
     final online = await ConnectivityService.instance.isOnline;
 
     if (!online) {
-      // Save every mark as a draft in SQLite
+      // Save all marks as drafts and enqueue a single sync task.
+      final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      final marks = <Map<String, dynamic>>[];
+      final localIds = <String>[];
+
       for (final s in _students) {
         final sid = s['id'] as String;
         final status = _statusMap[sid] ?? 'present';
+        final localId = '${widget.classId}_${widget.sessionId}_$sid';
         await AppDatabase.instance.upsertAttendanceDraft(
-          localId: '${widget.classId}_${widget.sessionId}_$sid',
+          localId: localId,
           classId: widget.classId,
           sessionId: widget.sessionId,
           studentId: sid,
           status: status,
         );
-        // Also enqueue in SQLite sync_queue for automatic retry
-        await AppDatabase.instance.enqueueMutation(
-          path: '/attendance/mark',
-          method: 'POST',
-          body: {
-            'classId': widget.classId,
-            'sessionId': widget.sessionId,
-            'studentId': sid,
-            'status': status,
-          },
-          feature: 'attendance',
-        );
+        marks.add({'studentId': sid, 'status': status});
+        localIds.add(localId);
       }
+
+      await AppDatabase.instance.enqueueMutation(
+        path: '/_offline/attendance-session',
+        method: 'POST',
+        body: {
+          'classId': widget.classId,
+          'date': today,
+          'marks': marks,
+          'localIds': localIds,
+        },
+        feature: 'attendance',
+      );
+
       if (!mounted) return;
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context).showSnackBar(

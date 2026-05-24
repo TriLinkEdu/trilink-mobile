@@ -102,7 +102,7 @@ Future<void> initDependencies() async {
     ),
   );
   sl.registerLazySingleton<ConnectivityService>(
-    () => ConnectivityService(syncQueue: sl<SyncQueueService>())
+    () => ConnectivityService.instance
   );
   
   final themeNotifier = ThemeNotifier(sl<StorageService>());

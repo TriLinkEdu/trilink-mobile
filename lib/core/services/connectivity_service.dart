@@ -1,56 +1,58 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/foundation.dart';
-
-import '../widgets/offline_banner.dart';
-import 'sync_queue_service.dart';
 
 // ignore_for_file: invalid_use_of_visible_for_testing_member
 
-/// Monitors real network connectivity and:
-/// - Keeps [OfflineBanner.isOnline] in sync.
-/// - Flushes the [SyncQueueService] when connectivity is restored.
+/// Thin wrapper around connectivity_plus.
+/// Call [isOnline] anywhere; listen to [onConnected] to trigger sync.
 class ConnectivityService {
-  final SyncQueueService _syncQueue;
-  StreamSubscription<List<ConnectivityResult>>? _subscription;
-  bool _wasOffline = false;
+  ConnectivityService._();
+  static final ConnectivityService instance = ConnectivityService._();
 
-  ConnectivityService({required SyncQueueService syncQueue})
-      : _syncQueue = syncQueue;
+  final _connectivity = Connectivity();
+  final _onConnectedController = StreamController<void>.broadcast();
+  
+  // Debug/test overrides
+  bool _debugForceOffline = false;
+  bool? _isOnlineCached;
 
-  Future<void> init() async {
-    final results = await Connectivity().checkConnectivity();
-    handleResultsForTesting(results);
+  Stream<void> get onConnected => _onConnectedController.stream;
 
-    _subscription =
-        Connectivity().onConnectivityChanged.listen(handleResultsForTesting);
-  }
+  StreamSubscription<List<ConnectivityResult>>? _sub;
 
-  @visibleForTesting
-  void handleResultsForTesting(List<ConnectivityResult> results) {
-    final isOnline = results.any((r) => r != ConnectivityResult.none);
-
-    OfflineBanner.isOnline.value = isOnline;
-
-    if (isOnline && _wasOffline) {
-      if (kDebugMode) {
-        debugPrint('[ConnectivityService] Back online — flushing sync queue');
+  void init() {
+    _sub = _connectivity.onConnectivityChanged.listen((results) {
+      final online = results.any((r) => r != ConnectivityResult.none);
+      if (online && !_debugForceOffline) {
+        _onConnectedController.add(null);
       }
-      _syncQueue.flush();
-    }
-
-    if (kDebugMode) {
-      debugPrint(
-        '[ConnectivityService] ${isOnline ? "Online" : "Offline"} '
-        '(${results.map((r) => r.name).join(", ")})',
-      );
-    }
-
-    _wasOffline = !isOnline;
+    });
   }
 
   void dispose() {
-    _subscription?.cancel();
+    _sub?.cancel();
+    _onConnectedController.close();
+  }
+
+  Future<bool> get isOnline async {
+    if (_debugForceOffline) return false;
+    final results = await _connectivity.checkConnectivity();
+    return results.any((r) => r != ConnectivityResult.none);
+  }
+  
+  bool get isOnlineCached => _isOnlineCached ?? true;
+  
+  bool get debugForceOffline => _debugForceOffline;
+  
+  void debugSimulateOffline() {
+    _debugForceOffline = true;
+    _isOnlineCached = false;
+  }
+  
+  void debugSimulateReconnect() {
+    _debugForceOffline = false;
+    _isOnlineCached = true;
+    _onConnectedController.add(null);
   }
 }
