@@ -80,11 +80,13 @@ class SqliteSyncService {
             }
 
             await AppDatabase.instance.deleteMutation(id);
-            if (kDebugMode) debugPrint('SqliteSyncService: synced attendance session');
+            if (kDebugMode)
+              debugPrint('SqliteSyncService: synced attendance session');
           } else if (path == '/feedback/submit') {
             await dio.post(ApiConstants.feedback, data: body);
             await AppDatabase.instance.deleteMutation(id);
-            if (kDebugMode) debugPrint('SqliteSyncService: synced legacy feedback payload');
+            if (kDebugMode)
+              debugPrint('SqliteSyncService: synced legacy feedback payload');
           } else if (path == '/calendar/create') {
             final title = body?['title']?.toString() ?? '';
             final date = body?['date']?.toString() ?? '';
@@ -111,9 +113,14 @@ class SqliteSyncService {
               },
             );
             await AppDatabase.instance.deleteMutation(id);
-            if (kDebugMode) debugPrint('SqliteSyncService: synced legacy calendar create');
+            if (kDebugMode)
+              debugPrint('SqliteSyncService: synced legacy calendar create');
           } else if (path.startsWith('/calendar/')) {
-            final eventId = path.split('/').where((p) => p.isNotEmpty).toList().last;
+            final eventId = path
+                .split('/')
+                .where((p) => p.isNotEmpty)
+                .toList()
+                .last;
 
             if (eventId.isEmpty) {
               throw Exception('Missing calendar event id');
@@ -122,13 +129,11 @@ class SqliteSyncService {
             if (method.toUpperCase() == 'DELETE') {
               await dio.delete(ApiConstants.calendarEvent(eventId));
             } else {
-              await dio.patch(
-                ApiConstants.calendarEvent(eventId),
-                data: body,
-              );
+              await dio.patch(ApiConstants.calendarEvent(eventId), data: body);
             }
             await AppDatabase.instance.deleteMutation(id);
-            if (kDebugMode) debugPrint('SqliteSyncService: synced legacy calendar mutation');
+            if (kDebugMode)
+              debugPrint('SqliteSyncService: synced legacy calendar mutation');
           } else if (path == '/_offline/calendar-event') {
             final action = body?['action']?.toString() ?? '';
             final eventId = body?['eventId']?.toString() ?? '';
@@ -187,7 +192,8 @@ class SqliteSyncService {
             }
 
             await AppDatabase.instance.deleteMutation(id);
-            if (kDebugMode) debugPrint('SqliteSyncService: synced calendar event ($action)');
+            if (kDebugMode)
+              debugPrint('SqliteSyncService: synced calendar event ($action)');
           } else if (path == '/_offline/chat-media-message') {
             final conversationId = body?['conversationId']?.toString() ?? '';
             final filePath = body?['filePath']?.toString() ?? '';
@@ -202,10 +208,13 @@ class SqliteSyncService {
               data: FormData.fromMap({
                 'file': await MultipartFile.fromFile(filePath),
               }),
-              options: Options(headers: {'Content-Type': 'multipart/form-data'}),
+              options: Options(
+                headers: {'Content-Type': 'multipart/form-data'},
+              ),
             );
             final uploadData = uploadResponse.data as Map<String, dynamic>?;
-            final mediaFileId = uploadData?['fileId']?.toString() ??
+            final mediaFileId =
+                uploadData?['fileId']?.toString() ??
                 uploadData?['id']?.toString() ??
                 '';
             if (mediaFileId.isEmpty) {

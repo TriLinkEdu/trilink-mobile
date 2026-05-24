@@ -95,7 +95,7 @@ class RouteNames {
   // Shared
   static const String globalSearch = '/search';
   static const String syncStatus = '/settings/sync-status';
-    static const String debug = '/debug';
+  static const String debug = '/debug';
 
   // Parent
   static const String parentHome = '/parent/home';

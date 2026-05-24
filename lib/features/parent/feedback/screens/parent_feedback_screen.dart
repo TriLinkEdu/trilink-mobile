@@ -110,10 +110,10 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
     }
 
     setState(() => _sending = true);
-    
+
     // Check connectivity
     final online = await ConnectivityService.instance.isOnline;
-    
+
     final feedbackBody = {
       'category': _selectedCategory,
       'message': msg,
@@ -121,7 +121,7 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
       if (_selectedCategory == 'teacher' && _selectedTeacherId != null)
         'teacherId': _selectedTeacherId,
     };
-    
+
     if (!online) {
       // Offline: queue for later
       try {
@@ -148,7 +148,7 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
       }
       return;
     }
-    
+
     // Online: send immediately
     try {
       await ApiService().submitFeedback(feedbackBody);

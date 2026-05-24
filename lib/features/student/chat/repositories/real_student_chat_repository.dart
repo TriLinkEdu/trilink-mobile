@@ -461,10 +461,7 @@ class RealStudentChatRepository implements StudentChatRepository {
         await AppDatabase.instance.enqueueMutation(
           path: '/_offline/chat-media-message',
           method: 'POST',
-          body: {
-            'conversationId': conversationId,
-            'filePath': imagePath,
-          },
+          body: {'conversationId': conversationId, 'filePath': imagePath},
           feature: 'chat',
         );
         return ChatMessageModel(

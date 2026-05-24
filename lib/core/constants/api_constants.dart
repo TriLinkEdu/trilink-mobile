@@ -9,14 +9,14 @@ class ApiConstants {
     // API environment is selected at build time using:
     // --dart-define=API_ENV=production
     const env = String.fromEnvironment('API_ENV', defaultValue: 'local');
-        switch (env.toLowerCase()) {
-            case 'production':
-                return ApiEnvironment.production;
-            case 'production2':
-                return ApiEnvironment.production2;
-            default:
-                return ApiEnvironment.local;
-        }
+    switch (env.toLowerCase()) {
+      case 'production':
+        return ApiEnvironment.production;
+      case 'production2':
+        return ApiEnvironment.production2;
+      default:
+        return ApiEnvironment.local;
+    }
   }
 
   // Single switch point for data source mode.
@@ -58,26 +58,26 @@ class ApiConstants {
     );
     if (overrideUrl.isNotEmpty) return overrideUrl;
 
-        switch (environment) {
-            case ApiEnvironment.production:
-                return productionBaseUrl;
-            case ApiEnvironment.production2:
-                return production2BaseUrl;
-            case ApiEnvironment.local:
-                return localBaseUrl;
-        }
+    switch (environment) {
+      case ApiEnvironment.production:
+        return productionBaseUrl;
+      case ApiEnvironment.production2:
+        return production2BaseUrl;
+      case ApiEnvironment.local:
+        return localBaseUrl;
+    }
   }
 
-    static String get docsUrl {
-        switch (environment) {
-            case ApiEnvironment.production:
-                return productionDocsUrl;
-            case ApiEnvironment.production2:
-                return production2DocsUrl;
-            case ApiEnvironment.local:
-                return '$localBaseUrl/api-docs';
-        }
+  static String get docsUrl {
+    switch (environment) {
+      case ApiEnvironment.production:
+        return productionDocsUrl;
+      case ApiEnvironment.production2:
+        return production2DocsUrl;
+      case ApiEnvironment.local:
+        return '$localBaseUrl/api-docs';
     }
+  }
 
   // WebSocket base URL (no /api suffix — Socket.IO connects at root).
   // Keep https:// scheme: socket_io_client maps https:// → secure WebSocket
@@ -97,14 +97,14 @@ class ApiConstants {
     if (overrideUrl.isNotEmpty) {
       return overrideUrl;
     }
-        switch (environment) {
-            case ApiEnvironment.production:
-                return productionBaseUrl;
-            case ApiEnvironment.production2:
-                return production2BaseUrl;
-            case ApiEnvironment.local:
-                return localBaseUrl;
-        }
+    switch (environment) {
+      case ApiEnvironment.production:
+        return productionBaseUrl;
+      case ApiEnvironment.production2:
+        return production2BaseUrl;
+      case ApiEnvironment.local:
+        return localBaseUrl;
+    }
   }
 
   // Auth

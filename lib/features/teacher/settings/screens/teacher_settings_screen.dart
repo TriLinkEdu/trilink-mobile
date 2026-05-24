@@ -42,8 +42,9 @@ class _TeacherSettingsScreenState extends State<TeacherSettingsScreen> {
               AppSpacing.gapMd,
               Text(
                 'Text Size',
-                style: theme.textTheme.titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w600),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               AppSpacing.gapMd,
               ...options.map(
@@ -79,8 +80,9 @@ class _TeacherSettingsScreenState extends State<TeacherSettingsScreen> {
               AppSpacing.gapMd,
               Text(
                 'Font Family',
-                style: theme.textTheme.titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w600),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               AppSpacing.gapMd,
               ...options.map(
@@ -124,16 +126,19 @@ class _TeacherSettingsScreenState extends State<TeacherSettingsScreen> {
     if (shouldLogout != true || !mounted) return;
     await AuthService().logout();
     if (!mounted) return;
-    Navigator.of(context, rootNavigator: true)
-        .pushNamedAndRemoveUntil(RouteNames.login, (_) => false);
+    Navigator.of(
+      context,
+      rootNavigator: true,
+    ).pushNamedAndRemoveUntil(RouteNames.login, (_) => false);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final dividerColor =
-        theme.colorScheme.outlineVariant.withAlpha(isDark ? 120 : 170);
+    final dividerColor = theme.colorScheme.outlineVariant.withAlpha(
+      isDark ? 120 : 170,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -181,7 +186,9 @@ class _TeacherSettingsScreenState extends State<TeacherSettingsScreen> {
                   title: 'Theme & Appearance',
                   valueText: 'Customize',
                   onTap: () => Navigator.pushNamed(
-                      context, RouteNames.themeCustomization),
+                    context,
+                    RouteNames.themeCustomization,
+                  ),
                 ),
                 Divider(height: 1, color: dividerColor),
                 _AdaptiveActionTile(
@@ -296,8 +303,9 @@ class _AdaptiveToggleTile extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: theme.textTheme.bodyLarge
-                  ?.copyWith(fontWeight: FontWeight.w500),
+              style: theme.textTheme.bodyLarge?.copyWith(
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
           Switch.adaptive(value: value, onChanged: onChanged),
@@ -324,12 +332,10 @@ class _AdaptiveActionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ListTile(
-      leading:
-          Icon(icon, size: 20, color: theme.colorScheme.onSurfaceVariant),
+      leading: Icon(icon, size: 20, color: theme.colorScheme.onSurfaceVariant),
       title: Text(
         title,
-        style: theme.textTheme.bodyLarge
-            ?.copyWith(fontWeight: FontWeight.w500),
+        style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -342,8 +348,7 @@ class _AdaptiveActionTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 4),
-          Icon(Icons.chevron_right,
-              color: theme.colorScheme.onSurfaceVariant),
+          Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
         ],
       ),
       onTap: onTap,

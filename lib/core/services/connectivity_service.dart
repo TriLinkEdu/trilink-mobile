@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 
 /// Production-grade connectivity service with state caching and verification.
-/// 
+///
 /// Features:
 /// - Caches online/offline state to reduce repeated checks
 /// - Detects connectivity changes (WiFi/cellular/none)
@@ -68,12 +68,16 @@ class ConnectivityService {
   }
 
   /// Handle connectivity state changes
-  Future<void> _handleConnectivityChange(List<ConnectivityResult> results) async {
+  Future<void> _handleConnectivityChange(
+    List<ConnectivityResult> results,
+  ) async {
     final wasOnline = _cachedOnline;
     final hasConnectivity = results.any((r) => r != ConnectivityResult.none);
 
-    print('[Connectivity] Change detected: ${results.join(', ')} '
-        '(hasConnectivity: $hasConnectivity, wasOnline: $wasOnline)');
+    print(
+      '[Connectivity] Change detected: ${results.join(', ')} '
+      '(hasConnectivity: $hasConnectivity, wasOnline: $wasOnline)',
+    );
 
     _cachedOnline = hasConnectivity;
 

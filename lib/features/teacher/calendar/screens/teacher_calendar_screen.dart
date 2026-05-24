@@ -368,44 +368,53 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
                                       '${startTime.hour.toString().padLeft(2, '0')}:${startTime.minute.toString().padLeft(2, '0')}';
 
                                   // Check connectivity
-                                  final online = await ConnectivityService.instance.isOnline;
+                                  final online = await ConnectivityService
+                                      .instance
+                                      .isOnline;
                                   final eventBody = {
                                     'title': titleController.text.trim(),
                                     'date': dateStr,
                                     'time': timeStr,
                                     'type': selectedType.toLowerCase(),
-                                    'description': locationController.text.trim(),
+                                    'description': locationController.text
+                                        .trim(),
                                   };
 
                                   if (isEdit) {
                                     if (online) {
-                                      await ApiService()
-                                          .updateCalendarEvent(existing.id, eventBody);
-                                    } else {
-                                      await AppDatabase.instance.enqueueMutation(
-                                        path: '/_offline/calendar-event',
-                                        method: 'POST',
-                                        body: {
-                                          'action': 'update',
-                                          'eventId': existing.id,
-                                          ...eventBody,
-                                        },
-                                        feature: 'calendar',
+                                      await ApiService().updateCalendarEvent(
+                                        existing.id,
+                                        eventBody,
                                       );
+                                    } else {
+                                      await AppDatabase.instance
+                                          .enqueueMutation(
+                                            path: '/_offline/calendar-event',
+                                            method: 'POST',
+                                            body: {
+                                              'action': 'update',
+                                              'eventId': existing.id,
+                                              ...eventBody,
+                                            },
+                                            feature: 'calendar',
+                                          );
                                     }
                                   } else {
                                     if (online) {
-                                      await ApiService().createCalendarEvent(eventBody);
-                                    } else {
-                                      await AppDatabase.instance.enqueueMutation(
-                                        path: '/_offline/calendar-event',
-                                        method: 'POST',
-                                        body: {
-                                          'action': 'create',
-                                          ...eventBody,
-                                        },
-                                        feature: 'calendar',
+                                      await ApiService().createCalendarEvent(
+                                        eventBody,
                                       );
+                                    } else {
+                                      await AppDatabase.instance
+                                          .enqueueMutation(
+                                            path: '/_offline/calendar-event',
+                                            method: 'POST',
+                                            body: {
+                                              'action': 'create',
+                                              ...eventBody,
+                                            },
+                                            feature: 'calendar',
+                                          );
                                     }
                                   }
                                   if (!ctx.mounted) return;
@@ -483,7 +492,7 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
     try {
       // Check connectivity
       final online = await ConnectivityService.instance.isOnline;
-      
+
       if (online) {
         await ApiService().deleteCalendarEvent(event.id);
         _loadData();
@@ -492,10 +501,7 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
         await AppDatabase.instance.enqueueMutation(
           path: '/_offline/calendar-event',
           method: 'POST',
-          body: {
-            'action': 'delete',
-            'eventId': event.id,
-          },
+          body: {'action': 'delete', 'eventId': event.id},
           feature: 'calendar',
         );
         if (!mounted) return;
@@ -511,10 +517,7 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
         await AppDatabase.instance.enqueueMutation(
           path: '/_offline/calendar-event',
           method: 'POST',
-          body: {
-            'action': 'delete',
-            'eventId': event.id,
-          },
+          body: {'action': 'delete', 'eventId': event.id},
           feature: 'calendar',
         );
         if (!mounted) return;

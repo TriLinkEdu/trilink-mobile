@@ -126,20 +126,16 @@ class _DebugScreenState extends State<DebugScreen> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         title,
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
       ),
     );
   }
 
   Widget _infoCard({required String label, required String value}) {
     return Card(
-      child: ListTile(
-        dense: true,
-        title: Text(label),
-        subtitle: Text(value),
-      ),
+      child: ListTile(dense: true, title: Text(label), subtitle: Text(value)),
     );
   }
 
@@ -147,7 +143,9 @@ class _DebugScreenState extends State<DebugScreen> {
     return Card(
       child: ListTile(
         dense: true,
-        title: Text(row['path']?.toString() ?? row['student_id']?.toString() ?? '-'),
+        title: Text(
+          row['path']?.toString() ?? row['student_id']?.toString() ?? '-',
+        ),
         subtitle: Text(
           [
             if (row['method'] != null) 'Method: ${row['method']}',
@@ -210,12 +208,14 @@ class _DebugScreenState extends State<DebugScreen> {
             ),
             _infoCard(
               label: 'Cached Status',
-              value: ConnectivityService.instance.isOnlineCached ? '🟢 Online' : '🔴 Offline',
+              value: ConnectivityService.instance.isOnlineCached
+                  ? '🟢 Online'
+                  : '🔴 Offline',
             ),
             _infoCard(
               label: 'Debug Mode',
-              value: ConnectivityService.instance.debugForceOffline 
-                  ? '🧪 Simulated Offline' 
+              value: ConnectivityService.instance.debugForceOffline
+                  ? '🧪 Simulated Offline'
                   : '🟢 Normal (Real connectivity)',
             ),
             _infoCard(label: 'API base URL', value: ApiConstants.baseUrl),
@@ -227,9 +227,7 @@ class _DebugScreenState extends State<DebugScreen> {
               children: [
                 ElevatedButton.icon(
                   onPressed: _toggleSimulatedOffline,
-                  icon: Icon(
-                    _simulatedOffline ? Icons.wifi : Icons.wifi_off,
-                  ),
+                  icon: Icon(_simulatedOffline ? Icons.wifi : Icons.wifi_off),
                   label: Text(
                     _simulatedOffline ? 'Disable Offline' : 'Simulate Offline',
                   ),
