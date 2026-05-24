@@ -680,6 +680,12 @@ class ApiService {
         DummyData.studentPerformance(studentId),
       );
 
+  Future<Map<String, dynamic>> getStudentMastery(String studentId) =>
+      _tryOr(
+        () => _api.get(ApiConstants.studentMastery(studentId)),
+        <String, dynamic>{'classes': []},
+      );
+
   Future<Map<String, dynamic>> getStudentCompare(
     String studentId, {
     Map<String, dynamic>? params,
