@@ -5,6 +5,18 @@ import 'feature_flags.dart';
 import 'package:dio/dio.dart';
 import 'package:image_picker/image_picker.dart';
 
+class ConversationMessagesPage {
+  final List<dynamic> messages;
+  final bool hasMore;
+  final String? nextCursor;
+
+  const ConversationMessagesPage({
+    required this.messages,
+    required this.hasMore,
+    this.nextCursor,
+  });
+}
+
 /// Centralized service wrapping all backend API calls.
 /// Falls back to dummy data when the API is unreachable or returns errors.
 class ApiService {
@@ -66,6 +78,11 @@ class ApiService {
   Future<Map<String, dynamic>> getActiveAcademicYear() => _tryOr(
     () => _api.get(ApiConstants.activeAcademicYear),
     DummyData.activeAcademicYear,
+  );
+
+  Future<List<dynamic>> getAcademicYearTerms(String yearId) => _tryOr(
+    () => _api.getList('/academic-years/$yearId/terms'),
+    const [],
   );
 
   // ─── Class offerings ────────────────────────────────────
@@ -147,6 +164,20 @@ class ApiService {
   ) => _tryOr(
     () => _api.get(ApiConstants.attendanceClassReport(classOfferingId)),
     DummyData.classAttendanceReport,
+  );
+
+  Future<Map<String, dynamic>> getClassAttendanceAnalytics(
+    String classOfferingId,
+  ) => _tryOr(
+    () => _api.get(
+      '/reports/attendance/class/$classOfferingId/analytics',
+    ),
+    {'classOfferingId': classOfferingId, 'students': []},
+  );
+
+  Future<List<dynamic>> getMyAttendanceSessions() => _tryOr(
+    () => _api.getList('/attendance-sessions/my'),
+    const [],
   );
 
   // ─── Calendar ───────────────────────────────────────────
@@ -276,6 +307,103 @@ class ApiService {
     DummyData.examAttempts,
   );
 
+  Future<Map<String, dynamic>> createAssignment({
+    required String classOfferingId,
+    required String title,
+    required String submissionType,
+    required String deadline,
+    String? description,
+    num? maxScore,
+    String? termId,
+  }) => _tryOr(
+    () => _api.post(
+      '/assignments',
+      data: {
+        'classOfferingId': classOfferingId,
+        'title': title,
+        'submissionType': submissionType,
+        'deadline': deadline,
+        if (description != null) 'description': description,
+        if (maxScore != null) 'maxScore': maxScore,
+        if (termId != null) 'termId': termId,
+      },
+    ),
+    {
+      'classOfferingId': classOfferingId,
+      'title': title,
+      'submissionType': submissionType,
+      'deadline': deadline,
+      if (description != null) 'description': description,
+      if (maxScore != null) 'maxScore': maxScore,
+      if (termId != null) 'termId': termId,
+    },
+  );
+
+  Future<Map<String, dynamic>> updateAssignment(
+    String assignmentId,
+    Map<String, dynamic> data,
+  ) => _tryOr(
+    () => _api.patch(ApiConstants.assignmentById(assignmentId), data: data),
+    {'id': assignmentId, ...data},
+  );
+
+  Future<void> deleteAssignment(String assignmentId) async {
+    await _tryOr(() async {
+      await _api.delete(ApiConstants.assignmentById(assignmentId));
+      return true;
+    }, true);
+  }
+
+  Future<void> publishAssignment(String assignmentId) async {
+    await _tryOr(() async {
+      await _api.post('${ApiConstants.assignmentById(assignmentId)}/publish');
+      return true;
+    }, true);
+  }
+
+  Future<void> unpublishAssignment(String assignmentId) async {
+    await _tryOr(() async {
+      await _api.post('${ApiConstants.assignmentById(assignmentId)}/unpublish');
+      return true;
+    }, true);
+  }
+
+  Future<List<dynamic>> getAssignmentSubmissions(String assignmentId) =>
+      _tryOr(
+        () => _api.getList('/assignments/$assignmentId/submissions'),
+        const [],
+      );
+
+  Future<void> gradeSubmission(
+    String submissionId, {
+    num? score,
+    String? feedback,
+  }) async {
+    await _tryOr(() async {
+      await _api.post(
+        '/assignments/submissions/$submissionId/grade',
+        data: {
+          if (score != null) 'score': score,
+          if (feedback != null) 'feedback': feedback,
+        },
+      );
+      return true;
+    }, true);
+  }
+
+  Future<void> releaseSubmission(String submissionId) async {
+    await _tryOr(() async {
+      await _api.post('/assignments/submissions/$submissionId/release');
+      return true;
+    }, true);
+  }
+
+  Future<Map<String, dynamic>> releaseAllSubmissions(String assignmentId) =>
+      _tryOr(
+        () => _api.post('/assignments/$assignmentId/submissions/release-all'),
+        {'released': 0},
+      );
+
   // ─── Questions bank ─────────────────────────────────────
   Future<List<dynamic>> getQuestions({String? subjectId}) => _tryOr(
     () => _api.getList(
@@ -322,6 +450,26 @@ class ApiService {
     () => _api.getList(ApiConstants.notifications),
     DummyData.notifications,
   );
+
+  Future<void> broadcastNotification({
+    required String title,
+    required String body,
+    required String audience,
+    String? classOfferingId,
+  }) async {
+    await _tryOr(() async {
+      await _api.post(
+        '/notifications/broadcast',
+        data: {
+          'title': title,
+          'body': body,
+          'audience': audience,
+          if (classOfferingId != null) 'classOfferingId': classOfferingId,
+        },
+      );
+      return true;
+    }, true);
+  }
 
   Future<void> markNotificationRead(String id) async {
     await _tryOr(() async {
@@ -383,10 +531,21 @@ class ApiService {
     ),
   );
 
-  Future<List<dynamic>> getMessages(String conversationId) => _tryOr(
-    () => _api.getList(ApiConstants.conversationMessages(conversationId)),
-    DummyData.messages(conversationId),
-  );
+  Future<ConversationMessagesPage> getMessages(String conversationId) =>
+      _tryOr(() async {
+        final response = await _api.get(
+          ApiConstants.conversationMessages(conversationId),
+        );
+        final rawMessages = response['messages'] ?? response['data'];
+        final List<dynamic> messages = rawMessages is List
+          ? List<dynamic>.from(rawMessages)
+            : <dynamic>[];
+        return ConversationMessagesPage(
+          messages: messages,
+          hasMore: response['hasMore'] as bool? ?? false,
+          nextCursor: response['nextCursor'] as String?,
+        );
+      }, const ConversationMessagesPage(messages: [], hasMore: false));
 
   Future<Map<String, dynamic>> sendMessage(
     String conversationId,
@@ -543,6 +702,11 @@ class ApiService {
     DummyData.studentProfile(userId),
   );
 
+  Future<Map<String, dynamic>> getMyHomeroomClass() => _tryOr(
+    () => _api.get('/homeroom/my-class'),
+    const {'assignment': null, 'students': []},
+  );
+
   // ─── Gamification ──────────────────────────────────────
   Future<List<dynamic>> getLeaderboard() =>
       _tryOr(() => _api.getList(ApiConstants.gamificationLeaderboard), []);
@@ -559,6 +723,52 @@ class ApiService {
   Future<Map<String, dynamic>> getAiLearningPath(String studentId) => _tryOr(
     () => _api.get(ApiConstants.aiLearningPath(studentId)),
     {'learningPath': []},
+  );
+
+  Future<Map<String, dynamic>> getStudentTermReportCard(
+    String studentId,
+    String termId,
+  ) => _tryOr(
+    () => _api.get('/report-cards/student/$studentId/term/$termId'),
+    {'subjects': [], 'attendance': {}, 'homeroomRemark': {}},
+  );
+
+  Future<Map<String, dynamic>> getStudentYearlyReportCard(
+    String studentId,
+    String academicYearId,
+  ) => _tryOr(
+    () => _api.get('/report-cards/student/$studentId/academic-year/$academicYearId'),
+    {'terms': []},
+  );
+
+  Future<Map<String, dynamic>> getAiWeeklySummary(String studentId) => _tryOr(
+    () => _api.get('/ai/weekly-summary/$studentId'),
+    {'overall_mastery': null, 'summary': ''},
+  );
+
+  Future<Map<String, dynamic>> getAiEngagement(String studentId) => _tryOr(
+    () => _api.get('/ai/engagement/$studentId'),
+    {'total_sessions': 0, 'total_assessments': 0},
+  );
+
+  Future<Map<String, dynamic>> getChildUpcoming(String studentId) => _tryOr(
+    () => _api.get('/parent-students/children/$studentId/upcoming'),
+    {'summary': {}, 'exams': [], 'assignments': []},
+  );
+
+  Future<dynamic> globalSearch(String query) => _tryOr(
+    () => _api.get('/search', queryParameters: {'q': query}),
+    const {'users': [], 'classOfferings': [], 'subjects': []},
+  );
+
+  Future<Map<String, dynamic>> getStudentSyncStatus() => _tryOr(
+    () => _api.get(ApiConstants.studentSyncStatus),
+    {'items': []},
+  );
+
+  Future<Map<String, dynamic>> triggerStudentSync() => _tryOr(
+    () => _api.post(ApiConstants.studentSyncTrigger),
+    {'items': []},
   );
 
   // ═══════════════════════════════════════════════════════
@@ -970,20 +1180,28 @@ class ApiService {
 
   /// Get messages from a conversation with cursor pagination.
   /// Backend: GET /conversations/:id/messages?before=<cursor>&limit=<n>
-  Future<List<dynamic>> getConversationMessagesPaginated(
+  Future<ConversationMessagesPage> getConversationMessagesPaginated(
     String conversationId, {
     String? before,
     int limit = 50,
-  }) => _tryOr(
-    () => _api.getList(
+  }) => _tryOr(() async {
+    final response = await _api.get(
       '/conversations/$conversationId/messages',
       queryParameters: {
         'limit': limit.toString(),
         if (before != null) 'before': before,
       },
-    ),
-    [],
-  );
+    );
+    final rawMessages = response['messages'] ?? response['data'];
+    final List<dynamic> messages = rawMessages is List
+      ? List<dynamic>.from(rawMessages)
+        : <dynamic>[];
+    return ConversationMessagesPage(
+      messages: messages,
+      hasMore: response['hasMore'] as bool? ?? false,
+      nextCursor: response['nextCursor'] as String?,
+    );
+  }, const ConversationMessagesPage(messages: [], hasMore: false));
 
   /// Mark a specific message as read.
   /// Backend: POST /conversations/:id/messages/:msgId/read
@@ -1077,6 +1295,95 @@ class ApiService {
     },
     {'classOfferingId': classOfferingId, 'groups': []},
   );
+
+  Future<Map<String, dynamic>> createGradesBulk({
+    required String classOfferingId,
+    required String title,
+    required String type,
+    required num maxScore,
+    required List<Map<String, dynamic>> entries,
+    required String termId,
+    String? note,
+  }) => _tryOr(
+    () => _api.post(
+      '/grades/bulk',
+      data: {
+        'classOfferingId': classOfferingId,
+        'title': title,
+        'type': type,
+        'maxScore': maxScore,
+        'entries': entries,
+        'termId': termId,
+        if (note != null && note.isNotEmpty) 'note': note,
+      },
+    ),
+    {
+      'classOfferingId': classOfferingId,
+      'title': title,
+      'type': type,
+      'maxScore': maxScore,
+      'entries': entries,
+      'termId': termId,
+      if (note != null && note.isNotEmpty) 'note': note,
+    },
+  );
+
+  Future<Map<String, dynamic>> getClassTermReportCard({
+    required String gradeId,
+    required String sectionId,
+    required String termId,
+  }) => _tryOr(
+    () => _api.get(
+      '/report-cards/class/$gradeId/$sectionId/term/$termId',
+    ),
+    {'students': []},
+  );
+
+  Future<void> releaseGradesGroup({
+    required String classOfferingId,
+    required String title,
+  }) async {
+    await _tryOr(() async {
+      await _api.post(
+        '/grades/class/$classOfferingId/groups/release',
+        data: {'title': title},
+      );
+      return true;
+    }, true);
+  }
+
+  Future<void> deleteGradesGroup({
+    required String classOfferingId,
+    required String title,
+  }) async {
+    await _tryOr(() async {
+      await _api.delete(
+        '/grades/class/$classOfferingId/groups',
+        data: {'title': title},
+      );
+      return true;
+    }, true);
+  }
+
+  Future<void> submitRemark({
+    required String studentId,
+    required String termId,
+    String? remark,
+    String? conductGrade,
+  }) async {
+    await _tryOr(() async {
+      await _api.post(
+        '/report-cards/remarks',
+        data: {
+          'studentId': studentId,
+          'termId': termId,
+          if (remark != null) 'remark': remark,
+          if (conductGrade != null) 'conductGrade': conductGrade,
+        },
+      );
+      return true;
+    }, true);
+  }
 }
 
 
