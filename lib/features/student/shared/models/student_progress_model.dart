@@ -14,12 +14,18 @@ class StudentProgressModel {
   });
 
   factory StudentProgressModel.fromJson(Map<String, dynamic> json) {
+    int readInt(dynamic value, int fallback) {
+      if (value is int) return value;
+      if (value is num) return value.toInt();
+      return int.tryParse(value?.toString() ?? '') ?? fallback;
+    }
+
     return StudentProgressModel(
-      currentStreak: json['currentStreak'] as int,
-      longestStreak: json['longestStreak'] as int,
-      totalXp: json['totalXp'] as int,
-      level: json['level'] as int,
-      levelTitle: json['levelTitle'] as String,
+      currentStreak: readInt(json['currentStreak'], 0),
+      longestStreak: readInt(json['longestStreak'], 0),
+      totalXp: readInt(json['totalXp'], 0),
+      level: readInt(json['level'], 1),
+      levelTitle: (json['levelTitle'] ?? 'Starter').toString(),
     );
   }
 

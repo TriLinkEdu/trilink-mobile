@@ -22,8 +22,19 @@ void main() async {
   );
   runApp(const App());
 
-  // Record cold start time after first frame
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    sl<TelemetryService>().logColdStartComplete();
-  });
+    // Record cold start time after first frame
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      sl<TelemetryService>().logColdStartComplete();
+    });
+  } catch (e, stackTrace) {
+    print('✗ Error during app initialization: $e');
+    print('Stacktrace: $stackTrace');
+    runApp(MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: Text('Initialization Error:\n$e'),
+        ),
+      ),
+    ));
+  }
 }
