@@ -11,7 +11,6 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
   final StudentChatRepository _repository;
   final ChatSocketService _socket;
   final String conversationId;
-  DateTime? _lastLoadedAt;
   bool _socketJoined = false;
 
   ChatConversationCubit(this._repository, this._socket, this.conversationId)
@@ -29,7 +28,6 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
           members: state.members,
           hasReachedMax: cached.length < 50,
         ));
-        _lastLoadedAt = DateTime.now();
         _joinSocket();
         _socket.markRead(conversationId, cached.last.id);
       }
@@ -50,7 +48,6 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
         members: state.members,
         hasReachedMax: cached.length < 50,
       ));
-      _lastLoadedAt = DateTime.now();
       _joinSocket();
       _socket.markRead(conversationId, cached.last.id);
     } else if (showLoading) {
@@ -71,7 +68,6 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
           members: state.members,
           hasReachedMax: merged.length < 50,
         ));
-        _lastLoadedAt = DateTime.now();
         _joinSocket();
         if (merged.isNotEmpty) _socket.markRead(conversationId, merged.last.id);
       }
@@ -137,7 +133,6 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
           messages: state.messages.map((m) => m.id == tempId ? sentMessage : m).toList(),
         ));
       }
-      _lastLoadedAt = DateTime.now();
       if (replyToId != null) emit(state.copyWith(replyingTo: null));
     } catch (e) {
       emit(state.copyWith(
@@ -156,7 +151,6 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
         status: ConversationStatus.loaded,
         messages: [...state.messages, sentMessage],
       ));
-      _lastLoadedAt = DateTime.now();
     } catch (e) {
       emit(state.copyWith(errorMessage: 'Unable to send image.'));
       rethrow;
@@ -170,7 +164,6 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
         status: ConversationStatus.loaded,
         messages: [...state.messages, sentMessage],
       ));
-      _lastLoadedAt = DateTime.now();
     } catch (e) {
       emit(state.copyWith(errorMessage: 'Unable to send file.'));
       rethrow;
@@ -266,7 +259,6 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
           members: state.members,
           hasReachedMax: merged.length < 50,
         ));
-        _lastLoadedAt = DateTime.now();
         _joinSocket();
         if (merged.isNotEmpty) _socket.markRead(conversationId, merged.last.id);
       }

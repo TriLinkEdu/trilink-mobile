@@ -10,7 +10,6 @@ class ChatCubit extends Cubit<ChatState> {
   final StudentChatRepository _repository;
   final ChatSocketService _socket;
   bool _socketSubscribed = false;
-  DateTime? _lastLoadedAt;
 
   ChatCubit(this._repository, this._socket)
       : super(const ChatState(
@@ -47,7 +46,6 @@ class ChatCubit extends Cubit<ChatState> {
       final conversations = await _repository.fetchConversations();
       if (!isClosed) {
         emit(ChatState(status: ChatStatus.loaded, conversations: conversations));
-        _lastLoadedAt = DateTime.now();
         _subscribeSocket();
       }
     } catch (e) {
@@ -66,7 +64,6 @@ class ChatCubit extends Cubit<ChatState> {
       final conversations = await _repository.fetchConversations();
       if (!isClosed) {
         emit(ChatState(status: ChatStatus.loaded, conversations: conversations));
-        _lastLoadedAt = DateTime.now();
         _subscribeSocket();
       }
     } catch (_) {}

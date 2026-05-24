@@ -29,7 +29,7 @@ class RealStudentAnnouncementsRepository
     final userId = await _currentUserId();
     _restoreCache(userId);
     if (_cache != null && _fetchedAt != null) {
-      final age = DateTime.now().difference(_fetchedAt!);
+      final _age = DateTime.now().difference(_fetchedAt!);
       // Return in-memory cache if available (no TTL check)
     }
 

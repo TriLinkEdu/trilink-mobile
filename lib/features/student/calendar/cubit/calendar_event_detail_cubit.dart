@@ -7,7 +7,6 @@ export 'calendar_event_detail_state.dart';
 class CalendarEventDetailCubit extends Cubit<CalendarEventDetailState> {
   final StudentCalendarRepository _repository;
   final String eventId;
-  DateTime? _lastLoadedAt;
 
 
   CalendarEventDetailCubit(this._repository, this.eventId)
@@ -46,7 +45,6 @@ class CalendarEventDetailCubit extends Cubit<CalendarEventDetailState> {
           event: event,
           errorMessage: null,
         ));
-        _lastLoadedAt = DateTime.now();
       }
     } catch (_) {}
   }

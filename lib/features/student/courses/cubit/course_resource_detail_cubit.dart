@@ -7,7 +7,6 @@ export 'course_resource_detail_state.dart';
 class CourseResourceDetailCubit extends Cubit<CourseResourceDetailState> {
   final StudentCoursesRepository _repository;
   final String resourceId;
-  DateTime? _lastLoadedAt;
 
 
   CourseResourceDetailCubit(this._repository, this.resourceId)
@@ -46,7 +45,6 @@ class CourseResourceDetailCubit extends Cubit<CourseResourceDetailState> {
           resource: resource,
           errorMessage: null,
         ));
-        _lastLoadedAt = DateTime.now();
       }
     } catch (_) {}
   }

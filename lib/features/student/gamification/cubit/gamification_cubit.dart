@@ -4,7 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../exams/models/exam_model.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/services/storage_service.dart';
-import '../models/gamification_models.dart';
 import '../repositories/student_gamification_repository.dart';
 import 'gamification_state.dart';
 

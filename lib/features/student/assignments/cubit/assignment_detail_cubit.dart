@@ -7,7 +7,6 @@ export 'assignment_detail_state.dart';
 class AssignmentDetailCubit extends Cubit<AssignmentDetailState> {
   final StudentAssignmentsRepository _repository;
   final String assignmentId;
-  DateTime? _lastLoadedAt;
 
 
   AssignmentDetailCubit(this._repository, this.assignmentId)
@@ -46,7 +45,6 @@ class AssignmentDetailCubit extends Cubit<AssignmentDetailState> {
           assignment: assignment,
           errorMessage: null,
         ));
-        _lastLoadedAt = DateTime.now();
       }
     } catch (_) {}
   }

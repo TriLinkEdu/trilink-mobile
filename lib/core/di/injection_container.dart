@@ -258,12 +258,8 @@ Future<void> initDependencies() async {
     () {
       if (!useRealStudentData) return MockStudentAiAssistantRepository();
 
-      // Get current user ID from AuthCubit
-      final authCubit = sl<AuthCubit>();
-      final userId = authCubit.state.user?.id ?? '';
-
       return RealStudentAiAssistantRepository(
-        studentId: userId,
+        getStudentId: () => sl<AuthCubit>().state.user?.id ?? '',
         cacheService: sl<LocalCacheService>(),
       );
     },

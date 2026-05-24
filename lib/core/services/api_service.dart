@@ -556,11 +556,6 @@ class ApiService {
       });
 
   // ─── AI ─────────────────────────────────────────────────
-  Future<Map<String, dynamic>> getAiRecommendations(String studentId) => _tryOr(
-    () => _api.get(ApiConstants.aiRecommendations(studentId)),
-    {'recommendations': []},
-  );
-
   Future<Map<String, dynamic>> getAiLearningPath(String studentId) => _tryOr(
     () => _api.get(ApiConstants.aiLearningPath(studentId)),
     {'learningPath': []},
@@ -830,4 +825,258 @@ class ApiService {
     ),
     [],
   );
+
+  /// Get conversation members
+  Future<List<dynamic>> getConversationMembers(String conversationId) => _tryOr(
+    () => _api.getList(ApiConstants.conversationMembers(conversationId)),
+    [],
+  );
+
+  /// Get conversation media
+  Future<List<dynamic>> getConversationMedia(String conversationId) => _tryOr(
+    () => _api.getList(ApiConstants.conversationMedia(conversationId)),
+    [],
+  );
+
+  /// Block a user
+  Future<void> blockUser(String userId) async {
+    await _tryOr(() async {
+      await _api.post(ApiConstants.blockUser(userId));
+      return true;
+    }, true);
+  }
+
+  /// Unblock a user
+  Future<void> unblockUser(String userId) async {
+    await _tryOr(() async {
+      await _api.post(ApiConstants.unblockUser(userId));
+      return true;
+    }, true);
+  }
+
+  /// Get child dashboard summary
+  Future<Map<String, dynamic>> getChildDashboard(String studentId) => getChildSummary(studentId);
+
+  /// Get blocked users list
+  Future<List<dynamic>> getBlockedUsers() => _tryOr(
+    () => _api.getList('/blocked-users'),
+    [],
+  );
+
+  /// Get AI at-risk students for a subject
+  Future<List<dynamic>> getAiAtRiskStudents(String subjectId) => _tryOr(
+    () => _api.getList('/ai/analytics/subject/$subjectId/at-risk'),
+    [],
+  );
+
+  /// Get AI recommendations for a student
+  Future<Map<String, dynamic>> getAiRecommendations(
+    String studentId, {
+    String? subjectId,
+    int? limit,
+  }) => _tryOr(
+    () async {
+      final response = await _api.get(
+        '/ai/students/$studentId/recommendations',
+        queryParameters: {
+          if (subjectId != null) 'subjectId': subjectId,
+          if (limit != null) 'limit': limit.toString(),
+        },
+      );
+      return Map<String, dynamic>.from(response);
+    },
+    {'recommendations': [], 'resources': []},
+  );
+
+  /// Get AI topic class performance for a subject
+  Future<List<dynamic>> getAiClassPerformance(String subjectId) => _tryOr(
+    () => _api.getList('/ai/analytics/subject/$subjectId/class-performance'),
+    [],
+  );
+
+  /// Send prompt to AI feedback assistant
+  Future<Map<String, dynamic>> postAiFeedbackAssistant(
+    String contextText,
+    String audience,
+  ) => _tryOr(
+    () async {
+      final response = await _api.post(
+        '/ai/feedback-assistant',
+        data: {
+          'context': contextText,
+          'audience': audience,
+        },
+      );
+      return Map<String, dynamic>.from(response);
+    },
+    {
+      'draft': 'This is a mock draft context response.',
+      'response': 'This is a mock draft context response.'
+    },
+  );
+
+  /// Delete an announcement
+  Future<void> deleteAnnouncement(String id) async {
+    await _tryOr(() async {
+      await _api.delete('/announcements/$id');
+      return true;
+    }, true);
+  }
+
+  /// Delete a calendar event
+  Future<void> deleteCalendarEvent(String id) async {
+    await _tryOr(() async {
+      await _api.delete('/calendar-events/$id');
+      return true;
+    }, true);
+  }
+
+  /// Add member to conversation
+  Future<void> addConversationMember(String conversationId, String userId) async {
+    await _tryOr(() async {
+      await _api.post(
+        '/conversations/$conversationId/members',
+        data: {
+          'userIds': [userId],
+        },
+      );
+      return true;
+    }, true);
+  }
+
+  /// Remove member from conversation
+  Future<void> removeConversationMember(String conversationId, String userId) async {
+    await _tryOr(() async {
+      await _api.delete('/conversations/$conversationId/members/$userId');
+      return true;
+    }, true);
+  }
+
+  // ─── Chat: Presence & Paginated messages ────────────────────────────────
+
+  /// Get online presence for a list of users.
+  /// Backend: GET /users/presence?userIds=id1,id2,...
+  Future<Map<String, dynamic>> getUserPresence(List<String> userIds) => _tryOr(
+    () async {
+      final csv = userIds.join(',');
+      final response = await _api.get(
+        '/users/presence',
+        queryParameters: {'userIds': csv},
+      );
+      return Map<String, dynamic>.from(response);
+    },
+    {for (final id in userIds) id: {'isOnline': false, 'lastSeenAt': null}},
+  );
+
+  /// Get messages from a conversation with cursor pagination.
+  /// Backend: GET /conversations/:id/messages?before=<cursor>&limit=<n>
+  Future<List<dynamic>> getConversationMessagesPaginated(
+    String conversationId, {
+    String? before,
+    int limit = 50,
+  }) => _tryOr(
+    () => _api.getList(
+      '/conversations/$conversationId/messages',
+      queryParameters: {
+        'limit': limit.toString(),
+        if (before != null) 'before': before,
+      },
+    ),
+    [],
+  );
+
+  /// Mark a specific message as read.
+  /// Backend: POST /conversations/:id/messages/:msgId/read
+  Future<void> markMessageRead(String conversationId, String messageId) async {
+    await _tryOr(() async {
+      await _api.post('/conversations/$conversationId/messages/$messageId/read');
+      return true;
+    }, true);
+  }
+
+  /// Toggle an emoji reaction on a message.
+  /// Backend: POST /conversations/:id/messages/:msgId/reactions  { emoji }
+  Future<void> toggleReaction(
+    String conversationId,
+    String messageId,
+    String emoji,
+  ) async {
+    await _tryOr(() async {
+      await _api.post(
+        '/conversations/$conversationId/messages/$messageId/reactions',
+        data: {'emoji': emoji},
+      );
+      return true;
+    }, true);
+  }
+
+  /// Edit the text of a message the current user sent.
+  /// Backend: PATCH /conversations/:id/messages/:msgId  { text }
+  Future<void> editMessage(
+    String conversationId,
+    String messageId,
+    String newText,
+  ) async {
+    await _tryOr(() async {
+      await _api.patch(
+        '/conversations/$conversationId/messages/$messageId',
+        data: {'text': newText},
+      );
+      return true;
+    }, true);
+  }
+
+  /// Delete a message (soft-delete by the sender).
+  /// Backend: DELETE /conversations/:id/messages/:msgId
+  Future<void> deleteMessage(String conversationId, String messageId) async {
+    await _tryOr(() async {
+      await _api.delete('/conversations/$conversationId/messages/$messageId');
+      return true;
+    }, true);
+  }
+
+  // ─── Teacher: Assignments & Feedback & Grades ───────────────────────────
+
+  /// List all assignments created by the authenticated teacher.
+  /// Backend: GET /assignments/teacher/mine
+  Future<List<dynamic>> getTeacherAssignments({
+    String? classOfferingId,
+    String? termId,
+  }) => _tryOr(
+    () => _api.getList(
+      '/assignments/teacher/mine',
+      queryParameters: {
+        if (classOfferingId != null) 'classOfferingId': classOfferingId,
+        if (termId != null) 'termId': termId,
+      },
+    ),
+    [],
+  );
+
+  /// List feedback directed at the authenticated teacher.
+  /// Backend: GET /feedback/for-teacher
+  Future<List<dynamic>> getTeacherFeedback() => _tryOr(
+    () => _api.getList('/feedback/for-teacher'),
+    [],
+  );
+
+  /// Get all grade entries for a class offering, grouped by assessment title.
+  /// Backend: GET /grades/class/:classOfferingId
+  Future<Map<String, dynamic>> getClassGrades(
+    String classOfferingId, {
+    String? termId,
+  }) => _tryOr(
+    () async {
+      final response = await _api.get(
+        '/grades/class/$classOfferingId',
+        queryParameters: {
+          if (termId != null) 'termId': termId,
+        },
+      );
+      return Map<String, dynamic>.from(response);
+    },
+    {'classOfferingId': classOfferingId, 'groups': []},
+  );
 }
+
+

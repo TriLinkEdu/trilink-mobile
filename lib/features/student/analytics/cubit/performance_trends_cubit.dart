@@ -6,7 +6,6 @@ import 'performance_trends_state.dart';
 
 class PerformanceTrendsCubit extends Cubit<PerformanceTrendsState> {
   final StudentAnalyticsRepository _repository;
-  DateTime? _lastLoadedAt;
 
   // No TTL - rely on cache-first loading with background refresh
 
@@ -46,7 +45,6 @@ class PerformanceTrendsCubit extends Cubit<PerformanceTrendsState> {
           errorMessage: null,
         ),
       );
-      _lastLoadedAt = DateTime.now();
     } catch (_) {
       emit(
         state.copyWith(
@@ -66,7 +64,6 @@ class PerformanceTrendsCubit extends Cubit<PerformanceTrendsState> {
           trends: trends,
           errorMessage: null,
         ));
-        _lastLoadedAt = DateTime.now();
       }
     } catch (_) {}
   }

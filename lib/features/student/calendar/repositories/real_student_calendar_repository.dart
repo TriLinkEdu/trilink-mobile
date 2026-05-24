@@ -33,7 +33,7 @@ class RealStudentCalendarRepository implements StudentCalendarRepository {
     final cached = _cacheByKey[cacheKey];
     final fetchedAt = _fetchedAtByKey[cacheKey];
     if (cached != null && fetchedAt != null) {
-      final age = DateTime.now().difference(fetchedAt);
+      final _age = DateTime.now().difference(fetchedAt);
       // Return in-memory cache if available (no TTL check)
     }
 

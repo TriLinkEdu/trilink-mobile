@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../../core/services/chat_socket_service.dart';
 import '../../../../core/routes/route_names.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -29,7 +30,10 @@ class StudentChatScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) => ChatCubit(sl<StudentChatRepository>())..loadIfNeeded(),
+      create: (_) => ChatCubit(
+        sl<StudentChatRepository>(),
+        sl<ChatSocketService>(),
+      )..loadIfNeeded(),
       child: const _ChatView(),
     );
   }

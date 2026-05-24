@@ -117,8 +117,11 @@ class ApiClient {
       _telemetry?.recordNetworkHit(err.requestOptions.path, duration);
     }
 
-    // Queue failed mutations (Optimistic UI)
-    if (_isNetworkError(err) && _isMutation(err.requestOptions.method)) {
+    // Queue failed mutations for offline sync (Optimistic UI).
+    // IMPORTANT: Exclude real-time endpoints (AI chat, auth) that require
+    // a live server response — they must NOT be silently resolved as success.
+    final isRealTimeEndpoint = _isRealTimeOnlyPath(err.requestOptions.path);
+    if (_isNetworkError(err) && _isMutation(err.requestOptions.method) && !isRealTimeEndpoint) {
       await _syncQueue?.enqueue(
         path: err.requestOptions.path,
         method: err.requestOptions.method,
@@ -149,6 +152,16 @@ class ApiClient {
   bool _isMutation(String method) {
     final m = method.toUpperCase();
     return m == 'POST' || m == 'PUT' || m == 'PATCH' || m == 'DELETE';
+  }
+
+  /// Paths that require a real-time server response and must NEVER be resolved
+  /// as a fake offline-queue success. Failures on these paths must propagate
+  /// as actual errors so the UI can show the correct error state.
+  bool _isRealTimeOnlyPath(String path) {
+    return path.contains('/ai/') ||
+           path.contains('/auth/') ||
+           path.contains('/login') ||
+           path.contains('/refresh');
   }
 
   Future<Map<String, dynamic>> get(

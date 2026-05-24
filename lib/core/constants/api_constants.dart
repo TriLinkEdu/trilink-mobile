@@ -30,7 +30,11 @@ class ApiConstants {
 
     if (kIsWeb) return 'http://localhost:4000/api';
     if (defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:4000/api';
+      // 10.0.2.2 only works on the Android EMULATOR.
+      // On a PHYSICAL device, use the LAN IP of the dev machine.
+      // Override at build time:  --dart-define=API_LOCAL_HOST=<your-LAN-IP>
+      // Default fallback for physical devices on the 192.168.100.x subnet:
+      return 'http://192.168.100.102:4000/api';
     }
     return 'http://localhost:4000/api';
   }
@@ -153,6 +157,7 @@ class ApiConstants {
     // Users - blocking and presence
     static const String usersBlocked = '/users/blocked';
     static String blockUser(String userId) => '/users/$userId/block';
+    static String unblockUser(String userId) => '/users/$userId/unblock';
     static const String usersPresence = '/users/presence';
 
   // Chat
@@ -160,6 +165,7 @@ class ApiConstants {
     static const String chatUpload = '/chat/upload';
   static const String conversations = '/conversations';
   static String conversationMembers(String id) => '/conversations/$id/members';
+  static String conversationMedia(String id) => '/conversations/$id/media';
   static const String conversationsInitiate = '/conversations/initiate';
   static String conversation(String id) => '/conversations/$id';
   static String conversationMessages(String id) =>

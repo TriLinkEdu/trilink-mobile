@@ -6,7 +6,6 @@ export 'course_resources_state.dart';
 
 class CourseResourcesCubit extends Cubit<CourseResourcesState> {
   final StudentCoursesRepository _repository;
-  DateTime? _lastLoadedAt;
   String? _lastSubjectId;
 
   CourseResourcesCubit(this._repository) : super(const CourseResourcesState());
@@ -45,7 +44,6 @@ class CourseResourcesCubit extends Cubit<CourseResourcesState> {
           resources: resources,
         ),
       );
-      _lastLoadedAt = DateTime.now();
       _lastSubjectId = subjectId;
     } catch (e) {
       emit(
@@ -64,7 +62,6 @@ class CourseResourcesCubit extends Cubit<CourseResourcesState> {
           : await _repository.fetchResourcesBySubject(_lastSubjectId!);
       if (!isClosed) {
         emit(state.copyWith(status: CourseResourcesStatus.loaded, resources: resources));
-        _lastLoadedAt = DateTime.now();
       }
     } catch (_) {}
   }

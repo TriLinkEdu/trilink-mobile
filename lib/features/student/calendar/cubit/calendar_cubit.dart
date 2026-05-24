@@ -7,7 +7,6 @@ export 'calendar_state.dart';
 
 class CalendarCubit extends Cubit<CalendarState> {
   final StudentCalendarRepository _repository;
-  DateTime? _lastLoadedAt;
 
   // No TTL - rely on cache-first loading with background refresh
 
@@ -47,7 +46,6 @@ class CalendarCubit extends Cubit<CalendarState> {
     try {
       final events = await _repository.fetchEvents(month: target);
       emit(state.copyWith(status: CalendarStatus.loaded, events: events));
-      _lastLoadedAt = DateTime.now();
     } catch (e) {
       emit(
         state.copyWith(
@@ -63,7 +61,6 @@ class CalendarCubit extends Cubit<CalendarState> {
       final events = await _repository.fetchEvents(month: month);
       if (!isClosed) {
         emit(state.copyWith(status: CalendarStatus.loaded, events: events));
-        _lastLoadedAt = DateTime.now();
       }
     } catch (_) {}
   }

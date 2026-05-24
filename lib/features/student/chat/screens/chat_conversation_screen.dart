@@ -386,13 +386,11 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                     );
                   }
 
-                  final membersById = {
-                    for (final member in state.members) member.userId: member,
-                  };
-                  final showSenderNames =
-                      widget.isGroup || state.members.length > 2;
-                  final cubit = context.read<ChatConversationCubit>();
-                  final messages = cubit.filteredMessages;
+                      final membersById = {
+                        for (final member in state.members) member.userId: member,
+                      };
+                      final cubit = context.read<ChatConversationCubit>();
+                      final messages = cubit.filteredMessages;
                   return Column(
                     children: [
                       if (state.searchQuery.isNotEmpty)
@@ -420,32 +418,7 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                       final message = messages[index];
                       final isMine = message.senderName == 'You';
                       final member = membersById[message.senderId];
-                      final avatarPath = member?.profileImagePath ??
-                          message.senderProfileImage;
-                      final role =
-                          (member?.role ?? message.senderRole ?? '').toLowerCase();
-                      final roleLabel = role == 'teacher'
-                          ? 'Teacher'
-                          : role == 'student'
-                              ? 'Classmate'
-                              : null;
 
-                      return GroupChatBubble(
-                          message: message,
-                          isMe: isMine,
-                          time: DateFormat.jm().format(message.timestamp),
-                          onAvatarTap: () =>
-                              _showProfileSheet(message.senderId, member),
-                          onImageTap: message.type == MessageType.image &&
-                                  message.mediaUrl != null
-                              ? () => _openImageViewer(message.mediaUrl!)
-                              : null,
-                          onAttachmentTap: message.type == MessageType.file &&
-                                  message.mediaUrl != null
-                              ? () => _openAttachment(message.mediaUrl!)
-                              : null,
-                          onLongPress: isMine ? () => _showMessageActions(message) : null,
-                        );
                       return GroupChatBubble(
                         message: message,
                         isMe: isMine,

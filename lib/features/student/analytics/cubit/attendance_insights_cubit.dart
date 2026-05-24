@@ -6,7 +6,6 @@ import 'attendance_insights_state.dart';
 
 class AttendanceInsightsCubit extends Cubit<AttendanceInsightsState> {
   final StudentAnalyticsRepository _repository;
-  DateTime? _lastLoadedAt;
 
   // No TTL - rely on cache-first loading with background refresh
 
@@ -46,7 +45,6 @@ class AttendanceInsightsCubit extends Cubit<AttendanceInsightsState> {
           errorMessage: null,
         ),
       );
-      _lastLoadedAt = DateTime.now();
     } catch (_) {
       emit(
         state.copyWith(
@@ -66,7 +64,6 @@ class AttendanceInsightsCubit extends Cubit<AttendanceInsightsState> {
           insight: insight,
           errorMessage: null,
         ));
-        _lastLoadedAt = DateTime.now();
       }
     } catch (_) {}
   }

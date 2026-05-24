@@ -6,7 +6,6 @@ import 'weekly_snapshot_state.dart';
 
 class WeeklySnapshotCubit extends Cubit<WeeklySnapshotState> {
   final StudentAnalyticsRepository _repository;
-  DateTime? _lastLoadedAt;
 
   // No TTL - rely on cache-first loading with background refresh
 
@@ -45,7 +44,6 @@ class WeeklySnapshotCubit extends Cubit<WeeklySnapshotState> {
           errorMessage: null,
         ),
       );
-      _lastLoadedAt = DateTime.now();
     } catch (e) {
       emit(
         state.copyWith(
@@ -65,7 +63,6 @@ class WeeklySnapshotCubit extends Cubit<WeeklySnapshotState> {
           snapshot: snapshot,
           errorMessage: null,
         ));
-        _lastLoadedAt = DateTime.now();
       }
     } catch (_) {}
   }

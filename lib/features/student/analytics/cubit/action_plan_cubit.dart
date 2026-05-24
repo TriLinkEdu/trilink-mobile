@@ -12,7 +12,6 @@ class ActionPlanCubit extends Cubit<ActionPlanState> {
   final StudentAnalyticsRepository _repository;
   final StorageService _storage;
   static const String _actionPlanDoneKey = 'student_growth_action_plan_done';
-  DateTime? _lastLoadedAt;
 
   // No TTL - rely on cache-first loading with background refresh
 
@@ -60,7 +59,6 @@ class ActionPlanCubit extends Cubit<ActionPlanState> {
           errorMessage: null,
         ),
       );
-      _lastLoadedAt = DateTime.now();
     } catch (_) {
       emit(
         state.copyWith(
@@ -84,7 +82,6 @@ class ActionPlanCubit extends Cubit<ActionPlanState> {
           items: merged,
           errorMessage: null,
         ));
-        _lastLoadedAt = DateTime.now();
       }
     } catch (_) {}
   }

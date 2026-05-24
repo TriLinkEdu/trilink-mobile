@@ -7,7 +7,6 @@ export 'attendance_state.dart';
 
 class AttendanceCubit extends Cubit<AttendanceState> {
   final StudentAttendanceRepository _repository;
-  DateTime? _lastLoadedAt;
 
   AttendanceCubit(this._repository) : super(const AttendanceState());
 
@@ -38,7 +37,6 @@ class AttendanceCubit extends Cubit<AttendanceState> {
     try {
       final records = await _repository.fetchAttendanceRecords();
       emit(AttendanceState(status: AttendanceStatus.loaded, records: records));
-      _lastLoadedAt = DateTime.now();
     } catch (e) {
       emit(state.copyWith(
         status: AttendanceStatus.error,
@@ -52,7 +50,6 @@ class AttendanceCubit extends Cubit<AttendanceState> {
       final records = await _repository.fetchAttendanceRecords();
       if (!isClosed) {
         emit(AttendanceState(status: AttendanceStatus.loaded, records: records));
-        _lastLoadedAt = DateTime.now();
       }
     } catch (_) {}
   }
