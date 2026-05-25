@@ -103,10 +103,7 @@ class _ParentYearlyReportCardScreenState
                           '${t['overallLetterGrade'] ?? t['letterGrade'] ?? '-'}',
                         ),
                         trailing: Text(
-                          'Att ${_percentText(
-                            (t['attendance'] as Map<String, dynamic>?)?['attendancePercent'] ??
-                                t['attendancePercent'],
-                          )}%',
+                          'Att ${_percentText((t['attendance'] as Map<String, dynamic>?)?['attendancePercent'] ?? t['attendancePercent'])}%',
                         ),
                       ),
                     ),
@@ -118,8 +115,8 @@ class _ParentYearlyReportCardScreenState
   }
 }
 
-  String _percentText(dynamic value) {
-    final numValue = value as num?;
-    if (numValue == null) return '-';
-    return numValue.toStringAsFixed(0);
-  }
+String _percentText(dynamic value) {
+  final numValue = value as num?;
+  if (numValue == null) return '-';
+  return numValue.toStringAsFixed(0);
+}
