@@ -92,12 +92,22 @@ class _ParentYearlyReportCardScreenState
                   ...terms.map(
                     (t) => Card(
                       child: ListTile(
-                        title: Text(t['termName']?.toString() ?? 'Term'),
-                        subtitle: Text(
-                          '${t['averagePercent'] ?? '-'}%  •  '
-                          '${t['letterGrade'] ?? '-'}',
+                        title: Text(
+                          (t['term'] as Map<String, dynamic>?)?['name']
+                                  ?.toString() ??
+                              t['termName']?.toString() ??
+                              'Term',
                         ),
-                        trailing: Text('Att ${t['attendancePercent'] ?? '-'}%'),
+                        subtitle: Text(
+                          '${_percentText(t['overallPercent'] ?? t['averagePercent'])}%  •  '
+                          '${t['overallLetterGrade'] ?? t['letterGrade'] ?? '-'}',
+                        ),
+                        trailing: Text(
+                          'Att ${_percentText(
+                            (t['attendance'] as Map<String, dynamic>?)?['attendancePercent'] ??
+                                t['attendancePercent'],
+                          )}%',
+                        ),
                       ),
                     ),
                   ),
@@ -107,3 +117,9 @@ class _ParentYearlyReportCardScreenState
     );
   }
 }
+
+  String _percentText(dynamic value) {
+    final numValue = value as num?;
+    if (numValue == null) return '-';
+    return numValue.toStringAsFixed(0);
+  }
