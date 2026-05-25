@@ -42,7 +42,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 6, vsync: this);
     _loadData();
 
     // Subscribe to real-time events
@@ -277,6 +277,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
                   _buildChatList('parent'),
                   _buildChatList('admin'),
                   _buildChatList('group'),
+                  _buildUsersTab(),
                 ],
               ),
             ),
@@ -369,12 +370,13 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
             fontSize: 14,
           ),
           labelPadding: const EdgeInsets.symmetric(horizontal: 16),
-          tabs: [
+            tabs: [
             _buildTab(Icons.access_time_outlined, 'Recent'),
             _buildTab(Icons.school_outlined, 'Students'),
             _buildTab(Icons.people_outline, 'Parents'),
             _buildTab(Icons.admin_panel_settings_outlined, 'Admin'),
             _buildTab(Icons.group_outlined, 'Groups'),
+            _buildTab(Icons.account_tree_outlined, 'Users'),
           ],
         ),
       ),
@@ -432,6 +434,16 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
         children: [Icon(icon, size: 18), const SizedBox(width: 6), Text(label)],
       ),
     );
+  }
+
+  // Wrapper so TabBarView can call into the Users tab widget
+  Widget _buildUsersTab() => _UsersTab(onChatInitiated: _onUsersChatInitiated);
+
+  void _onUsersChatInitiated() {
+    _loadData();
+    if (_tabController.index != 0) {
+      _tabController.animateTo(0);
+    }
   }
 
   Widget _buildChatList(String type) {
@@ -703,6 +715,305 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
         fontWeight: FontWeight.w600,
         color: Theme.of(context).colorScheme.onSurfaceVariant,
         letterSpacing: 0.8,
+      ),
+    );
+  }
+}
+
+// Users tab: class list → students → parents with quick message actions
+class _UsersTab extends StatefulWidget {
+  final VoidCallback? onChatInitiated;
+
+  const _UsersTab({this.onChatInitiated});
+
+  @override
+  State<_UsersTab> createState() => _UsersTabState();
+}
+
+class _UsersTabState extends State<_UsersTab> {
+  bool _loading = true;
+  String? _error;
+  List<Map<String, dynamic>> _classes = [];
+  final Map<String, List<Map<String, dynamic>>> _studentsByClass = {};
+  final Map<String, List<dynamic>> _parentsByStudent = {};
+
+  String _className(Map<String, dynamic> offering) {
+    final displayName = offering['displayName'] as String?;
+    if (displayName != null && displayName.isNotEmpty) return displayName;
+    return (offering['subjectName'] ?? offering['subject']?['name'] ?? 'Class')
+        .toString();
+  }
+
+  String _classPeriod(Map<String, dynamic> offering) {
+    final gradeName =
+        (offering['gradeName'] ?? offering['grade']?['name'] ?? '').toString();
+    final sectionName =
+        (offering['sectionName'] ?? offering['section']?['name'] ?? '')
+            .toString();
+    if (gradeName.isEmpty && sectionName.isEmpty) return '';
+    if (sectionName.isEmpty) return gradeName;
+    if (gradeName.isEmpty) return sectionName;
+    return '$gradeName - $sectionName';
+  }
+
+  Color _classColor(int index) {
+    const colors = [
+      Colors.green,
+      Colors.blue,
+      Colors.orange,
+      Colors.purple,
+      Colors.teal,
+      Colors.red,
+    ];
+    return colors[index % colors.length];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadClasses();
+  }
+
+  Future<void> _loadClasses() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final year = await ApiService().getActiveAcademicYear();
+      final yearId = (year['id'] ?? (year['data'] as Map?)?['id']) as String? ?? '';
+      if (yearId.isEmpty) {
+        throw Exception('Active academic year is missing id');
+      }
+      final offerings = await ApiService().getMyClassOfferings(yearId);
+      if (!mounted) return;
+      setState(() {
+        _classes = offerings.whereType<Map<String, dynamic>>().toList();
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = userMessage(e);
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _ensureClassStudents(String classId) async {
+    if (_studentsByClass.containsKey(classId)) return;
+    try {
+      final res = await ApiService().getClassStudents(classId);
+      final students = (res['students'] as List?) ?? [];
+      if (!mounted) return;
+      setState(() => _studentsByClass[classId] = students.whereType<Map<String, dynamic>>().toList());
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _studentsByClass[classId] = []);
+    }
+  }
+
+  Future<void> _ensureParents(String studentId) async {
+    if (_parentsByStudent.containsKey(studentId)) return;
+    try {
+      final res = await ApiService().getParentsForStudent(studentId);
+      if (!mounted) return;
+      setState(() => _parentsByStudent[studentId] = res);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _parentsByStudent[studentId] = []);
+    }
+  }
+
+  Future<void> _startChatWithUser(String userId, String displayName) async {
+    try {
+      final conv = await ApiService().initiateDirectChat(userId);
+      final convMap = conv['conversation'] as Map<String, dynamic>?;
+      final dataMap = conv['data'] as Map<String, dynamic>?;
+      final dataConversation =
+          dataMap?['conversation'] as Map<String, dynamic>?;
+      final convId =
+          (conv['id'] ??
+                  convMap?['id'] ??
+                  dataMap?['id'] ??
+                  dataConversation?['id'])
+              ?.toString();
+      if (convId == null) return;
+      widget.onChatInitiated?.call();
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TeacherChatConversationScreen(
+            threadName: displayName,
+            conversationId: convId,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userMessage(e, fallback: 'Could not start chat'))),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) return Center(child: Text(_error!));
+
+    return RefreshIndicator(
+      onRefresh: _loadClasses,
+      child: ListView.builder(
+        padding: const EdgeInsets.all(12),
+        itemCount: _classes.length,
+        itemBuilder: (context, idx) {
+          final c = _classes[idx];
+          final cid =
+              (c['classOfferingId'] ?? c['id'] ?? '').toString();
+          final title = _className(c);
+          final period = _classPeriod(c);
+          final accent = _classColor(idx);
+          return Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: ExpansionTile(
+              onExpansionChanged: (open) {
+                if (open) _ensureClassStudents(cid);
+              },
+              leading: CircleAvatar(
+                radius: 20,
+                backgroundColor: accent.withValues(alpha: 0.15),
+                child: Icon(Icons.class_outlined, color: accent, size: 20),
+              ),
+              title: Text(
+                title,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: period.isEmpty
+                  ? null
+                  : Text(
+                      period,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+              children: [
+                if ((_studentsByClass[cid] ?? []).isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      'No students found',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  )
+                else
+                  ...(_studentsByClass[cid] ?? []).map((s) {
+                    final sid = (s['studentId'] ?? s['id'] ?? '').toString();
+                    final name =
+                        '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'.trim();
+                    return Column(
+                      children: [
+                        ListTile(
+                          title: Text(name.isEmpty ? 'Student' : name),
+                          subtitle: Text(s['studentNumber']?.toString() ?? ''),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.chat_bubble_outline),
+                                onPressed: sid.isEmpty
+                                    ? null
+                                    : () => _startChatWithUser(sid, name),
+                                tooltip: 'Message student',
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.people_outline),
+                                onPressed: sid.isEmpty
+                                    ? null
+                                    : () async {
+                                        await _ensureParents(sid);
+                                          if (!context.mounted) return;
+                                        showModalBottomSheet(
+                                          context: context,
+                                          builder: (_) {
+                                            final parents =
+                                                _parentsByStudent[sid] ?? [];
+                                            return SafeArea(
+                                              child: ListView(
+                                                padding:
+                                                    const EdgeInsets.all(12),
+                                                children: parents.isEmpty
+                                                    ? [
+                                                        const ListTile(
+                                                          title: Text(
+                                                            'No parents linked',
+                                                          ),
+                                                        ),
+                                                      ]
+                                                    : [
+                                                        ...parents.map<Widget>((p) {
+                                                            final parent =
+                                                                p['parent'] ?? p;
+                                                            final pid =
+                                                                (parent['id']
+                                                                        as String?) ??
+                                                                    '';
+                                                            final pname =
+                                                                '${parent['firstName'] ?? ''} ${parent['lastName'] ?? ''}'
+                                                                    .trim();
+                                                            final phone =
+                                                                parent['phone'] ??
+                                                                    '';
+                                                            return ListTile(
+                                                              title: Text(
+                                                                pname.isEmpty
+                                                                    ? 'Parent'
+                                                                    : pname,
+                                                              ),
+                                                              subtitle: Text(
+                                                                p['relationship'] ??
+                                                                    phone ??
+                                                                    '',
+                                                              ),
+                                                              trailing:
+                                                                  IconButton(
+                                                                icon:
+                                                                    const Icon(
+                                                                  Icons.chat,
+                                                                ),
+                                                                onPressed: pid
+                                                                        .isEmpty
+                                                                    ? null
+                                                                    : () {
+                                                                        Navigator.pop(
+                                                                          context,
+                                                                        );
+                                                                        _startChatWithUser(
+                                                                          pid,
+                                                                          pname,
+                                                                        );
+                                                                      },
+                                                              ),
+                                                            );
+                                                          }),
+                                                      ],
+                                              ),
+                                            );
+                                          },
+                                        );
+                                      },
+                                tooltip: 'Parents',
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Divider(height: 1),
+                      ],
+                    );
+                  }),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

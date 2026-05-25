@@ -347,4 +347,7 @@ class ApiConstants {
       '/chat/children/$studentId/conversations';
   static String childConversationMessages(String studentId, String convId) =>
       '/chat/children/$studentId/conversations/$convId/messages';
+  // Parent-students relations (teacher -> fetch parents of a student)
+  static String parentsForStudent(String studentId) =>
+      '/parent-students/student/$studentId/parents';
 }
