@@ -24,11 +24,13 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
   bool _sendingAsk = false;
 
   List<Map<String, dynamic>> _classOfferings = [];
+  String? _selectedClassOfferingId;
   String? _selectedSubjectId;
   String _selectedClassName = '';
 
   List<Map<String, dynamic>> _atRiskStudents = [];
   List<Map<String, dynamic>> _classPerformance = [];
+  bool _usingAtRiskFallback = false;
 
   // studentId -> list of recommendation items
   final Map<String, List<Map<String, dynamic>>> _recommendations = {};
@@ -67,10 +69,12 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
       });
 
       if (classes.isNotEmpty) {
-        // Use subjectId for AI endpoints
+        // Keep both selected class and subject
         final first = classes.first;
+        final classId = (first['id'] ?? first['classOfferingId']) as String?;
         final subjectId = _extractSubjectId(first);
-        if (subjectId != null) {
+        if (subjectId != null && classId != null) {
+          _selectedClassOfferingId = classId;
           _selectedSubjectId = subjectId;
           _selectedClassName = _labelFor(first);
           await Future.wait([_loadAtRisk(), _loadClassPerformance()]);
@@ -114,13 +118,95 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
       if (!mounted) return;
       setState(() {
         _atRiskStudents = data.cast<Map<String, dynamic>>();
+        _usingAtRiskFallback = false;
         _loadingAtRisk = false;
       });
       // Fire-and-forget: fetch recommendations for at-risk students
       unawaited(_loadRecommendations());
     } catch (_) {
+      final fallback = await _buildAtRiskFallbackFromClass();
       if (!mounted) return;
-      setState(() => _loadingAtRisk = false);
+      setState(() {
+        _atRiskStudents = fallback;
+        _usingAtRiskFallback = fallback.isNotEmpty;
+        _loadingAtRisk = false;
+      });
+      if (fallback.isNotEmpty) {
+        unawaited(_loadRecommendations());
+      }
+    }
+  }
+
+  Map<String, dynamic>? _selectedOffering() {
+    if (_selectedClassOfferingId == null) return null;
+    for (final c in _classOfferings) {
+      final cid = (c['id'] ?? c['classOfferingId']) as String?;
+      if (cid == _selectedClassOfferingId) return c;
+    }
+    return null;
+  }
+
+  Future<List<Map<String, dynamic>>> _buildAtRiskFallbackFromClass() async {
+    final offering = _selectedOffering();
+    final classOfferingId = (offering?['id'] ?? offering?['classOfferingId'])
+        as String?;
+    if (classOfferingId == null || classOfferingId.isEmpty) return [];
+
+    try {
+      final res = await ApiService().getClassStudents(classOfferingId);
+      final rows = (res['students'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
+
+      final List<Map<String, dynamic>> fallback = [];
+      for (final s in rows) {
+        final attendance =
+            (s['attendancePercent'] ?? s['attendanceRate'] ?? s['attendance'])
+                as num?;
+        final average =
+            (s['averagePercent'] ?? s['avgPercent'] ?? s['overallAveragePercent'])
+                as num?;
+
+        double riskScore = 0;
+        String reason = 'Low mastery or attendance detected';
+
+        if (attendance != null && attendance < 75) {
+          final gap = (75 - attendance) / 75;
+          riskScore += (gap > 0 ? gap : 0) * 0.5;
+          reason = 'Low attendance trend';
+        }
+
+        if (average != null && average < 65) {
+          final gap = (65 - average) / 65;
+          riskScore += (gap > 0 ? gap : 0) * 0.5;
+          reason = reason == 'Low attendance trend'
+              ? 'Low attendance and mastery'
+              : 'Low mastery trend';
+        }
+
+        // Include only students with notable risk from available metrics
+        if (riskScore < 0.35) continue;
+
+        fallback.add({
+          'studentId': (s['studentId'] ?? s['id']) as String? ?? '',
+          'firstName': s['firstName'] as String? ?? '',
+          'lastName': s['lastName'] as String? ?? '',
+          'riskScore': riskScore.clamp(0.0, 1.0),
+          'riskLevel': riskScore >= 0.7 ? 'high' : 'medium',
+          'reason': reason,
+          'insight': 'Generated locally while AI service is unavailable',
+        });
+      }
+
+      fallback.sort((a, b) {
+        final va = (a['riskScore'] as num?) ?? 0;
+        final vb = (b['riskScore'] as num?) ?? 0;
+        return vb.compareTo(va);
+      });
+
+      return fallback.take(10).toList();
+    } catch (_) {
+      return [];
     }
   }
 
@@ -291,6 +377,25 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
   }
 
   Widget _buildClassSelector(ThemeData theme) {
+    // Deduplicate offerings by class offering id so each grade/section appears.
+    final Map<String, Map<String, dynamic>> uniqueByClass = {};
+    for (final c in _classOfferings) {
+      final cid = (c['id'] ?? c['classOfferingId']) as String?;
+      if (cid == null || cid.isEmpty) continue;
+      if (!uniqueByClass.containsKey(cid)) uniqueByClass[cid] = c;
+    }
+
+    final uniqueOfferings = uniqueByClass.values.toList();
+
+    // Ensure selected value is valid for the current unique list
+    if (_selectedClassOfferingId != null &&
+        !uniqueByClass.containsKey(_selectedClassOfferingId)) {
+      // Reset selection if it's no longer valid
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _selectedClassOfferingId = null);
+      });
+    }
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       decoration: BoxDecoration(
@@ -300,7 +405,7 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
-          value: _selectedSubjectId,
+          value: _selectedClassOfferingId,
           isExpanded: true,
           icon: Icon(
             Icons.keyboard_arrow_down,
@@ -311,21 +416,20 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
             fontWeight: FontWeight.w600,
             color: theme.colorScheme.onSurface,
           ),
-          items: _classOfferings.map((c) {
-            final subjectId = _extractSubjectId(c);
+          items: uniqueOfferings.map((c) {
+            final classId = (c['id'] ?? c['classOfferingId']) as String?;
             return DropdownMenuItem(
-              value: subjectId,
+              value: classId,
               child: Text(_labelFor(c)),
             );
           }).toList(),
           onChanged: (val) {
-            if (val != null && val != _selectedSubjectId) {
-              final offering = _classOfferings.firstWhere(
-                (c) => _extractSubjectId(c) == val,
-                orElse: () => {},
-              );
+            if (val != null && val != _selectedClassOfferingId) {
+              final offering = uniqueByClass[val] ?? uniqueOfferings.first;
+              final subjectId = _extractSubjectId(offering);
               setState(() {
-                _selectedSubjectId = val;
+                _selectedClassOfferingId = val;
+                _selectedSubjectId = subjectId;
                 _selectedClassName = _labelFor(offering);
                 _atRiskStudents = [];
                 _classPerformance = [];
@@ -460,7 +564,27 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
     }
 
     return Column(
-      children: _atRiskStudents.map((s) => _buildAtRiskCard(s)).toList(),
+      children: [
+        if (_usingAtRiskFallback)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.orange.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.orange.withValues(alpha: 0.28)),
+            ),
+            child: Text(
+              'Showing local risk estimate while AI endpoint is unavailable.',
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ..._atRiskStudents.map((s) => _buildAtRiskCard(s)),
+      ],
     );
   }
 

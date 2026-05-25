@@ -355,17 +355,34 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
       final summary = _report['summary'] as Map<String, dynamic>? ?? {};
       avgPct = summary['overallSubjectsAveragePercent'] as num?;
     } else {
+      avgPct = _report['overallPercent'] as num?;
       // Compute from subjects if not present
       final pcts = subjects
           .whereType<Map<String, dynamic>>()
-          .map((s) => s['averagePercent'] as num?)
+          .map((s) {
+            final summary = s['summary'] as Map<String, dynamic>?;
+            return summary?['averagePercent'] as num? ??
+                s['averagePercent'] as num?;
+          })
           .whereType<num>()
           .toList();
       if (pcts.isNotEmpty) {
         avgPct = pcts.reduce((a, b) => a + b) / pcts.length;
       }
     }
-    final releasedCount = _report['releasedCount'] as int? ?? 0;
+    final releasedCount =
+        _report['releasedCount'] as int? ??
+        subjects
+            .whereType<Map<String, dynamic>>()
+            .map((s) {
+              final summary = s['summary'] as Map<String, dynamic>?;
+              return summary?['totalEntries'] as int? ??
+                  s['releasedCount'] as int? ??
+                  (s['entries'] as List?)?.length ??
+                  (s['grades'] as List?)?.length ??
+                  0;
+            })
+            .fold<int>(0, (sum, v) => sum + v);
 
     // avgColor removed — summary card now uses a neutral theme gradient.
 

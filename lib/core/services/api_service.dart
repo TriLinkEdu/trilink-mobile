@@ -748,13 +748,59 @@ class ApiService {
   );
 
   Future<Map<String, dynamic>> getAiWeeklySummary(String studentId) => _tryOr(
-    () => _api.get('/ai/weekly-summary/$studentId'),
+    () => _api.get(ApiConstants.aiWeeklySummary(studentId)),
     {'overall_mastery': null, 'summary': ''},
   );
 
   Future<Map<String, dynamic>> getAiEngagement(String studentId) => _tryOr(
-    () => _api.get('/ai/engagement/$studentId'),
-    {'total_sessions': 0, 'total_assessments': 0},
+    () => _api.get(ApiConstants.aiEngagement(studentId)),
+    {
+      'total_sessions': 0,
+      'total_assessments': 0,
+      'average_mastery': null,
+      'total_study_minutes': 0,
+    },
+  );
+
+  /// Send message to AI tutor chat.
+  Future<Map<String, dynamic>> postAiChatMessage({
+    required String studentId,
+    required String message,
+    int? gradeLevel,
+  }) => _tryOr(
+    () async {
+      final response = await _api.post(
+        ApiConstants.aiChat,
+        data: {
+          'student_id': studentId,
+          'message': message,
+          if (gradeLevel != null) 'grade_level': gradeLevel,
+        },
+      );
+      return Map<String, dynamic>.from(response);
+    },
+    {'answer': '', 'sources': []},
+  );
+
+  /// Read AI tutor chat history for a student.
+  Future<Map<String, dynamic>> getAiChatHistory(
+    String studentId, {
+    int limit = 20,
+  }) => _tryOr(
+    () => _api.get(
+      ApiConstants.aiChatHistory(studentId),
+      queryParameters: {'limit': limit.toString()},
+    ),
+    {'items': [], 'messages': []},
+  );
+
+  /// Get weak topics for a student in a subject.
+  Future<Map<String, dynamic>> getAiWeakTopics(
+    String studentId,
+    String subjectId,
+  ) => _tryOr(
+    () => _api.get(ApiConstants.aiWeakTopics(studentId, subjectId)),
+    {'weak_topics': []},
   );
 
   Future<Map<String, dynamic>> getChildUpcoming(String studentId) => _tryOr(
@@ -1070,8 +1116,11 @@ class ApiService {
     }, true);
   }
 
-  /// Get child dashboard summary
-  Future<Map<String, dynamic>> getChildDashboard(String studentId) => getChildSummary(studentId);
+  /// Get full child dashboard (grades, attendance, upcoming)
+  Future<Map<String, dynamic>> getChildDashboard(String studentId) => _tryOr(
+    () => _api.get(ApiConstants.childDashboard(studentId)),
+    DummyData.childSummary(studentId),
+  );
 
   /// Get blocked users list
   Future<List<dynamic>> getBlockedUsers() => _tryOr(
@@ -1081,7 +1130,7 @@ class ApiService {
 
   /// Get AI at-risk students for a subject
   Future<List<dynamic>> getAiAtRiskStudents(String subjectId) => _tryOr(
-    () => _api.getList('/ai/analytics/subject/$subjectId/at-risk'),
+    () => _api.getList(ApiConstants.aiAtRiskStudents(subjectId)),
     [],
   );
 
@@ -1093,7 +1142,7 @@ class ApiService {
   }) => _tryOr(
     () async {
       final response = await _api.get(
-        '/ai/students/$studentId/recommendations',
+        ApiConstants.aiRecommendations(studentId),
         queryParameters: {
           if (subjectId != null) 'subjectId': subjectId,
           if (limit != null) 'limit': limit.toString(),
@@ -1106,7 +1155,7 @@ class ApiService {
 
   /// Get AI topic class performance for a subject
   Future<List<dynamic>> getAiClassPerformance(String subjectId) => _tryOr(
-    () => _api.getList('/ai/analytics/subject/$subjectId/class-performance'),
+    () => _api.getList(ApiConstants.aiClassPerformance(subjectId)),
     [],
   );
 
@@ -1117,7 +1166,7 @@ class ApiService {
   ) => _tryOr(
     () async {
       final response = await _api.post(
-        '/ai/feedback-assistant',
+        ApiConstants.aiFeedbackAssistant,
         data: {
           'context': contextText,
           'audience': audience,

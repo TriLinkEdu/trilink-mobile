@@ -183,6 +183,7 @@ class _TeacherGradebookScreenState extends State<TeacherGradebookScreen> {
               children: [
                 DropdownButtonFormField<String>(
                   value: _termId,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Term',
                     border: OutlineInputBorder(),
@@ -332,6 +333,7 @@ class _GroupCard extends StatelessWidget {
         ),
         subtitle: Text(
           'Type: ${group['type'] ?? '-'}  •  Max ${group['maxScore'] ?? '-'}  •  ${released ? 'Released' : 'Draft'}',
+          overflow: TextOverflow.ellipsis,
         ),
         children: [
           ...entries.map(

@@ -28,14 +28,17 @@ class AuthService {
   Future<UserModel> login({
     required String email,
     required String password,
-    required String role,
+    String? role,
   }) async {
     try {
-      final data = await _api.post(ApiConstants.login, data: {
-        'email': email,
-        'password': password,
-        'role': role,
-      });
+      final data = await _api.post(
+        ApiConstants.login,
+        data: {
+          'email': email,
+          'password': password,
+          if (role != null && role.isNotEmpty) 'role': role,
+        },
+      );
 
       await _storage.saveTokens(
         accessToken: data['accessToken'] as String,
@@ -43,11 +46,15 @@ class AuthService {
       );
 
       final userJson = data['user'] as Map<String, dynamic>;
+        final serverRole = userJson['role'] as String?;
+        final resolvedRole = (serverRole != null && serverRole.isNotEmpty)
+          ? serverRole
+          : (role ?? 'student');
       await _storage.saveUser(userJson);
-      await _storage.saveRole(role);
+        await _storage.saveRole(resolvedRole);
 
       _currentUser = UserModel.fromJson(userJson);
-      _currentRole = role;
+        _currentRole = resolvedRole;
 
       // Fetch complete user profile after login
       print('DEBUG AUTH: Login successful, fetching complete profile...');

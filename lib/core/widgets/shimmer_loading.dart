@@ -118,19 +118,20 @@ class SkeletonStatCard extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           ShimmerLoading(
-            width: 36,
-            height: 36,
+            width: 32,
+            height: 32,
             borderRadius: BorderRadius.circular(10),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           ShimmerLoading(
             width: 56,
-            height: 22,
+            height: 18,
             borderRadius: BorderRadius.circular(6),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           ShimmerLoading(
             width: 80,
             height: 12,

@@ -76,7 +76,7 @@ class _TeacherClassDetailScreenState extends State<TeacherClassDetailScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 1, vsync: this);
     _loadStudents();
   }
 
@@ -198,15 +198,12 @@ class _TeacherClassDetailScreenState extends State<TeacherClassDetailScreen>
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
-          tabs: const [
-            Tab(text: 'Students'),
-            Tab(text: 'Schedule'),
-          ],
+          tabs: const [Tab(text: 'Students')],
         ),
       ),
       body: TabBarView(
         controller: _tabController,
-        children: [_buildStudentsTab(), _buildScheduleTab()],
+        children: [_buildStudentsTab()],
       ),
     );
   }
@@ -616,78 +613,6 @@ class _TeacherClassDetailScreenState extends State<TeacherClassDetailScreen>
                   size: 20,
                 )
               : null,
-        ),
-      ),
-    );
-  }
-
-  // ─── Schedule Tab (Coming Soon) ────────────────────────────────────────────
-
-  Widget _buildScheduleTab() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(40),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary.withOpacity(0.08),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.calendar_month_outlined,
-                size: 56,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: 24),
-            const Text(
-              'Schedule',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Class schedule view is coming soon.\nYou\'ll be able to see timetable, room assignments, and session history here.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 28),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: Theme.of(context).colorScheme.primary.withOpacity(0.3),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.construction_outlined,
-                    size: 16,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Coming Soon',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );

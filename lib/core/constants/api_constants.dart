@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-enum ApiEnvironment { local, production, production2 }
+enum ApiEnvironment { local, production, production2, production3 }
 
 class ApiConstants {
   ApiConstants._();
@@ -12,6 +12,8 @@ class ApiConstants {
     switch (env.toLowerCase()) {
       case 'production':
         return ApiEnvironment.production;
+      case 'production3':
+        return ApiEnvironment.production3;
       case 'production2':
         return ApiEnvironment.production2;
       default:
@@ -52,6 +54,8 @@ class ApiConstants {
       'https://trilink-backend-442323680557.us-central1.run.app/api';
   static const String production2DocsUrl =
       'https://trilink-backend-442323680557.us-central1.run.app/api-docs';
+    static const String production3BaseUrl = 'https://api.trilink.live/api';
+    static const String production3DocsUrl = 'https://api.trilink.live/api-docs';
 
   // Optional override for special cases:
   // --dart-define=API_BASE_URL=...
@@ -65,6 +69,8 @@ class ApiConstants {
     switch (environment) {
       case ApiEnvironment.production:
         return productionBaseUrl;
+      case ApiEnvironment.production3:
+        return production3BaseUrl;
       case ApiEnvironment.production2:
         return production2BaseUrl;
       case ApiEnvironment.local:
@@ -76,6 +82,8 @@ class ApiConstants {
     switch (environment) {
       case ApiEnvironment.production:
         return productionDocsUrl;
+      case ApiEnvironment.production3:
+        return production3DocsUrl;
       case ApiEnvironment.production2:
         return production2DocsUrl;
       case ApiEnvironment.local:
@@ -85,30 +93,11 @@ class ApiConstants {
 
   // Base URL without /api suffix for file downloads
   static String get fileBaseUrl {
-    const overrideUrl = String.fromEnvironment(
-      'API_BASE_URL',
-      defaultValue: '',
-    );
-    if (overrideUrl.isNotEmpty) {
-      // Remove /api suffix if present
-      return overrideUrl.endsWith('/api')
-          ? overrideUrl.substring(0, overrideUrl.length - 4)
-          : overrideUrl;
-    }
-    switch (environment) {
-      case ApiEnvironment.production:
-        return productionBaseUrl.endsWith('/api')
-            ? productionBaseUrl.substring(0, productionBaseUrl.length - 4)
-            : productionBaseUrl;
-      case ApiEnvironment.production2:
-        return production2BaseUrl.endsWith('/api')
-            ? production2BaseUrl.substring(0, production2BaseUrl.length - 4)
-            : production2BaseUrl;
-      case ApiEnvironment.local:
-        return localBaseUrl.endsWith('/api')
-            ? localBaseUrl.substring(0, localBaseUrl.length - 4)
-            : localBaseUrl;
-    }
+    // Return the canonical API base URL (includes '/api').
+    // Many call-sites build download URLs like
+    //   '${ApiConstants.fileBaseUrl}/files/<id>/download'
+    // which expect the '/api' prefix to be present.
+    return baseUrl;
   }
 
   // Auth
@@ -313,6 +302,8 @@ class ApiConstants {
       '/ai/content/next-question/$studentId/$topicId';
   static String aiWeeklySummary(String studentId) =>
       '/ai/analytics/student/$studentId/weekly-summary';
+    static String aiEngagement(String studentId) =>
+      '/ai/analytics/engagement/$studentId';
   static String aiEvaluate(String studentId) =>
       '/ai/students/$studentId/evaluate';
   static String aiAtRiskStudents(String subjectId) =>

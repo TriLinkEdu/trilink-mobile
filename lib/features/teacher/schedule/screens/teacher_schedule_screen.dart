@@ -13,8 +13,6 @@ class TeacherScheduleScreen extends StatefulWidget {
   State<TeacherScheduleScreen> createState() => _TeacherScheduleScreenState();
 }
 
-enum _ScheduleFilter { all, mine, byClass }
-
 class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
   bool _loading = true;
   String? _error;
@@ -23,11 +21,8 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
   String? _academicYearLabel;
 
   List<Map<String, dynamic>> _classOfferings = [];
-  String? _selectedClassId;
 
   List<Map<String, dynamic>> _events = [];
-
-  _ScheduleFilter _filter = _ScheduleFilter.mine;
 
   @override
   void initState() {
@@ -58,9 +53,6 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
         _academicYearId = yearId;
         _academicYearLabel = yearLabel ?? 'Current Year';
         _classOfferings = offerings.cast<Map<String, dynamic>>();
-        if (_classOfferings.isNotEmpty) {
-          _selectedClassId = _classOfferings.first['id'] as String?;
-        }
       });
 
       await _loadEvents();
@@ -81,29 +73,21 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
         _error = null;
       });
 
-      String? classFilter;
-      if (_filter == _ScheduleFilter.byClass) {
-        classFilter = _selectedClassId;
-      }
-
       final raw = await ApiService().getCalendarEvents(
         academicYearId: _academicYearId,
-        classOfferingId: classFilter,
       );
 
       var events = raw.cast<Map<String, dynamic>>();
 
-      // Client-side filter for "mine": keep only events that belong to teacher's classes
-      if (_filter == _ScheduleFilter.mine) {
-        final myIds = _classOfferings
-            .map((c) => c['id'] as String?)
-            .whereType<String>()
-            .toSet();
-        events = events.where((e) {
-          final cid = e['classOfferingId'] as String?;
-          return cid == null || myIds.contains(cid);
-        }).toList();
-      }
+      // Filter to only show events that belong to teacher's classes
+      final myIds = _classOfferings
+          .map((c) => c['id'] as String?)
+          .whereType<String>()
+          .toSet();
+      events = events.where((e) {
+        final cid = e['classOfferingId'] as String?;
+        return cid == null || myIds.contains(cid);
+      }).toList();
 
       events.sort((a, b) {
         final ad = _eventDate(a) ?? DateTime(2100);
@@ -171,11 +155,6 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   _buildHeader(theme),
-                  const SizedBox(height: 12),
-                  _buildFilterChips(theme),
-                  const SizedBox(height: 12),
-                  if (_filter == _ScheduleFilter.byClass)
-                    _buildClassDropdown(theme),
                   const SizedBox(height: 12),
                   ..._buildEventList(theme),
                 ],
@@ -278,83 +257,6 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildFilterChips(ThemeData theme) {
-    return Wrap(
-      spacing: 8,
-      children: [
-        _FilterChip(
-          label: 'All',
-          icon: Icons.all_inclusive,
-          selected: _filter == _ScheduleFilter.all,
-          onTap: () {
-            setState(() => _filter = _ScheduleFilter.all);
-            _loadEvents();
-          },
-        ),
-        _FilterChip(
-          label: 'My Classes',
-          icon: Icons.person,
-          selected: _filter == _ScheduleFilter.mine,
-          onTap: () {
-            setState(() => _filter = _ScheduleFilter.mine);
-            _loadEvents();
-          },
-        ),
-        _FilterChip(
-          label: 'By Class',
-          icon: Icons.class_,
-          selected: _filter == _ScheduleFilter.byClass,
-          onTap: () {
-            setState(() => _filter = _ScheduleFilter.byClass);
-            _loadEvents();
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _buildClassDropdown(ThemeData theme) {
-    if (_classOfferings.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(
-          'No classes assigned to you',
-          style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-        ),
-      );
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: _selectedClassId,
-          isExpanded: true,
-          icon: const Icon(Icons.expand_more),
-          items: _classOfferings.map((c) {
-            final id = c['id'] as String;
-            final label =
-                (c['displayName'] ?? c['subjectName'] ?? c['name'] ?? 'Class')
-                    as String;
-            return DropdownMenuItem<String>(value: id, child: Text(label));
-          }).toList(),
-          onChanged: (v) {
-            setState(() => _selectedClassId = v);
-            _loadEvents();
-          },
-        ),
       ),
     );
   }
@@ -571,62 +473,5 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
       default:
         return Colors.blueGrey;
     }
-  }
-}
-
-class _FilterChip extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _FilterChip({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppColors.primary
-              : theme.colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected
-                ? AppColors.primary
-                : theme.colorScheme.outlineVariant,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 14,
-              color: selected ? Colors.white : theme.colorScheme.onSurface,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? Colors.white : theme.colorScheme.onSurface,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
