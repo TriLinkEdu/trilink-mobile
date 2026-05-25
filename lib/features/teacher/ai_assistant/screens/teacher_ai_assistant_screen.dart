@@ -148,8 +148,8 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
 
   Future<List<Map<String, dynamic>>> _buildAtRiskFallbackFromClass() async {
     final offering = _selectedOffering();
-    final classOfferingId = (offering?['id'] ?? offering?['classOfferingId'])
-        as String?;
+    final classOfferingId =
+        (offering?['id'] ?? offering?['classOfferingId']) as String?;
     if (classOfferingId == null || classOfferingId.isEmpty) return [];
 
     try {
@@ -164,7 +164,9 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
             (s['attendancePercent'] ?? s['attendanceRate'] ?? s['attendance'])
                 as num?;
         final average =
-            (s['averagePercent'] ?? s['avgPercent'] ?? s['overallAveragePercent'])
+            (s['averagePercent'] ??
+                    s['avgPercent'] ??
+                    s['overallAveragePercent'])
                 as num?;
 
         double riskScore = 0;
@@ -238,12 +240,13 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
         if (sid == null) continue;
         final data = r['data'] as Map<String, dynamic>?;
         if (data == null) continue;
-        final items = (data['items'] ??
-                data['recommendations'] ??
-                data['resources'] ??
-                []) as List<dynamic>;
-        _recommendations[sid] =
-            items.cast<Map<String, dynamic>>().toList();
+        final items =
+            (data['items'] ??
+                    data['recommendations'] ??
+                    data['resources'] ??
+                    [])
+                as List<dynamic>;
+        _recommendations[sid] = items.cast<Map<String, dynamic>>().toList();
       }
       setState(() {
         _loadingRecommendations = false;
@@ -418,10 +421,7 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
           ),
           items: uniqueOfferings.map((c) {
             final classId = (c['id'] ?? c['classOfferingId']) as String?;
-            return DropdownMenuItem(
-              value: classId,
-              child: Text(_labelFor(c)),
-            );
+            return DropdownMenuItem(value: classId, child: Text(_labelFor(c)));
           }).toList(),
           onChanged: (val) {
             if (val != null && val != _selectedClassOfferingId) {
@@ -460,7 +460,7 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: AppGradients.primaryHero,
-        
+
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
@@ -843,22 +843,21 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
     }
     String topWeak = '—';
     if (_classPerformance.isNotEmpty) {
-      final sorted = [..._classPerformance]..sort((a, b) {
+      final sorted = [..._classPerformance]
+        ..sort((a, b) {
           final va = (a['averageMastery'] ?? a['mastery'] ?? 1) as num;
           final vb = (b['averageMastery'] ?? b['mastery'] ?? 1) as num;
           return va.compareTo(vb);
         });
-      topWeak = (sorted.first['topicName'] ??
-              sorted.first['name'] ??
-              '—')
+      topWeak = (sorted.first['topicName'] ?? sorted.first['name'] ?? '—')
           .toString();
     }
 
     final healthColor = avgMastery >= 70
         ? AppColors.success
         : avgMastery >= 50
-            ? AppColors.warning
-            : AppColors.error;
+        ? AppColors.warning
+        : AppColors.error;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -872,8 +871,11 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
         children: [
           Row(
             children: [
-              Icon(Icons.health_and_safety_outlined,
-                  color: healthColor, size: 20),
+              Icon(
+                Icons.health_and_safety_outlined,
+                color: healthColor,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Text(
                 'CLASS HEALTH',
@@ -894,9 +896,7 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
                   theme,
                   label: 'At Risk',
                   value: '$atRiskCount',
-                  color: atRiskCount > 0
-                      ? AppColors.error
-                      : AppColors.success,
+                  color: atRiskCount > 0 ? AppColors.error : AppColors.success,
                 ),
               ),
               const SizedBox(width: 10),
@@ -926,8 +926,12 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
     );
   }
 
-  Widget _buildHealthMetric(ThemeData theme,
-      {required String label, required String value, required Color color}) {
+  Widget _buildHealthMetric(
+    ThemeData theme, {
+    required String label,
+    required String value,
+    required Color color,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
       decoration: BoxDecoration(
@@ -1007,9 +1011,12 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
 
     return Column(
       children: _atRiskStudents.take(5).map((student) {
-        final id = (student['studentId'] ?? student['id'] ?? student['userId'])
-            as String?;
-        final items = id != null ? (_recommendations[id] ?? []) : <Map<String, dynamic>>[];
+        final id =
+            (student['studentId'] ?? student['id'] ?? student['userId'])
+                as String?;
+        final items = id != null
+            ? (_recommendations[id] ?? [])
+            : <Map<String, dynamic>>[];
         final name =
             '${student['firstName'] ?? student['name'] ?? 'Student'} ${student['lastName'] ?? ''}'
                 .trim();
@@ -1070,7 +1077,9 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
                       ),
                     ),
                   ]
-                : items.map((it) => _buildRecommendationItem(theme, it)).toList(),
+                : items
+                      .map((it) => _buildRecommendationItem(theme, it))
+                      .toList(),
           ),
         );
       }).toList(),
@@ -1098,11 +1107,7 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
               color: AppColors.primary.withOpacity(0.12),
               borderRadius: BorderRadius.circular(6),
             ),
-            child: Icon(
-              _iconForType(type),
-              size: 14,
-              color: AppColors.primary,
-            ),
+            child: Icon(_iconForType(type), size: 14, color: AppColors.primary),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1131,7 +1136,9 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
                   const SizedBox(height: 4),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 6, vertical: 2),
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.warning.withOpacity(0.12),
                       borderRadius: BorderRadius.circular(6),

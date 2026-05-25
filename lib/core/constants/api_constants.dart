@@ -54,8 +54,8 @@ class ApiConstants {
       'https://trilink-backend-442323680557.us-central1.run.app/api';
   static const String production2DocsUrl =
       'https://trilink-backend-442323680557.us-central1.run.app/api-docs';
-    static const String production3BaseUrl = 'https://api.trilink.live/api';
-    static const String production3DocsUrl = 'https://api.trilink.live/api-docs';
+  static const String production3BaseUrl = 'https://api.trilink.live/api';
+  static const String production3DocsUrl = 'https://api.trilink.live/api-docs';
 
   // Optional override for special cases:
   // --dart-define=API_BASE_URL=...
@@ -176,15 +176,15 @@ class ApiConstants {
   static String notificationUnread(String id) => '/notifications/$id/unread';
   static const String notificationsReadAll = '/notifications/read-all';
 
-    // Users - blocking and presence
-    static const String usersBlocked = '/users/blocked';
-    static String blockUser(String userId) => '/users/$userId/block';
-    static String unblockUser(String userId) => '/users/$userId/unblock';
-    static const String usersPresence = '/users/presence';
+  // Users - blocking and presence
+  static const String usersBlocked = '/users/blocked';
+  static String blockUser(String userId) => '/users/$userId/block';
+  static String unblockUser(String userId) => '/users/$userId/unblock';
+  static const String usersPresence = '/users/presence';
 
   // Chat
   static const String chatWsInfo = '/chat/ws-info';
-    static const String chatUpload = '/chat/upload';
+  static const String chatUpload = '/chat/upload';
   static const String conversations = '/conversations';
   static String conversationMembers(String id) => '/conversations/$id/members';
   static String conversationMedia(String id) => '/conversations/$id/media';
@@ -206,13 +206,13 @@ class ApiConstants {
 
   // Files
   static const String filesUpload = '/files/upload';
-    static String fileDownload(String id) => '/api/files/$id/download';
+  static String fileDownload(String id) => '/api/files/$id/download';
 
   // Feedback
   static const String feedback = '/feedback';
   static const String feedbackMe = '/feedback/me';
   static const String feedbackMine = '/feedback/mine';
-    static const String feedbackForTeacher = '/feedback/for-teacher';
+  static const String feedbackForTeacher = '/feedback/for-teacher';
 
   // Reports
   static String studentPerformance(String studentId) =>
@@ -237,10 +237,11 @@ class ApiConstants {
   static const String gamificationMyPoints = '/gamification/me/badge-points';
   static const String gamificationMyProgress = '/gamification/me/progress';
   static const String gamificationMyStreak = '/gamification/me/streak';
-    static const String gamificationAchievements = '/gamification/achievements';
-    static const String gamificationMyAchievements = '/gamification/my-achievements';
-    static const String gamificationMyAchievementsProgress =
-            '/gamification/my-achievements/progress';
+  static const String gamificationAchievements = '/gamification/achievements';
+  static const String gamificationMyAchievements =
+      '/gamification/my-achievements';
+  static const String gamificationMyAchievementsProgress =
+      '/gamification/my-achievements/progress';
   static const String gamificationMissions = '/gamification/me/missions';
   static String gamificationMissionComplete(String missionId) =>
       '/gamification/me/missions/$missionId/complete';
@@ -302,7 +303,7 @@ class ApiConstants {
       '/ai/content/next-question/$studentId/$topicId';
   static String aiWeeklySummary(String studentId) =>
       '/ai/analytics/student/$studentId/weekly-summary';
-    static String aiEngagement(String studentId) =>
+  static String aiEngagement(String studentId) =>
       '/ai/analytics/engagement/$studentId';
   static String aiEvaluate(String studentId) =>
       '/ai/students/$studentId/evaluate';

@@ -46,15 +46,15 @@ class AuthService {
       );
 
       final userJson = data['user'] as Map<String, dynamic>;
-        final serverRole = userJson['role'] as String?;
-        final resolvedRole = (serverRole != null && serverRole.isNotEmpty)
+      final serverRole = userJson['role'] as String?;
+      final resolvedRole = (serverRole != null && serverRole.isNotEmpty)
           ? serverRole
           : (role ?? 'student');
       await _storage.saveUser(userJson);
-        await _storage.saveRole(resolvedRole);
+      await _storage.saveRole(resolvedRole);
 
       _currentUser = UserModel.fromJson(userJson);
-        _currentRole = resolvedRole;
+      _currentRole = resolvedRole;
 
       // Fetch complete user profile after login
       print('DEBUG AUTH: Login successful, fetching complete profile...');
@@ -101,12 +101,16 @@ class AuthService {
     } catch (e) {
       print('DEBUG AUTH: Error fetching user data: $e');
       if (_currentUser != null) {
-        print('DEBUG AUTH: Returning cached user data - phone: "${_currentUser?.phone}"');
+        print(
+          'DEBUG AUTH: Returning cached user data - phone: "${_currentUser?.phone}"',
+        );
         return _currentUser!;
       }
       final saved = await _storage.getUser();
       if (saved != null) {
-        print('DEBUG AUTH: Returning saved user data - phone: "${saved['phone']}"');
+        print(
+          'DEBUG AUTH: Returning saved user data - phone: "${saved['phone']}"',
+        );
         _currentUser = UserModel.fromJson(saved);
         return _currentUser!;
       }
@@ -121,9 +125,10 @@ class AuthService {
     if (rt == null) return;
 
     try {
-      final data = await _api.post(ApiConstants.refresh, data: {
-        'refreshToken': rt,
-      });
+      final data = await _api.post(
+        ApiConstants.refresh,
+        data: {'refreshToken': rt},
+      );
 
       await _storage.saveTokens(
         accessToken: data['accessToken'] as String,
@@ -145,10 +150,10 @@ class AuthService {
     required String newPassword,
   }) async {
     try {
-      await _api.post(ApiConstants.changePassword, data: {
-        'currentPassword': currentPassword,
-        'newPassword': newPassword,
-      });
+      await _api.post(
+        ApiConstants.changePassword,
+        data: {'currentPassword': currentPassword, 'newPassword': newPassword},
+      );
     } catch (_) {
       // In dummy mode, just succeed silently
     }
@@ -168,7 +173,7 @@ class AuthService {
     if (savedUser != null) {
       _currentUser = UserModel.fromJson(savedUser);
       _currentRole = await _storage.getRole();
-      
+
       // Fetch fresh user data if we have tokens
       if (hasTokens) {
         print('DEBUG AUTH: Session restored, fetching fresh profile data...');
@@ -176,13 +181,15 @@ class AuthService {
           await fetchMe();
           print('DEBUG AUTH: Fresh profile data fetched after session restore');
         } catch (e) {
-          print('DEBUG AUTH: Failed to fetch fresh profile after session restore: $e');
+          print(
+            'DEBUG AUTH: Failed to fetch fresh profile after session restore: $e',
+          );
           // Continue with cached data if fetchMe fails
         }
         // Reconnect WebSocket
         unawaited(_connectSocket());
       }
-      
+
       return true;
     }
     if (!hasTokens) return false;
