@@ -55,17 +55,6 @@ class QuizCubit extends Cubit<QuizState> {
         );
       }
 
-      final allAchievements = await _repository.fetchAchievements();
-      final allBadges = await _repository.fetchBadges();
-      final newlyUnlockedAchievementTitles = allAchievements
-          .where((a) => mutation.newAchievementIds.contains(a.id))
-          .map((a) => a.title)
-          .toList();
-      final newlyUnlockedBadgeNames = allBadges
-          .where((b) => mutation.newBadgeIds.contains(b.id))
-          .map((b) => b.name)
-          .toList();
-
       emit(
         QuizState(
           status: state.status,
@@ -73,9 +62,13 @@ class QuizCubit extends Cubit<QuizState> {
           errorMessage: state.errorMessage,
           submitting: false,
           submitResult: result,
-          newlyUnlockedAchievements: newlyUnlockedAchievementTitles,
+          newlyUnlockedAchievements: mutation.newAchievementIds
+              .map((_) => 'Achievement unlocked')
+              .toList(),
           newlyUnlockedAchievementIds: mutation.newAchievementIds,
-          newlyUnlockedBadges: newlyUnlockedBadgeNames,
+          newlyUnlockedBadges: mutation.newBadgeIds
+              .map((_) => 'Quiz reward earned')
+              .toList(),
           newlyUnlockedBadgeIds: mutation.newBadgeIds,
           leveledUp: mutation.leveledUp,
           newLevel: mutation.newLevel,

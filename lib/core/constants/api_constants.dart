@@ -8,14 +8,14 @@ class ApiConstants {
   static ApiEnvironment get environment {
     // API environment is selected at build time using:
     // --dart-define=API_ENV=production
-    const env = String.fromEnvironment('API_ENV', defaultValue: 'local');
+    const env = String.fromEnvironment('API_ENV', defaultValue: 'production');
     switch (env.toLowerCase()) {
-      case 'production':
-        return ApiEnvironment.production;
+      case 'local':
+        return ApiEnvironment.local;
       case 'production2':
         return ApiEnvironment.production2;
       default:
-        return ApiEnvironment.local;
+        return ApiEnvironment.production;
     }
   }
 
