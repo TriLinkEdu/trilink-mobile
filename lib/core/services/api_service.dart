@@ -80,10 +80,8 @@ class ApiService {
     DummyData.activeAcademicYear,
   );
 
-  Future<List<dynamic>> getAcademicYearTerms(String yearId) => _tryOr(
-    () => _api.getList('/academic-years/$yearId/terms'),
-    const [],
-  );
+  Future<List<dynamic>> getAcademicYearTerms(String yearId) =>
+      _tryOr(() => _api.getList('/academic-years/$yearId/terms'), const []);
 
   // ─── Class offerings ────────────────────────────────────
   Future<List<dynamic>> getMyClassOfferings(String academicYearId) => _tryOr(
@@ -169,16 +167,12 @@ class ApiService {
   Future<Map<String, dynamic>> getClassAttendanceAnalytics(
     String classOfferingId,
   ) => _tryOr(
-    () => _api.get(
-      '/reports/attendance/class/$classOfferingId/analytics',
-    ),
+    () => _api.get('/reports/attendance/class/$classOfferingId/analytics'),
     {'classOfferingId': classOfferingId, 'students': []},
   );
 
-  Future<List<dynamic>> getMyAttendanceSessions() => _tryOr(
-    () => _api.getList('/attendance-sessions/my'),
-    const [],
-  );
+  Future<List<dynamic>> getMyAttendanceSessions() =>
+      _tryOr(() => _api.getList('/attendance-sessions/my'), const []);
 
   // ─── Calendar ───────────────────────────────────────────
   Future<List<dynamic>> getCalendarEvents({
@@ -186,19 +180,18 @@ class ApiService {
     String? to,
     String? academicYearId,
     String? classOfferingId,
-  }) =>
-      _tryOr(
-        () => _api.getList(
-          ApiConstants.calendarEvents,
-          queryParameters: {
-            if (from != null) 'from': from,
-            if (to != null) 'to': to,
-            if (academicYearId != null) 'academicYearId': academicYearId,
-            if (classOfferingId != null) 'classOfferingId': classOfferingId,
-          },
-        ),
-        DummyData.calendarEvents,
-      );
+  }) => _tryOr(
+    () => _api.getList(
+      ApiConstants.calendarEvents,
+      queryParameters: {
+        if (from != null) 'from': from,
+        if (to != null) 'to': to,
+        if (academicYearId != null) 'academicYearId': academicYearId,
+        if (classOfferingId != null) 'classOfferingId': classOfferingId,
+      },
+    ),
+    DummyData.calendarEvents,
+  );
 
   Future<Map<String, dynamic>> createCalendarEvent(
     Map<String, dynamic> data,
@@ -368,11 +361,10 @@ class ApiService {
     }, true);
   }
 
-  Future<List<dynamic>> getAssignmentSubmissions(String assignmentId) =>
-      _tryOr(
-        () => _api.getList('/assignments/$assignmentId/submissions'),
-        const [],
-      );
+  Future<List<dynamic>> getAssignmentSubmissions(String assignmentId) => _tryOr(
+    () => _api.getList('/assignments/$assignmentId/submissions'),
+    const [],
+  );
 
   Future<void> gradeSubmission(
     String submissionId, {
@@ -538,7 +530,7 @@ class ApiService {
         );
         final rawMessages = response['messages'] ?? response['data'];
         final List<dynamic> messages = rawMessages is List
-          ? List<dynamic>.from(rawMessages)
+            ? List<dynamic>.from(rawMessages)
             : <dynamic>[];
         return ConversationMessagesPage(
           messages: messages,
@@ -680,11 +672,10 @@ class ApiService {
         DummyData.studentPerformance(studentId),
       );
 
-  Future<Map<String, dynamic>> getStudentMastery(String studentId) =>
-      _tryOr(
-        () => _api.get(ApiConstants.studentMastery(studentId)),
-        <String, dynamic>{'classes': []},
-      );
+  Future<Map<String, dynamic>> getStudentMastery(String studentId) => _tryOr(
+    () => _api.get(ApiConstants.studentMastery(studentId)),
+    <String, dynamic>{'classes': []},
+  );
 
   Future<Map<String, dynamic>> getStudentCompare(
     String studentId, {
@@ -734,28 +725,71 @@ class ApiService {
   Future<Map<String, dynamic>> getStudentTermReportCard(
     String studentId,
     String termId,
-  ) => _tryOr(
-    () => _api.get('/report-cards/student/$studentId/term/$termId'),
-    {'subjects': [], 'attendance': {}, 'homeroomRemark': {}},
-  );
+  ) => _tryOr(() => _api.get('/report-cards/student/$studentId/term/$termId'), {
+    'subjects': [],
+    'attendance': {},
+    'homeroomRemark': {},
+  });
 
   Future<Map<String, dynamic>> getStudentYearlyReportCard(
     String studentId,
     String academicYearId,
   ) => _tryOr(
-    () => _api.get('/report-cards/student/$studentId/academic-year/$academicYearId'),
+    () => _api.get(
+      '/report-cards/student/$studentId/academic-year/$academicYearId',
+    ),
     {'terms': []},
   );
 
   Future<Map<String, dynamic>> getAiWeeklySummary(String studentId) => _tryOr(
-    () => _api.get('/ai/weekly-summary/$studentId'),
+    () => _api.get(ApiConstants.aiWeeklySummary(studentId)),
     {'overall_mastery': null, 'summary': ''},
   );
 
-  Future<Map<String, dynamic>> getAiEngagement(String studentId) => _tryOr(
-    () => _api.get('/ai/engagement/$studentId'),
-    {'total_sessions': 0, 'total_assessments': 0},
+  Future<Map<String, dynamic>> getAiEngagement(String studentId) =>
+      _tryOr(() => _api.get(ApiConstants.aiEngagement(studentId)), {
+        'total_sessions': 0,
+        'total_assessments': 0,
+        'average_mastery': null,
+        'total_study_minutes': 0,
+      });
+
+  /// Send message to AI tutor chat.
+  Future<Map<String, dynamic>> postAiChatMessage({
+    required String studentId,
+    required String message,
+    int? gradeLevel,
+  }) => _tryOr(() async {
+    final response = await _api.post(
+      ApiConstants.aiChat,
+      data: {
+        'student_id': studentId,
+        'message': message,
+        if (gradeLevel != null) 'grade_level': gradeLevel,
+      },
+    );
+    return Map<String, dynamic>.from(response);
+  }, {'answer': '', 'sources': []});
+
+  /// Read AI tutor chat history for a student.
+  Future<Map<String, dynamic>> getAiChatHistory(
+    String studentId, {
+    int limit = 20,
+  }) => _tryOr(
+    () => _api.get(
+      ApiConstants.aiChatHistory(studentId),
+      queryParameters: {'limit': limit.toString()},
+    ),
+    {'items': [], 'messages': []},
   );
+
+  /// Get weak topics for a student in a subject.
+  Future<Map<String, dynamic>> getAiWeakTopics(
+    String studentId,
+    String subjectId,
+  ) => _tryOr(() => _api.get(ApiConstants.aiWeakTopics(studentId, subjectId)), {
+    'weak_topics': [],
+  });
 
   Future<Map<String, dynamic>> getChildUpcoming(String studentId) => _tryOr(
     () => _api.get('/parent-students/children/$studentId/upcoming'),
@@ -767,15 +801,11 @@ class ApiService {
     const {'users': [], 'classOfferings': [], 'subjects': []},
   );
 
-  Future<Map<String, dynamic>> getStudentSyncStatus() => _tryOr(
-    () => _api.get(ApiConstants.studentSyncStatus),
-    {'items': []},
-  );
+  Future<Map<String, dynamic>> getStudentSyncStatus() =>
+      _tryOr(() => _api.get(ApiConstants.studentSyncStatus), {'items': []});
 
-  Future<Map<String, dynamic>> triggerStudentSync() => _tryOr(
-    () => _api.post(ApiConstants.studentSyncTrigger),
-    {'items': []},
-  );
+  Future<Map<String, dynamic>> triggerStudentSync() =>
+      _tryOr(() => _api.post(ApiConstants.studentSyncTrigger), {'items': []});
 
   // ═══════════════════════════════════════════════════════
   // ─── PARENT-SPECIFIC ENDPOINTS ─────────────────────────
@@ -918,71 +948,61 @@ class ApiService {
 
   /// Get students in a class with enriched data (NEW endpoint)
   Future<Map<String, dynamic>> getClassStudents(String classOfferingId) =>
-      _tryOr(
-        () => _api.get(ApiConstants.classStudents(classOfferingId)),
-        {
-          'classOfferingId': classOfferingId,
-          'className': 'Class',
-          'studentCount': 0,
-          'students': [],
-        },
-      );
+      _tryOr(() => _api.get(ApiConstants.classStudents(classOfferingId)), {
+        'classOfferingId': classOfferingId,
+        'className': 'Class',
+        'studentCount': 0,
+        'students': [],
+      });
 
   /// Get my subjects (student)
-  Future<List<dynamic>> getMySubjects() => _tryOr(
-        () => _api.getList(ApiConstants.mySubjects),
-        [],
-      );
+  Future<List<dynamic>> getMySubjects() =>
+      _tryOr(() => _api.getList(ApiConstants.mySubjects), []);
 
   /// Get child's subjects (parent)
-  Future<List<dynamic>> getChildSubjects(String studentId) => _tryOr(
-        () => _api.getList(ApiConstants.childSubjects(studentId)),
-        [],
-      );
+  Future<List<dynamic>> getChildSubjects(String studentId) =>
+      _tryOr(() => _api.getList(ApiConstants.childSubjects(studentId)), []);
 
   /// Get grades by subject
   Future<Map<String, dynamic>> getGradesBySubject(
     String studentId,
     String subjectId,
-  ) =>
-      _tryOr(
-        () => _api.get(ApiConstants.gradesBySubject(studentId, subjectId)),
-        {
-          'studentId': studentId,
-          'subjectId': subjectId,
-          'summary': {'total': 0, 'withScore': 0, 'averagePercent': 0},
-          'entries': [],
-        },
-      );
+  ) => _tryOr(
+    () => _api.get(ApiConstants.gradesBySubject(studentId, subjectId)),
+    {
+      'studentId': studentId,
+      'subjectId': subjectId,
+      'summary': {'total': 0, 'withScore': 0, 'averagePercent': 0},
+      'entries': [],
+    },
+  );
 
   /// Get attendance by subject
   Future<Map<String, dynamic>> getAttendanceBySubject(
     String studentId,
     String subjectId,
-  ) =>
-      _tryOr(
-        () =>
-            _api.get(ApiConstants.attendanceBySubject(studentId, subjectId)),
-        {
-          'studentId': studentId,
-          'subjectId': subjectId,
-          'summary': {
-            'total': 0,
-            'present': 0,
-            'late': 0,
-            'absent': 0,
-            'excused': 0,
-            'attendanceRate': 0,
-          },
-          'sessions': [],
-        },
-      );
+  ) => _tryOr(
+    () => _api.get(ApiConstants.attendanceBySubject(studentId, subjectId)),
+    {
+      'studentId': studentId,
+      'subjectId': subjectId,
+      'summary': {
+        'total': 0,
+        'present': 0,
+        'late': 0,
+        'absent': 0,
+        'excused': 0,
+        'attendanceRate': 0,
+      },
+      'sessions': [],
+    },
+  );
 
   /// Get child's conversations (parent)
   Future<List<dynamic>> getChildConversations(String studentId) => _tryOr(
-        () => _api.getList(ApiConstants.childConversations(studentId)),
-        [],
-      );
+    () => _api.getList(ApiConstants.childConversations(studentId)),
+    [],
+  );
 
   /// Get child's conversation messages (parent)
   Future<Map<String, dynamic>> getChildConversationMessages(
@@ -990,14 +1010,13 @@ class ApiService {
     String convId, {
     int limit = 50,
     int skip = 0,
-  }) =>
-      _tryOr(
-        () => _api.get(
-          ApiConstants.childConversationMessages(studentId, convId),
-          queryParameters: {'limit': limit.toString(), 'skip': skip.toString()},
-        ),
-        {'conversationId': convId, 'messages': []},
-      );
+  }) => _tryOr(
+    () => _api.get(
+      ApiConstants.childConversationMessages(studentId, convId),
+      queryParameters: {'limit': limit.toString(), 'skip': skip.toString()},
+    ),
+    {'conversationId': convId, 'messages': []},
+  );
 
   /// Search users (for messaging)
   Future<List<dynamic>> searchUsers({String? role, String? q}) => _tryOr(
@@ -1070,43 +1089,39 @@ class ApiService {
     }, true);
   }
 
-  /// Get child dashboard summary
-  Future<Map<String, dynamic>> getChildDashboard(String studentId) => getChildSummary(studentId);
+  /// Get full child dashboard (grades, attendance, upcoming)
+  Future<Map<String, dynamic>> getChildDashboard(String studentId) => _tryOr(
+    () => _api.get(ApiConstants.childDashboard(studentId)),
+    DummyData.childSummary(studentId),
+  );
 
   /// Get blocked users list
-  Future<List<dynamic>> getBlockedUsers() => _tryOr(
-    () => _api.getList('/blocked-users'),
-    [],
-  );
+  Future<List<dynamic>> getBlockedUsers() =>
+      _tryOr(() => _api.getList('/blocked-users'), []);
 
   /// Get AI at-risk students for a subject
-  Future<List<dynamic>> getAiAtRiskStudents(String subjectId) => _tryOr(
-    () => _api.getList('/ai/analytics/subject/$subjectId/at-risk'),
-    [],
-  );
+  Future<List<dynamic>> getAiAtRiskStudents(String subjectId) =>
+      _tryOr(() => _api.getList(ApiConstants.aiAtRiskStudents(subjectId)), []);
 
   /// Get AI recommendations for a student
   Future<Map<String, dynamic>> getAiRecommendations(
     String studentId, {
     String? subjectId,
     int? limit,
-  }) => _tryOr(
-    () async {
-      final response = await _api.get(
-        '/ai/students/$studentId/recommendations',
-        queryParameters: {
-          if (subjectId != null) 'subjectId': subjectId,
-          if (limit != null) 'limit': limit.toString(),
-        },
-      );
-      return Map<String, dynamic>.from(response);
-    },
-    {'recommendations': [], 'resources': []},
-  );
+  }) => _tryOr(() async {
+    final response = await _api.get(
+      ApiConstants.aiRecommendations(studentId),
+      queryParameters: {
+        if (subjectId != null) 'subjectId': subjectId,
+        if (limit != null) 'limit': limit.toString(),
+      },
+    );
+    return Map<String, dynamic>.from(response);
+  }, {'recommendations': [], 'resources': []});
 
   /// Get AI topic class performance for a subject
   Future<List<dynamic>> getAiClassPerformance(String subjectId) => _tryOr(
-    () => _api.getList('/ai/analytics/subject/$subjectId/class-performance'),
+    () => _api.getList(ApiConstants.aiClassPerformance(subjectId)),
     [],
   );
 
@@ -1117,17 +1132,14 @@ class ApiService {
   ) => _tryOr(
     () async {
       final response = await _api.post(
-        '/ai/feedback-assistant',
-        data: {
-          'context': contextText,
-          'audience': audience,
-        },
+        ApiConstants.aiFeedbackAssistant,
+        data: {'context': contextText, 'audience': audience},
       );
       return Map<String, dynamic>.from(response);
     },
     {
       'draft': 'This is a mock draft context response.',
-      'response': 'This is a mock draft context response.'
+      'response': 'This is a mock draft context response.',
     },
   );
 
@@ -1148,7 +1160,10 @@ class ApiService {
   }
 
   /// Add member to conversation
-  Future<void> addConversationMember(String conversationId, String userId) async {
+  Future<void> addConversationMember(
+    String conversationId,
+    String userId,
+  ) async {
     await _tryOr(() async {
       await _api.post(
         '/conversations/$conversationId/members',
@@ -1161,7 +1176,10 @@ class ApiService {
   }
 
   /// Remove member from conversation
-  Future<void> removeConversationMember(String conversationId, String userId) async {
+  Future<void> removeConversationMember(
+    String conversationId,
+    String userId,
+  ) async {
     await _tryOr(() async {
       await _api.delete('/conversations/$conversationId/members/$userId');
       return true;
@@ -1181,7 +1199,9 @@ class ApiService {
       );
       return Map<String, dynamic>.from(response);
     },
-    {for (final id in userIds) id: {'isOnline': false, 'lastSeenAt': null}},
+    {
+      for (final id in userIds) id: {'isOnline': false, 'lastSeenAt': null},
+    },
   );
 
   /// Get messages from a conversation with cursor pagination.
@@ -1200,7 +1220,7 @@ class ApiService {
     );
     final rawMessages = response['messages'] ?? response['data'];
     final List<dynamic> messages = rawMessages is List
-      ? List<dynamic>.from(rawMessages)
+        ? List<dynamic>.from(rawMessages)
         : <dynamic>[];
     return ConversationMessagesPage(
       messages: messages,
@@ -1213,7 +1233,9 @@ class ApiService {
   /// Backend: POST /conversations/:id/messages/:msgId/read
   Future<void> markMessageRead(String conversationId, String messageId) async {
     await _tryOr(() async {
-      await _api.post('/conversations/$conversationId/messages/$messageId/read');
+      await _api.post(
+        '/conversations/$conversationId/messages/$messageId/read',
+      );
       return true;
     }, true);
   }
@@ -1279,28 +1301,21 @@ class ApiService {
 
   /// List feedback directed at the authenticated teacher.
   /// Backend: GET /feedback/for-teacher
-  Future<List<dynamic>> getTeacherFeedback() => _tryOr(
-    () => _api.getList('/feedback/for-teacher'),
-    [],
-  );
+  Future<List<dynamic>> getTeacherFeedback() =>
+      _tryOr(() => _api.getList('/feedback/for-teacher'), []);
 
   /// Get all grade entries for a class offering, grouped by assessment title.
   /// Backend: GET /grades/class/:classOfferingId
   Future<Map<String, dynamic>> getClassGrades(
     String classOfferingId, {
     String? termId,
-  }) => _tryOr(
-    () async {
-      final response = await _api.get(
-        '/grades/class/$classOfferingId',
-        queryParameters: {
-          if (termId != null) 'termId': termId,
-        },
-      );
-      return Map<String, dynamic>.from(response);
-    },
-    {'classOfferingId': classOfferingId, 'groups': []},
-  );
+  }) => _tryOr(() async {
+    final response = await _api.get(
+      '/grades/class/$classOfferingId',
+      queryParameters: {if (termId != null) 'termId': termId},
+    );
+    return Map<String, dynamic>.from(response);
+  }, {'classOfferingId': classOfferingId, 'groups': []});
 
   Future<Map<String, dynamic>> createGradesBulk({
     required String classOfferingId,
@@ -1339,9 +1354,7 @@ class ApiService {
     required String sectionId,
     required String termId,
   }) => _tryOr(
-    () => _api.get(
-      '/report-cards/class/$gradeId/$sectionId/term/$termId',
-    ),
+    () => _api.get('/report-cards/class/$gradeId/$sectionId/term/$termId'),
     {'students': []},
   );
 
@@ -1391,5 +1404,3 @@ class ApiService {
     }, true);
   }
 }
-
-

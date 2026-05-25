@@ -204,13 +204,6 @@ class _TeacherSettingsScreenState extends State<TeacherSettingsScreen> {
                   valueText: _fontFamily,
                   onTap: _showFontFamilyPicker,
                 ),
-                Divider(height: 1, color: dividerColor),
-                _AdaptiveActionTile(
-                  icon: Icons.bug_report_outlined,
-                  title: 'Offline Debug',
-                  valueText: 'Open',
-                  onTap: () => Navigator.pushNamed(context, RouteNames.debug),
-                ),
               ],
             ),
             AppSpacing.gapLg,
