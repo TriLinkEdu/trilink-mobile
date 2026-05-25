@@ -307,9 +307,9 @@ class _TeacherGradebookScreenState extends State<TeacherGradebookScreen> {
   }
 }
 
-class _GroupCard extends StatelessWidget {
+class _GroupCard extends StatefulWidget {
   final Map<String, dynamic> group;
-  final VoidCallback onRelease;
+  final Future<void> Function() onRelease;
   final VoidCallback onDelete;
   final VoidCallback onEdit;
   const _GroupCard({
@@ -317,22 +317,30 @@ class _GroupCard extends StatelessWidget {
     required this.onRelease,
     required this.onDelete,
     required this.onEdit,
+    super.key,
   });
 
   @override
+  State<_GroupCard> createState() => _GroupCardState();
+}
+
+class _GroupCardState extends State<_GroupCard> {
+  bool _releasing = false;
+
+  @override
   Widget build(BuildContext context) {
-    final entries = ((group['entries'] as List?) ?? const [])
+    final entries = ((widget.group['entries'] as List?) ?? const [])
         .whereType<Map<String, dynamic>>()
         .toList();
-    final released = group['releasedAt'] != null;
+    final released = widget.group['releasedAt'] != null;
     return Card(
       child: ExpansionTile(
         title: Text(
-          group['title']?.toString() ?? '(untitled)',
+          widget.group['title']?.toString() ?? '(untitled)',
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
-          'Type: ${group['type'] ?? '-'}  •  Max ${group['maxScore'] ?? '-'}  •  ${released ? 'Released' : 'Draft'}',
+          'Type: ${widget.group['type'] ?? '-'}  •  Max ${widget.group['maxScore'] ?? '-'}  •  ${released ? 'Released' : 'Draft'}',
           overflow: TextOverflow.ellipsis,
         ),
         children: [
@@ -354,18 +362,33 @@ class _GroupCard extends StatelessWidget {
               spacing: 8,
               children: [
                 TextButton.icon(
-                  onPressed: onEdit,
+                  onPressed: widget.onEdit,
                   icon: const Icon(Icons.edit),
                   label: const Text('Edit scores'),
                 ),
                 if (!released)
                   FilledButton.tonalIcon(
-                    onPressed: onRelease,
-                    icon: const Icon(Icons.send),
+                    onPressed: _releasing
+                        ? null
+                        : () async {
+                            setState(() => _releasing = true);
+                            try {
+                              await widget.onRelease();
+                            } finally {
+                              if (mounted) setState(() => _releasing = false);
+                            }
+                          },
+                    icon: _releasing
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send),
                     label: const Text('Release'),
                   ),
                 TextButton.icon(
-                  onPressed: onDelete,
+                  onPressed: widget.onDelete,
                   icon: const Icon(Icons.delete_outline),
                   label: const Text('Delete'),
                 ),

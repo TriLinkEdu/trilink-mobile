@@ -955,6 +955,10 @@ class ApiService {
         'students': [],
       });
 
+  /// Get parents linked to a student (teacher use)
+  Future<List<dynamic>> getParentsForStudent(String studentId) =>
+      _tryOr(() => _api.getList(ApiConstants.parentsForStudent(studentId)), []);
+
   /// Get my subjects (student)
   Future<List<dynamic>> getMySubjects() =>
       _tryOr(() => _api.getList(ApiConstants.mySubjects), []);
