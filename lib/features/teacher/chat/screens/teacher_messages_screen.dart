@@ -370,7 +370,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
             fontSize: 14,
           ),
           labelPadding: const EdgeInsets.symmetric(horizontal: 16),
-            tabs: [
+          tabs: [
             _buildTab(Icons.access_time_outlined, 'Recent'),
             _buildTab(Icons.school_outlined, 'Students'),
             _buildTab(Icons.people_outline, 'Parents'),
@@ -781,7 +781,8 @@ class _UsersTabState extends State<_UsersTab> {
     });
     try {
       final year = await ApiService().getActiveAcademicYear();
-      final yearId = (year['id'] ?? (year['data'] as Map?)?['id']) as String? ?? '';
+      final yearId =
+          (year['id'] ?? (year['data'] as Map?)?['id']) as String? ?? '';
       if (yearId.isEmpty) {
         throw Exception('Active academic year is missing id');
       }
@@ -806,7 +807,11 @@ class _UsersTabState extends State<_UsersTab> {
       final res = await ApiService().getClassStudents(classId);
       final students = (res['students'] as List?) ?? [];
       if (!mounted) return;
-      setState(() => _studentsByClass[classId] = students.whereType<Map<String, dynamic>>().toList());
+      setState(
+        () => _studentsByClass[classId] = students
+            .whereType<Map<String, dynamic>>()
+            .toList(),
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() => _studentsByClass[classId] = []);
@@ -853,7 +858,9 @@ class _UsersTabState extends State<_UsersTab> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userMessage(e, fallback: 'Could not start chat'))),
+        SnackBar(
+          content: Text(userMessage(e, fallback: 'Could not start chat')),
+        ),
       );
     }
   }
@@ -870,8 +877,7 @@ class _UsersTabState extends State<_UsersTab> {
         itemCount: _classes.length,
         itemBuilder: (context, idx) {
           final c = _classes[idx];
-          final cid =
-              (c['classOfferingId'] ?? c['id'] ?? '').toString();
+          final cid = (c['classOfferingId'] ?? c['id'] ?? '').toString();
           final title = _className(c);
           final period = _classPeriod(c);
           final accent = _classColor(idx);
@@ -892,10 +898,7 @@ class _UsersTabState extends State<_UsersTab> {
               ),
               subtitle: period.isEmpty
                   ? null
-                  : Text(
-                      period,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                  : Text(period, style: Theme.of(context).textTheme.bodySmall),
               children: [
                 if ((_studentsByClass[cid] ?? []).isEmpty)
                   Padding(
@@ -931,7 +934,7 @@ class _UsersTabState extends State<_UsersTab> {
                                     ? null
                                     : () async {
                                         await _ensureParents(sid);
-                                          if (!context.mounted) return;
+                                        if (!context.mounted) return;
                                         showModalBottomSheet(
                                           context: context,
                                           builder: (_) {
@@ -939,8 +942,9 @@ class _UsersTabState extends State<_UsersTab> {
                                                 _parentsByStudent[sid] ?? [];
                                             return SafeArea(
                                               child: ListView(
-                                                padding:
-                                                    const EdgeInsets.all(12),
+                                                padding: const EdgeInsets.all(
+                                                  12,
+                                                ),
                                                 children: parents.isEmpty
                                                     ? [
                                                         const ListTile(
@@ -950,51 +954,51 @@ class _UsersTabState extends State<_UsersTab> {
                                                         ),
                                                       ]
                                                     : [
-                                                        ...parents.map<Widget>((p) {
-                                                            final parent =
-                                                                p['parent'] ?? p;
-                                                            final pid =
-                                                                (parent['id']
-                                                                        as String?) ??
-                                                                    '';
-                                                            final pname =
-                                                                '${parent['firstName'] ?? ''} ${parent['lastName'] ?? ''}'
-                                                                    .trim();
-                                                            final phone =
-                                                                parent['phone'] ??
-                                                                    '';
-                                                            return ListTile(
-                                                              title: Text(
-                                                                pname.isEmpty
-                                                                    ? 'Parent'
-                                                                    : pname,
+                                                        ...parents.map<Widget>((
+                                                          p,
+                                                        ) {
+                                                          final parent =
+                                                              p['parent'] ?? p;
+                                                          final pid =
+                                                              (parent['id']
+                                                                  as String?) ??
+                                                              '';
+                                                          final pname =
+                                                              '${parent['firstName'] ?? ''} ${parent['lastName'] ?? ''}'
+                                                                  .trim();
+                                                          final phone =
+                                                              parent['phone'] ??
+                                                              '';
+                                                          return ListTile(
+                                                            title: Text(
+                                                              pname.isEmpty
+                                                                  ? 'Parent'
+                                                                  : pname,
+                                                            ),
+                                                            subtitle: Text(
+                                                              p['relationship'] ??
+                                                                  phone ??
+                                                                  '',
+                                                            ),
+                                                            trailing: IconButton(
+                                                              icon: const Icon(
+                                                                Icons.chat,
                                                               ),
-                                                              subtitle: Text(
-                                                                p['relationship'] ??
-                                                                    phone ??
-                                                                    '',
-                                                              ),
-                                                              trailing:
-                                                                  IconButton(
-                                                                icon:
-                                                                    const Icon(
-                                                                  Icons.chat,
-                                                                ),
-                                                                onPressed: pid
-                                                                        .isEmpty
-                                                                    ? null
-                                                                    : () {
-                                                                        Navigator.pop(
-                                                                          context,
-                                                                        );
-                                                                        _startChatWithUser(
-                                                                          pid,
-                                                                          pname,
-                                                                        );
-                                                                      },
-                                                              ),
-                                                            );
-                                                          }),
+                                                              onPressed:
+                                                                  pid.isEmpty
+                                                                  ? null
+                                                                  : () {
+                                                                      Navigator.pop(
+                                                                        context,
+                                                                      );
+                                                                      _startChatWithUser(
+                                                                        pid,
+                                                                        pname,
+                                                                      );
+                                                                    },
+                                                            ),
+                                                          );
+                                                        }),
                                                       ],
                                               ),
                                             );
