@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/local_cache_service.dart';
+import '../../../../core/services/socket_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../models/chat_models.dart';
 import 'student_chat_repository.dart';
@@ -11,6 +13,7 @@ class RealStudentChatRepository implements StudentChatRepository {
   final ApiClient _api;
   final StorageService _storage;
   final LocalCacheService _cacheService;
+  final SocketService _socket;
 
   static const Duration _conversationsTtl = Duration(seconds: 20);
   static const Duration _messagesTtl = Duration(seconds: 10);
@@ -24,6 +27,10 @@ class RealStudentChatRepository implements StudentChatRepository {
   final Map<String, DateTime> _messagesFetchedAt = <String, DateTime>{};
   final Map<String, Future<List<ChatMessageModel>>> _messagesInFlight =
       <String, Future<List<ChatMessageModel>>>{};
+
+  // ── Socket State ────────────────────────────────────────────
+  String? _currentConversationId;
+  bool _socketHandlersRegistered = false;
 
   @override
   void clearCache() {
@@ -46,9 +53,218 @@ class RealStudentChatRepository implements StudentChatRepository {
     ApiClient? apiClient,
     required StorageService storageService,
     required LocalCacheService cacheService,
+    SocketService? socketService,
   }) : _api = apiClient ?? ApiClient(),
        _storage = storageService,
-       _cacheService = cacheService;
+       _cacheService = cacheService,
+       _socket = socketService ?? SocketService() {
+    _initSocketListeners();
+  }
+
+  /// Initialize socket event listeners for real-time updates
+  void _initSocketListeners() {
+    if (_socketHandlersRegistered) return;
+    _socketHandlersRegistered = true;
+
+    // Listen to SocketService streams (which uses singleton)
+    _socket.messageNewStream.listen(_handleSocketNewMessage);
+    _socket.conversationUpdateStream.listen(_handleConversationUpdate);
+    _socket.typingUpdateStream.listen(_handleSocketTyping);
+    _socket.presenceUpdateStream.listen(_handlePresenceUpdate);
+    _socket.readUpdateStream.listen(_handleReadUpdate);
+  }
+
+  /// Handle new message from socket
+  void _handleSocketNewMessage(Map<String, dynamic> data) {
+    final conversationId = data['conversationId'] as String?;
+    if (conversationId == null) return;
+
+    // Only process if we have this conversation cached
+    final cached = _messagesCache[conversationId];
+    if (cached == null) return;
+
+    // Check if message already exists
+    final messageId = data['id'] as String?;
+    if (messageId != null && cached.any((m) => m.id == messageId)) {
+      return; // Already have this message
+    }
+
+    // Parse and add the new message
+    final message = _mapMessageFromSocket(data);
+    if (message != null) {
+      _messagesCache[conversationId] = [...cached, message];
+      _messagesFetchedAt[conversationId] = DateTime.now();
+      _conversationsFetchedAt = null; // Invalidate conversation list
+    }
+  }
+
+  ChatMessageModel? _mapMessageFromSocket(Map<String, dynamic> raw) {
+    try {
+      final sender = raw['sender'] as Map<String, dynamic>?;
+      return ChatMessageModel(
+        id: raw['id'] as String? ?? '',
+        senderId: sender?['id'] as String? ?? raw['senderId'] as String? ?? '',
+        senderName: sender?['name'] as String? ?? raw['senderName'] as String? ?? 'Unknown',
+        content: raw['text'] as String? ?? raw['content'] as String? ?? '',
+        timestamp: _parseDate(raw['createdAt'] ?? raw['timestamp']),
+        isRead: raw['isRead'] as bool? ?? false,
+        type: _mapMessageType(raw['type'] as String?),
+        mediaUrl: raw['media']?['url'] as String?,
+        mediaType: raw['media']?['mimeType'] as String?,
+        mediaFileId: raw['mediaFileId'] as String?,
+        replyToId: raw['replyToId'] as String?,
+        replyToText: raw['replyTo']?['text'] as String?,
+      );
+    } catch (e) {
+      return null;
+    }
+  }
+
+  DateTime _parseDate(dynamic value) {
+    if (value == null) return DateTime.now();
+    if (value is String) {
+      return DateTime.tryParse(value) ?? DateTime.now();
+    }
+    return DateTime.now();
+  }
+
+  MessageType _mapMessageType(String? type) {
+    switch (type) {
+      case 'image':
+        return MessageType.image;
+      case 'file':
+        return MessageType.file;
+      case 'system':
+        return MessageType.system;
+      default:
+        return MessageType.text;
+    }
+  }
+
+  /// Handle conversation update from socket (title, participants, block status, etc)
+  void _handleConversationUpdate(Map<String, dynamic> data) {
+    final conversationId = data['id'] as String? ?? data['conversationId'] as String?;
+    if (conversationId == null) return;
+
+    // Check if this is a block/unblock update
+    final blockedByMe = data['blockedByMe'] as bool?;
+    final blockedMe = data['blockedMe'] as bool?;
+
+    // Update cached conversation if it exists
+    if (_conversationsCache != null) {
+      final index = _conversationsCache!.indexWhere((c) => c.id == conversationId);
+      if (index != -1) {
+        final conv = _conversationsCache![index];
+        _conversationsCache![index] = ChatConversationModel(
+          id: conv.id,
+          title: data['title'] as String? ?? conv.title,
+          isGroup: data['isGroup'] as bool? ?? conv.isGroup,
+          participantIds: conv.participantIds,
+          lastMessage: conv.lastMessage,
+          unreadCount: data['unreadCount'] as int? ?? conv.unreadCount,
+          avatarPath: data['avatarPath'] as String? ?? conv.avatarPath,
+          blockedByMe: blockedByMe ?? conv.blockedByMe,
+          blockedMe: blockedMe ?? conv.blockedMe,
+        );
+      }
+    }
+
+    // Invalidate conversation cache timestamp to force UI refresh
+    _conversationsFetchedAt = null;
+  }
+
+  /// Handle typing indicator from socket
+  void _handleSocketTyping(Map<String, dynamic> data) {
+    // Typing updates are handled by the UI layer listening directly to socket
+    // This handler is here for any repository-level processing if needed
+  }
+
+  /// Handle presence/online status updates
+  void _handlePresenceUpdate(Map<String, dynamic> data) {
+    // Presence updates handled by UI layer
+  }
+
+  /// Handle read receipts
+  void _handleReadUpdate(Map<String, dynamic> data) {
+    final messageId = data['messageId'] as String?;
+    if (messageId == null) return;
+
+    // Find and update message read status in all caches
+    for (final entry in _messagesCache.entries) {
+      final messages = entry.value;
+      final index = messages.indexWhere((m) => m.id == messageId);
+      if (index != -1) {
+        final updated = ChatMessageModel(
+          id: messages[index].id,
+          senderId: messages[index].senderId,
+          senderName: messages[index].senderName,
+          content: messages[index].content,
+          timestamp: messages[index].timestamp,
+          isRead: true,
+          type: messages[index].type,
+          mediaUrl: messages[index].mediaUrl,
+          mediaType: messages[index].mediaType,
+          mediaFileId: messages[index].mediaFileId,
+          mediaName: messages[index].mediaName,
+          mediaMimeType: messages[index].mediaMimeType,
+          mediaSize: messages[index].mediaSize,
+          readReceipts: messages[index].readReceipts,
+          senderProfileImage: messages[index].senderProfileImage,
+          senderRole: messages[index].senderRole,
+          senderGrade: messages[index].senderGrade,
+          replyToId: messages[index].replyToId,
+          replyToText: messages[index].replyToText,
+          isPending: messages[index].isPending,
+          isFailed: messages[index].isFailed,
+        );
+        _messagesCache[entry.key] = [
+          ...messages.sublist(0, index),
+          updated,
+          ...messages.sublist(index + 1),
+        ];
+        break;
+      }
+    }
+  }
+
+  /// Join a conversation room via socket
+  void joinConversation(String conversationId) {
+    _currentConversationId = conversationId;
+    _socket.joinConversation(conversationId);
+  }
+
+  /// Leave a conversation room via socket
+  void leaveConversation(String conversationId) {
+    if (_currentConversationId == conversationId) {
+      _currentConversationId = null;
+    }
+    _socket.leaveConversation(conversationId);
+  }
+
+  /// Start typing indicator
+  void startTyping(String conversationId) {
+    _socket.sendTyping(conversationId, true);
+  }
+
+  /// Stop typing indicator
+  void stopTyping(String conversationId) {
+    _socket.sendTyping(conversationId, false);
+  }
+
+  /// Mark message as read
+  void markAsRead(String conversationId, String messageId) {
+    _socket.sendReadUpdate(conversationId, messageId);
+  }
+
+  /// Expose socket service for UI to listen to typing and other events
+  SocketService get socket => _socket;
+
+  /// Dispose socket handlers
+  void dispose() {
+    if (_currentConversationId != null) {
+      _socket.leaveConversation(_currentConversationId!);
+    }
+  }
 
   // ── Cache keys ─────────────────────────────────────────────
 

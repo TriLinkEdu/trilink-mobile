@@ -10,6 +10,8 @@ class ChatConversationState extends Equatable {
   final bool membersLoading;
   final String? errorMessage;
   final bool hasReachedMax;
+  final Set<String> typingUsers;  // User IDs currently typing
+  final bool isSocketConnected;
 
   const ChatConversationState({
     this.status = ConversationStatus.initial,
@@ -18,6 +20,8 @@ class ChatConversationState extends Equatable {
     this.membersLoading = false,
     this.errorMessage,
     this.hasReachedMax = false,
+    this.typingUsers = const {},
+    this.isSocketConnected = false,
   });
 
   ChatConversationState copyWith({
@@ -27,6 +31,8 @@ class ChatConversationState extends Equatable {
     bool? membersLoading,
     String? errorMessage,
     bool? hasReachedMax,
+    Set<String>? typingUsers,
+    bool? isSocketConnected,
   }) {
     return ChatConversationState(
       status: status ?? this.status,
@@ -35,9 +41,11 @@ class ChatConversationState extends Equatable {
       membersLoading: membersLoading ?? this.membersLoading,
       errorMessage: errorMessage,
       hasReachedMax: hasReachedMax ?? this.hasReachedMax,
+      typingUsers: typingUsers ?? this.typingUsers,
+      isSocketConnected: isSocketConnected ?? this.isSocketConnected,
     );
   }
 
   @override
-  List<Object?> get props => [status, messages, members, membersLoading, errorMessage, hasReachedMax];
+  List<Object?> get props => [status, messages, members, membersLoading, errorMessage, hasReachedMax, typingUsers, isSocketConnected];
 }

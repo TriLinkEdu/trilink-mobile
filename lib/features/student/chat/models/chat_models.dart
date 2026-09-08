@@ -21,6 +21,10 @@ class ChatMessageModel {
   final String? senderRole;
   final String? senderGrade;
 
+  // Reply to message
+  final String? replyToId;
+  final String? replyToText;
+
   // Optimistic send states
   final bool isPending;  // true while waiting for server confirmation
   final bool isFailed;   // true if send failed permanently
@@ -43,6 +47,8 @@ class ChatMessageModel {
     this.senderProfileImage,
     this.senderRole,
     this.senderGrade,
+    this.replyToId,
+    this.replyToText,
     this.isPending = false,
     this.isFailed = false,
   });
@@ -144,6 +150,8 @@ class ChatConversationModel {
   final ChatMessageModel? lastMessage;
   final int unreadCount;
   final String? avatarPath;
+  final bool blockedByMe;
+  final bool blockedMe;
 
   const ChatConversationModel({
     required this.id,
@@ -153,6 +161,8 @@ class ChatConversationModel {
     this.lastMessage,
     this.unreadCount = 0,
     this.avatarPath,
+    this.blockedByMe = false,
+    this.blockedMe = false,
   });
 
   factory ChatConversationModel.fromJson(Map<String, dynamic> json) {
@@ -160,12 +170,14 @@ class ChatConversationModel {
       id: json['id'] as String,
       title: json['title'] as String,
       isGroup: json['isGroup'] as bool,
-      participantIds: List<String>.from(json['participantIds']),
+      participantIds: List<String>.from(json['participantIds'] ?? []),
       lastMessage: json['lastMessage'] != null
           ? ChatMessageModel.fromJson(json['lastMessage'])
           : null,
       unreadCount: json['unreadCount'] as int? ?? 0,
       avatarPath: json['avatarPath'] as String?,
+      blockedByMe: json['blockedByMe'] as bool? ?? false,
+      blockedMe: json['blockedMe'] as bool? ?? false,
     );
   }
 
@@ -177,6 +189,8 @@ class ChatConversationModel {
         'lastMessage': lastMessage?.toJson(),
         'unreadCount': unreadCount,
         'avatarPath': avatarPath,
+        'blockedByMe': blockedByMe,
+        'blockedMe': blockedMe,
       };
 }
 

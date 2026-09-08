@@ -1,5 +1,6 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../core/services/chat_socket_service.dart';
+import '../../../../core/services/socket_service.dart';
 import '../models/chat_models.dart';
 import '../repositories/student_chat_repository.dart';
 import 'chat_conversation_state.dart';
@@ -8,17 +9,21 @@ export 'chat_conversation_state.dart';
 
 class ChatConversationCubit extends Cubit<ChatConversationState> {
   final StudentChatRepository _repository;
-  final ChatSocketService? _socket;
+  final SocketService? _socket;
   final String conversationId;
   final String? _currentUserId;
   DateTime? _lastLoadedAt;
+  Timer? _typingDebounceTimer;
+  StreamSubscription? _messageSub;
+  StreamSubscription? _typingSub;
 
   static const Duration _ttl = Duration(seconds: 10);
+  static const Duration _typingDebounce = Duration(milliseconds: 1500);
 
   ChatConversationCubit(
     this._repository,
     this.conversationId, {
-    ChatSocketService? socketService,
+    SocketService? socketService,
     String? currentUserId,
   })  : _socket = socketService,
         _currentUserId = currentUserId,
@@ -27,6 +32,7 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
           status: _repository.getCachedMessages(conversationId) != null 
               ? ConversationStatus.loaded 
               : ConversationStatus.initial,
+          isSocketConnected: socketService?.isConnected ?? false,
         )) {
     _subscribeSocket();
   }
@@ -34,26 +40,126 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
   void _subscribeSocket() {
     final socket = _socket;
     if (socket == null) return;
-    socket.connect().then((_) {
-      socket.joinConversation(conversationId);
-      socket.onMessage(conversationId, injectMessage);
+
+    // Ensure socket is connected and join conversation
+    socket.connect();
+    emit(state.copyWith(isSocketConnected: socket.isConnected));
+    socket.joinConversation(conversationId);
+
+    // Listen to message stream
+    _messageSub = socket.messageNewStream.listen((data) {
+      _handleNewMessageData(data);
     });
+
+    // Listen to typing stream
+    _typingSub = socket.typingUpdateStream.listen((data) {
+      _handleTypingData(data);
+    });
+  }
+
+  /// Handle new message from socket (raw data)
+  void _handleNewMessageData(Map<String, dynamic> data) {
+    final msgConvId = data['conversationId'] as String?;
+    if (msgConvId != conversationId) return;
+
+    final senderId = data['senderId'] as String? ?? 
+                    data['sender']?['id'] as String?;
+    if (senderId == _currentUserId) return; // Skip own messages
+
+    // Check if already exists
+    final messageId = data['id'] as String?;
+    if (messageId != null && state.messages.any((m) => m.id == messageId)) {
+      return;
+    }
+
+    // Parse message and add to state
+    final message = _parseMessage(data);
+    if (message != null) {
+      emit(state.copyWith(messages: [...state.messages, message]));
+      markLastRead();
+    }
+  }
+
+  ChatMessageModel? _parseMessage(Map<String, dynamic> raw) {
+    try {
+      final sender = raw['sender'] as Map<String, dynamic>?;
+      final senderId = sender?['id'] as String? ?? raw['senderId'] as String? ?? '';
+      final createdAt = DateTime.tryParse((raw['createdAt'] ?? '').toString()) ?? DateTime.now();
+      
+      return ChatMessageModel(
+        id: raw['id'] as String? ?? '',
+        senderId: senderId,
+        senderName: sender?['name'] as String? ?? raw['senderName'] as String? ?? 'Unknown',
+        content: raw['text'] as String? ?? raw['content'] as String? ?? '',
+        timestamp: createdAt,
+        isRead: senderId == _currentUserId,
+        type: _mapMessageType(raw['type'] as String?, raw['mediaType'] as String?),
+        mediaFileId: raw['mediaFileId'] as String?,
+        mediaUrl: raw['media']?['url'] as String?,
+        mediaType: raw['mediaType'] as String?,
+      );
+    } catch (e) {
+      return null;
+    }
+  }
+
+  MessageType _mapMessageType(String? type, String? mediaType) {
+    if (type == 'image' || mediaType == 'image') return MessageType.image;
+    if (type == 'file' || mediaType == 'file') return MessageType.file;
+    if (type == 'system') return MessageType.system;
+    return MessageType.text;
+  }
+
+  /// Handle typing indicator from socket (raw data)
+  void _handleTypingData(Map<String, dynamic> data) {
+    final convId = data['conversationId'] as String?;
+    if (convId != conversationId) return;
+
+    final userId = data['userId'] as String?;
+    if (userId == null || userId == _currentUserId) return;
+
+    final isTyping = data['isTyping'] as bool? ?? false;
+    final currentTyping = Set<String>.from(state.typingUsers);
+    
+    if (isTyping) {
+      currentTyping.add(userId);
+    } else {
+      currentTyping.remove(userId);
+    }
+    emit(state.copyWith(typingUsers: currentTyping));
+  }
+
+  /// Send typing indicator with debounce
+  void onTyping() {
+    _typingDebounceTimer?.cancel();
+    _socket?.sendTyping(conversationId, true);
+
+    // Auto-stop typing after debounce period
+    _typingDebounceTimer = Timer(_typingDebounce, () {
+      stopTyping();
+    });
+  }
+
+  /// Stop typing indicator
+  void stopTyping() {
+    _typingDebounceTimer?.cancel();
+    _socket?.sendTyping(conversationId, false);
   }
 
   @override
   Future<void> close() {
-    final socket = _socket;
-    if (socket != null) {
-      socket.offMessage(conversationId, injectMessage);
-      socket.leaveConversation(conversationId);
-    }
+    _typingDebounceTimer?.cancel();
+    stopTyping();
+    _messageSub?.cancel();
+    _typingSub?.cancel();
+    _socket?.leaveConversation(conversationId);
     return super.close();
   }
 
   void markLastRead() {
     final last = state.messages.isNotEmpty ? state.messages.last : null;
     if (last == null || last.id.isEmpty) return;
-    _socket?.markRead(conversationId, last.id);
+    _socket?.sendReadUpdate(conversationId, last.id);
     _repository.markRead(conversationId, last.id);
   }
 

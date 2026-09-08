@@ -8,7 +8,7 @@ import '../services/feature_flags.dart';
 import '../services/sync_queue_service.dart';
 import '../services/telemetry_service.dart';
 import '../services/local_cache_service.dart';
-import '../services/chat_socket_service.dart';
+import '../services/socket_service.dart';
 import '../theme/theme_notifier.dart';
 import '../../features/auth/cubit/auth_cubit.dart';
 import '../../features/auth/repositories/auth_repository.dart';
@@ -109,8 +109,8 @@ Future<void> initDependencies() async {
     () => SoundService(sl<StorageService>()),
   );
 
-  sl.registerLazySingleton<ChatSocketService>(
-    () => ChatSocketService(storageService: sl<StorageService>()),
+  sl.registerLazySingleton<SocketService>(
+    () => SocketService(),
   );
 
   // ── Auth ──
@@ -166,13 +166,14 @@ Future<void> initDependencies() async {
         ? RealStudentChatRepository(
             storageService: sl<StorageService>(),
             cacheService: sl<LocalCacheService>(),
+            socketService: sl<SocketService>(),
           )
         : MockStudentChatRepository(),
   );
   sl.registerLazySingleton<AuthCubit>(
     () => AuthCubit(
       repository: sl<AuthRepository>(),
-      chatSocketService: sl<ChatSocketService>(),
+      socketService: sl<SocketService>(),
       onLogout: [
         () => sl<StudentChatRepository>().clearCache(),
         () => sl<StudentDashboardRepository>().clearCache(),

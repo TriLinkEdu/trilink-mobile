@@ -240,6 +240,16 @@ class SocketService {
     });
   }
 
+  /// Start typing indicator
+  void startTyping(String conversationId) {
+    sendTyping(conversationId, true);
+  }
+
+  /// Stop typing indicator
+  void stopTyping(String conversationId) {
+    sendTyping(conversationId, false);
+  }
+
   // ── Read receipts ─────────────────────────────────────────────────────────
 
   void sendReadUpdate(String conversationId, String messageId) {
@@ -247,6 +257,11 @@ class SocketService {
       'conversationId': conversationId,
       'messageId': messageId,
     });
+  }
+
+  /// Mark message as read (alias for sendReadUpdate)
+  void markAsRead(String conversationId, String messageId) {
+    sendReadUpdate(conversationId, messageId);
   }
 
   Future<String?> _loadCurrentToken() async {

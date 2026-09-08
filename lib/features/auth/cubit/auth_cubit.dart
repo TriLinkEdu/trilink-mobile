@@ -1,6 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/models/user_model.dart';
-import '../../../core/services/chat_socket_service.dart';
+import '../../../core/services/socket_service.dart';
 import '../repositories/auth_repository.dart';
 import 'auth_state.dart';
 
@@ -8,15 +8,15 @@ export 'auth_state.dart';
 
 class AuthCubit extends Cubit<AuthState> {
   final AuthRepository _repository;
-  final ChatSocketService? _chatSocket;
+  final SocketService? _socket;
   final List<void Function()> _onLogout;
 
   AuthCubit({
     required AuthRepository repository,
-    ChatSocketService? chatSocketService,
+    SocketService? socketService,
     List<void Function()> onLogout = const [],
   })  : _repository = repository,
-        _chatSocket = chatSocketService,
+        _socket = socketService,
         _onLogout = onLogout,
         super(const AuthState());
 
@@ -103,7 +103,7 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<void> logout() async {
-    _chatSocket?.disconnect();
+    _socket?.disconnect();
     for (final cb in _onLogout) { cb(); }
     await _repository.logout();
     emit(const AuthState(status: AuthStatus.unauthenticated));

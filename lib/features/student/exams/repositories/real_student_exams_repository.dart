@@ -257,9 +257,12 @@ class RealStudentExamsRepository implements StudentExamsRepository {
     switch (raw.toLowerCase()) {
       case 'true_false':
       case 'true-false':
+      case 'truefalse':
         return QuestionType.trueFalse;
       case 'short_answer':
       case 'short-answer':
+      case 'fillin':
+      case 'fill-in':
         return QuestionType.shortAnswer;
       default:
         return QuestionType.multipleChoice;

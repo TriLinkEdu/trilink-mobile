@@ -19,7 +19,7 @@ import '../repositories/student_chat_repository.dart';
 import '../widgets/chat_bubble.dart';
 import '../models/chat_models.dart';
 import '../widgets/chat_profile_sheet.dart';
-import '../../../../core/services/chat_socket_service.dart';
+import '../../../../core/services/socket_service.dart';
 
 class ChatConversationScreen extends StatelessWidget {
   final String conversationId;
@@ -44,7 +44,7 @@ class ChatConversationScreen extends StatelessWidget {
       create: (_) => ChatConversationCubit(
         sl<StudentChatRepository>(),
         conversationId,
-        socketService: sl<ChatSocketService>(),
+        socketService: sl<SocketService>(),
         currentUserId: currentUserId,
       )..loadIfNeeded(),
       child: _ChatConversationView(

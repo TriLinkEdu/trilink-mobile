@@ -62,6 +62,7 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
   StreamSubscription? _typingSub;
   StreamSubscription? _readSub;
   StreamSubscription? _presenceSub;
+  StreamSubscription? _convUpdateSub;
   bool _showNewMessageButton = false;
 
   // Typing
@@ -102,6 +103,9 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
       _presenceSub = SocketService().presenceUpdateStream.listen(
         _onPresenceUpdate,
       );
+      _convUpdateSub = SocketService().conversationUpdateStream.listen(
+        _onConversationUpdate,
+      );
       SocketService().joinConversation(widget.conversationId);
       _loadPresence();
     }
@@ -125,6 +129,7 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
     _typingSub?.cancel();
     _readSub?.cancel();
     _presenceSub?.cancel();
+    _convUpdateSub?.cancel();
     _typingTimer?.cancel();
     for (final t in _typingAutoHideTimers.values) {
       t.cancel();
@@ -373,6 +378,27 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
     if (_otherUserId != null && userId == _otherUserId) {
       setState(() => _otherUserOnline = isOnline);
     }
+  }
+
+  /// Handle conversation updates (block/unblock status changes)
+  void _onConversationUpdate(Map<String, dynamic> event) {
+    final conversationId = event['id'] as String? ?? event['conversationId'] as String?;
+    if (conversationId != widget.conversationId) return;
+
+    final blockedByMe = event['blockedByMe'] as bool?;
+    final blockedMe = event['blockedMe'] as bool?;
+
+    if (blockedByMe == null && blockedMe == null) return;
+
+    setState(() {
+      if (blockedMe == true) {
+        _blockedNotice = 'You are blocked by this user';
+      } else if (blockedByMe == true) {
+        _blockedNotice = 'You blocked this user';
+      } else {
+        _blockedNotice = null;
+      }
+    });
   }
 
   Future<void> _loadPresence() async {

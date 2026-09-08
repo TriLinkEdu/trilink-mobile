@@ -79,6 +79,7 @@ class _TeacherChatConversationScreenState
   StreamSubscription? _typingSub;
   StreamSubscription? _readSub;
   StreamSubscription? _presenceSub;
+  StreamSubscription? _convUpdateSub;
 
   // Presence — other participant's online status
   bool _otherUserOnline = false;
@@ -106,6 +107,9 @@ class _TeacherChatConversationScreenState
       _readSub = SocketService().readUpdateStream.listen(_onReadUpdate);
       _presenceSub = SocketService().presenceUpdateStream.listen(
         _onPresenceUpdate,
+      );
+      _convUpdateSub = SocketService().conversationUpdateStream.listen(
+        _onConversationUpdate,
       );
       SocketService().joinConversation(widget.conversationId);
       _loadPresence();
@@ -340,6 +344,27 @@ class _TeacherChatConversationScreenState
     if (_otherUserId != null && userId == _otherUserId) {
       setState(() => _otherUserOnline = isOnline);
     }
+  }
+
+  /// Handle conversation updates (block/unblock status changes)
+  void _onConversationUpdate(Map<String, dynamic> event) {
+    final conversationId = event['id'] as String? ?? event['conversationId'] as String?;
+    if (conversationId != widget.conversationId) return;
+
+    final blockedByMe = event['blockedByMe'] as bool?;
+    final blockedMe = event['blockedMe'] as bool?;
+
+    if (blockedByMe == null && blockedMe == null) return;
+
+    setState(() {
+      if (blockedMe == true) {
+        _blockedNotice = 'You are blocked by this user';
+      } else if (blockedByMe == true) {
+        _blockedNotice = 'You blocked this user';
+      } else {
+        _blockedNotice = null;
+      }
+    });
   }
 
   Future<void> _loadPresence() async {
@@ -867,6 +892,7 @@ class _TeacherChatConversationScreenState
     _typingSub?.cancel();
     _readSub?.cancel();
     _presenceSub?.cancel();
+    _convUpdateSub?.cancel();
     _typingTimer?.cancel();
     for (final t in _typingAutoHideTimers.values) {
       t.cancel();

@@ -361,6 +361,8 @@ class ApiConstants {
   static const String gradesBulk = '/grades/bulk';
   static const String gradesRelease = '/grades/release';
   static const String gradesGroup = '/grades/group';
+  static String gradesGroupMobile(String classOfferingId) =>
+      '/grades/class/$classOfferingId/groups';
   static String gradeById(String id) => '/grades/$id';
   static String gradesStudent(String studentId) => '/grades/student/$studentId';
 
