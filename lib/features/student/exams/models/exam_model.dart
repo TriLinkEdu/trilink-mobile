@@ -71,8 +71,9 @@ class ExamModel {
   });
 
   bool get canAttempt =>
-      lifecycleState == ExamLifecycleState.published ||
-      lifecycleState == ExamLifecycleState.active;
+      !isCompleted &&
+      (lifecycleState == ExamLifecycleState.published ||
+          lifecycleState == ExamLifecycleState.active);
 
   double get totalPoints =>
       questions.fold(0.0, (sum, q) => sum + q.pointValue);

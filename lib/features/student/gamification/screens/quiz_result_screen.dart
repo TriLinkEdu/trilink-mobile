@@ -14,6 +14,7 @@ class QuizResultScreen extends StatefulWidget {
   final bool leveledUp;
   final int? newLevel;
   final int? leaderboardDelta;
+  final String resultTitle;
 
   const QuizResultScreen({
     super.key,
@@ -26,6 +27,7 @@ class QuizResultScreen extends StatefulWidget {
     this.leveledUp = false,
     this.newLevel,
     this.leaderboardDelta,
+    this.resultTitle = 'Quiz Results',
   });
 
   @override
@@ -96,7 +98,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Quiz Results'),
+        title: Text(widget.resultTitle),
         centerTitle: true,
         automaticallyImplyLeading: false,
       ),

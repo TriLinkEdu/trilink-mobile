@@ -50,7 +50,7 @@ class _EvaluateSubmissionsScreenState extends State<EvaluateSubmissionsScreen> {
       final attempts = await ApiService().getExamAttempts(widget.examId);
       setState(() {
         _submissions = attempts
-            .map((a) => _StudentSubmission.fromJson(a as Map<String, dynamic>))
+            .map((a) => _StudentSubmission.fromJson(a))
             .toList();
       });
     } catch (e) {
@@ -257,7 +257,6 @@ class _EvaluateSubmissionsScreenState extends State<EvaluateSubmissionsScreen> {
 
   void _showGradeSheet(_StudentSubmission submission) {
     final scoreController = TextEditingController();
-    final feedbackController = TextEditingController();
     bool submitting = false;
 
     showModalBottomSheet(
@@ -299,14 +298,9 @@ class _EvaluateSubmissionsScreenState extends State<EvaluateSubmissionsScreen> {
                       color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    submission.studentId,
-                    style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
-                  ),
                   const SizedBox(height: 20),
-                  const Text(
-                    'Score (out of 100)',
+                  Text(
+                    'Score (out of ${submission.maxScore})',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -340,38 +334,6 @@ class _EvaluateSubmissionsScreenState extends State<EvaluateSubmissionsScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Feedback',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: feedbackController,
-                    maxLines: 3,
-                    decoration: InputDecoration(
-                      hintText: 'Enter feedback for the student...',
-                      hintStyle: TextStyle(color: Colors.grey.shade400),
-                      filled: true,
-                      fillColor: Colors.grey.shade50,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(color: Colors.grey.shade300),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(color: Colors.grey.shade300),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: AppColors.primary),
-                      ),
-                    ),
-                  ),
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
@@ -381,11 +343,13 @@ class _EvaluateSubmissionsScreenState extends State<EvaluateSubmissionsScreen> {
                           : () async {
                               final messenger = ScaffoldMessenger.of(context);
                               final score = int.tryParse(scoreController.text);
-                              if (score == null || score < 0 || score > 100) {
+                              if (score == null ||
+                                  score < 0 ||
+                                  score > submission.maxScore) {
                                 ScaffoldMessenger.of(ctx).showSnackBar(
-                                  const SnackBar(
+                                  SnackBar(
                                     content: Text(
-                                      'Enter a valid score (0-100)',
+                                      'Enter a valid score (0-${submission.maxScore})',
                                     ),
                                   ),
                                 );
@@ -395,17 +359,14 @@ class _EvaluateSubmissionsScreenState extends State<EvaluateSubmissionsScreen> {
                               try {
                                 await ApiService().gradeAttempt(
                                   submission.attemptId,
-                                  {
-                                    'score': score,
-                                    'feedback': feedbackController.text.trim(),
-                                  },
+                                  score,
                                 );
                                 if (!ctx.mounted) return;
                                 Navigator.pop(ctx);
                                 messenger.showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                      '${submission.name} graded: $score/100',
+                                      '${submission.name} graded: $score/${submission.maxScore}',
                                     ),
                                   ),
                                 );
@@ -457,20 +418,20 @@ class _EvaluateSubmissionsScreenState extends State<EvaluateSubmissionsScreen> {
 class _StudentSubmission {
   final String attemptId;
   final String name;
-  final String studentId;
   final String avatarUrl;
   final String submissionTime;
   final bool isGraded;
   final int? score;
+  final int maxScore;
 
   _StudentSubmission({
     required this.attemptId,
     required this.name,
-    required this.studentId,
     required this.avatarUrl,
     required this.submissionTime,
     required this.isGraded,
     required this.score,
+    required this.maxScore,
   });
 
   factory _StudentSubmission.fromJson(Map<String, dynamic> json) {
@@ -485,11 +446,11 @@ class _StudentSubmission {
     return _StudentSubmission(
       attemptId: json['_id'] ?? json['id'] ?? '',
       name: name.isEmpty ? 'Student' : name,
-      studentId: student?['studentId'] ?? student?['_id'] ?? '',
       avatarUrl: student?['avatarUrl'] ?? student?['avatar'] ?? '',
       submissionTime: json['submittedAt'] ?? json['createdAt'] ?? '',
       isGraded: isGraded,
       score: score is num ? score.toInt() : null,
+      maxScore: (json['maxScore'] as num?)?.toInt() ?? 100,
     );
   }
 }
@@ -540,8 +501,12 @@ class _SubmissionCard extends StatelessWidget {
 
   Color get _scoreColor {
     if (submission.score == null) return Colors.grey;
-    if (submission.score! >= 85) return AppColors.secondary;
-    if (submission.score! >= 60) return AppColors.accent;
+    if (submission.score! * 100 >= submission.maxScore * 85) {
+      return AppColors.secondary;
+    }
+    if (submission.score! * 100 >= submission.maxScore * 60) {
+      return AppColors.accent;
+    }
     return AppColors.error;
   }
 
@@ -576,26 +541,21 @@ class _SubmissionCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Row(
                   children: [
-                    Text(
-                      submission.studentId,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade500,
-                      ),
-                    ),
                     if (submission.submissionTime.isNotEmpty) ...[
-                      const SizedBox(width: 8),
                       Icon(
                         Icons.access_time,
                         size: 12,
                         color: Colors.grey.shade400,
                       ),
                       const SizedBox(width: 3),
-                      Text(
-                        submission.submissionTime,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade500,
+                      Flexible(
+                        child: Text(
+                          submission.submissionTime,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade500,
+                          ),
                         ),
                       ),
                     ],

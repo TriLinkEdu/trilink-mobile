@@ -89,14 +89,20 @@ class TextbookReadingState {
       scrollPosition: (json['scrollPosition'] as num?)?.toDouble() ?? 0.0,
       zoomLevel: (json['zoomLevel'] as num?)?.toDouble() ?? 1.0,
       lastReadAt: DateTime.parse(json['lastReadAt'] as String),
-      totalReadingTime: Duration(seconds: json['totalReadingTime'] as int? ?? 0),
+      totalReadingTime: Duration(
+        seconds: json['totalReadingTime'] as int? ?? 0,
+      ),
       bookmarkedPages: Set<int>.from(json['bookmarkedPages'] as List? ?? []),
-      highlights: (json['highlights'] as List?)
-          ?.map((h) => TextHighlight.fromJson(h as Map<String, dynamic>))
-          .toList() ?? [],
-      annotations: (json['annotations'] as List?)
-          ?.map((a) => TextAnnotation.fromJson(a as Map<String, dynamic>))
-          .toList() ?? [],
+      highlights:
+          (json['highlights'] as List?)
+              ?.map((h) => TextHighlight.fromJson(h as Map<String, dynamic>))
+              .toList() ??
+          [],
+      annotations:
+          (json['annotations'] as List?)
+              ?.map((a) => TextAnnotation.fromJson(a as Map<String, dynamic>))
+              .toList() ??
+          [],
       nightMode: json['nightMode'] as bool? ?? false,
       brightness: (json['brightness'] as num?)?.toDouble() ?? 1.0,
       fontSize: (json['fontSize'] as num?)?.toDouble() ?? 1.0,
@@ -132,7 +138,7 @@ class TextHighlight {
       'bottom': bounds.bottom,
     },
     'text': text,
-    'color': color.value,
+    'color': color.toARGB32(),
     'createdAt': createdAt.toIso8601String(),
   };
 
@@ -192,37 +198,11 @@ class TextAnnotation {
       ),
       note: json['note'] as String,
       createdAt: DateTime.parse(json['createdAt'] as String),
-      updatedAt: json['updatedAt'] != null 
-          ? DateTime.parse(json['updatedAt'] as String) 
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.parse(json['updatedAt'] as String)
           : null,
     );
   }
-}
-
-/// Search result in textbook
-class TextbookSearchResult {
-  final int pageNumber;
-  final String snippet;
-  final List<TextMatch> matches;
-
-  const TextbookSearchResult({
-    required this.pageNumber,
-    required this.snippet,
-    required this.matches,
-  });
-}
-
-/// Individual text match within a search result
-class TextMatch {
-  final int startIndex;
-  final int endIndex;
-  final String matchedText;
-
-  const TextMatch({
-    required this.startIndex,
-    required this.endIndex,
-    required this.matchedText,
-  });
 }
 
 /// Table of contents entry

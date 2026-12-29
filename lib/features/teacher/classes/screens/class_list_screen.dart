@@ -47,8 +47,9 @@ class _ClassListScreenState extends State<ClassListScreen> {
 
   String _className(Map<String, dynamic> offering) {
     final subject = offering['subject'];
-    final subjectName =
-        subject is Map ? (subject['name'] ?? 'Unknown') : 'Unknown';
+    final subjectName = subject is Map
+        ? (subject['name'] ?? 'Unknown')
+        : 'Unknown';
     return subjectName.toString();
   }
 
@@ -164,14 +165,14 @@ class _ClassListScreenState extends State<ClassListScreen> {
       child: ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: _classes.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (_, i) {
           final c = _classes[i];
           final color = _classColor(i);
           final teacher = c['teacher'];
           final teacherName = teacher is Map
               ? '${teacher['firstName'] ?? ''} ${teacher['lastName'] ?? ''}'
-                  .trim()
+                    .trim()
               : '';
 
           return Card(
@@ -181,8 +182,10 @@ class _ClassListScreenState extends State<ClassListScreen> {
               side: BorderSide(color: Colors.grey.shade200),
             ),
             child: ListTile(
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 8,
+              ),
               leading: CircleAvatar(
                 backgroundColor: color.withValues(alpha: 0.15),
                 child: Icon(Icons.class_outlined, color: color),
@@ -194,8 +197,10 @@ class _ClassListScreenState extends State<ClassListScreen> {
               subtitle: Text(_classPeriod(c)),
               trailing: teacherName.isNotEmpty
                   ? Chip(
-                      label: Text(teacherName,
-                          style: const TextStyle(fontSize: 12)),
+                      label: Text(
+                        teacherName,
+                        style: const TextStyle(fontSize: 12),
+                      ),
                       backgroundColor: Colors.grey.shade100,
                     )
                   : null,

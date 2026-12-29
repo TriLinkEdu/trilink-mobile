@@ -6,6 +6,7 @@ import 'package:trilink_mobile/core/widgets/empty_state_widget.dart';
 import 'package:trilink_mobile/core/widgets/illustrations.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/routes/route_names.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
 import '../../shared/widgets/student_page_background.dart';
@@ -84,32 +85,62 @@ class _ResourceListPage extends StatefulWidget {
 
 class _ResourceListPageState extends State<_ResourceListPage> {
   Future<void> _openResource(ResourceRecommendationModel resource) async {
-    final urlValue = resource.url;
-    if (urlValue == null || urlValue.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No link is available for this resource yet.'),
-        ),
+    final urlValue = resource.url?.trim();
+    if (urlValue != null && urlValue.isNotEmpty) {
+      final uri = Uri.tryParse(urlValue);
+      if (uri == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Unable to open "${resource.title}".',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onInverseSurface,
+              ),
+            ),
+            backgroundColor: Theme.of(context).colorScheme.inverseSurface,
+          ),
+        );
+        return;
+      }
+
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Could not open "${resource.title}" right now.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onInverseSurface,
+              ),
+            ),
+            backgroundColor: Theme.of(context).colorScheme.inverseSurface,
+          ),
+        );
+      }
+      return;
+    }
+
+    final resourceId = resource.resourceId?.trim();
+    if (resourceId != null && resourceId.isNotEmpty) {
+      await Navigator.of(context).pushNamed(
+        RouteNames.studentCourseResourceDetail,
+        arguments: {'resourceId': resourceId},
       );
       return;
     }
 
-    final uri = Uri.tryParse(urlValue);
-    if (uri == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to open this resource link.')),
-      );
-      return;
-    }
-
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not open this resource right now.'),
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          resource.title,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onInverseSurface,
+          ),
         ),
-      );
-    }
+        backgroundColor: Theme.of(context).colorScheme.inverseSurface,
+      ),
+    );
   }
 
   @override

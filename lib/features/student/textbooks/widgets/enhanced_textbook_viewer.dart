@@ -31,31 +31,29 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
   late TextbookReadingState _readingState;
   late AnimationController _overlayController;
   late Timer _readingTimer;
-  
+
   bool _showOverlay = true;
-  bool _isSearching = false;
-  String _searchQuery = '';
-  List<TextbookSearchResult> _searchResults = [];
-  int _currentSearchIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    
-    _readingState = widget.initialState ?? TextbookReadingState(
-      textbookId: widget.textbookId,
-      lastReadAt: DateTime.now(),
-    );
-    
+
+    _readingState =
+        widget.initialState ??
+        TextbookReadingState(
+          textbookId: widget.textbookId,
+          lastReadAt: DateTime.now(),
+        );
+
     _initializePdfController();
-    
+
     _overlayController = AnimationController(
       duration: const Duration(milliseconds: 300),
       vsync: this,
     );
-    
+
     _startReadingTimer();
-    
+
     // Show overlay initially and hide after 5 seconds
     Future.delayed(const Duration(seconds: 5), () {
       if (mounted && _showOverlay) {
@@ -70,23 +68,21 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
         document: PdfDocument.openFile(widget.localPath),
         initialPage: _readingState.currentPage,
       );
-      
+
       // Wait for document to load to get total pages
       final document = await _pdfController!.document;
-      if (document != null && mounted) {
+      if (mounted) {
         setState(() {
           _readingState = _readingState.copyWith(
             totalPages: document.pagesCount,
           );
         });
       }
-      
+
       _setupPdfListener();
-      _preloadAdjacentPages();
-      
+
       // Show overlay initially
       _overlayController.forward();
-      
     } catch (e) {
       // Handle PDF loading error
       if (mounted) {
@@ -118,7 +114,6 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
       final currentPage = _pdfController?.page ?? 1;
       if (currentPage != _readingState.currentPage) {
         _updateReadingProgress(currentPage);
-        _preloadAdjacentPages();
       }
     });
   }
@@ -147,24 +142,11 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
     );
   }
 
-  Future<void> _preloadAdjacentPages() async {
-    if (_pdfController == null) return;
-    
-    final document = await _pdfController!.document;
-    if (document != null) {
-      TextbookReadingService.pageCache.preCacheAdjacent(
-        widget.textbookId,
-        _readingState.currentPage,
-        document,
-      );
-    }
-  }
-
   void _toggleOverlay() {
     setState(() {
       _showOverlay = !_showOverlay;
     });
-    
+
     if (_showOverlay) {
       _overlayController.forward();
     } else {
@@ -184,27 +166,31 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
   void _toggleBookmark() async {
     final currentPage = _readingState.currentPage;
     final bookmarks = Set<int>.from(_readingState.bookmarkedPages);
-    
+
     if (bookmarks.contains(currentPage)) {
       bookmarks.remove(currentPage);
     } else {
       bookmarks.add(currentPage);
     }
-    
+
     setState(() {
       _readingState = _readingState.copyWith(bookmarkedPages: bookmarks);
     });
-    
+
     // Save to storage
-    await TextbookReadingService.saveReadingState(widget.textbookId, _readingState);
-    
+    await TextbookReadingService.saveReadingState(
+      widget.textbookId,
+      _readingState,
+    );
+
     HapticFeedback.lightImpact();
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          bookmarks.contains(currentPage) 
-              ? 'Bookmark added to page $currentPage' 
-              : 'Bookmark removed from page $currentPage'
+          bookmarks.contains(currentPage)
+              ? 'Bookmark added to page $currentPage'
+              : 'Bookmark removed from page $currentPage',
         ),
         duration: const Duration(seconds: 1),
       ),
@@ -213,69 +199,16 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
 
   void _toggleNightMode() {
     setState(() {
-      _readingState = _readingState.copyWith(nightMode: !_readingState.nightMode);
+      _readingState = _readingState.copyWith(
+        nightMode: !_readingState.nightMode,
+      );
     });
-  }
-
-  void _showSearch() {
-    setState(() {
-      _isSearching = true;
-    });
-  }
-
-  void _hideSearch() {
-    setState(() {
-      _isSearching = false;
-      _searchQuery = '';
-      _searchResults.clear();
-    });
-  }
-
-  Future<void> _performSearch(String query) async {
-    if (query.trim().isEmpty) {
-      setState(() {
-        _searchResults.clear();
-      });
-      return;
-    }
-
-    // Simple text search simulation - in real app would search PDF text
-    setState(() {
-      _searchResults = [
-        TextbookSearchResult(
-          pageNumber: 5,
-          snippet: 'Chemistry fundamentals: Understanding "$query" is essential...',
-          matches: [TextMatch(startIndex: 35, endIndex: 35 + query.length, matchedText: query)],
-        ),
-        TextbookSearchResult(
-          pageNumber: 12,
-          snippet: 'Advanced concepts of "$query" in molecular structure...',
-          matches: [TextMatch(startIndex: 22, endIndex: 22 + query.length, matchedText: query)],
-        ),
-        TextbookSearchResult(
-          pageNumber: 18,
-          snippet: 'Practical applications where "$query" plays a crucial role...',
-          matches: [TextMatch(startIndex: 26, endIndex: 26 + query.length, matchedText: query)],
-        ),
-      ];
-      _currentSearchIndex = 0;
-    });
-  }
-
-  void _goToSearchResult(int index) {
-    if (index >= 0 && index < _searchResults.length && _pdfController != null) {
-      final result = _searchResults[index];
-      _pdfController!.jumpToPage(result.pageNumber);
-      setState(() {
-        _currentSearchIndex = index;
-      });
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    
+
     return Scaffold(
       backgroundColor: _readingState.nightMode ? Colors.black : null,
       body: Stack(
@@ -283,26 +216,56 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
           // PDF Viewer
           GestureDetector(
             onTap: _toggleOverlay,
-            child: _pdfController != null 
+            child: _pdfController != null
                 ? ColorFiltered(
                     colorFilter: _readingState.nightMode
                         ? const ColorFilter.matrix([
-                            -1, 0, 0, 0, 255,
-                            0, -1, 0, 0, 255,
-                            0, 0, -1, 0, 255,
-                            0, 0, 0, 1, 0,
+                            -1,
+                            0,
+                            0,
+                            0,
+                            255,
+                            0,
+                            -1,
+                            0,
+                            0,
+                            255,
+                            0,
+                            0,
+                            -1,
+                            0,
+                            255,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
                           ])
                         : const ColorFilter.matrix([
-                            1, 0, 0, 0, 0,
-                            0, 1, 0, 0, 0,
-                            0, 0, 1, 0, 0,
-                            0, 0, 0, 1, 0,
+                            1,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
                           ]),
                     child: Opacity(
                       opacity: _readingState.brightness,
-                      child: PdfViewPinch(
-                        controller: _pdfController!,
-                      ),
+                      child: PdfViewPinch(controller: _pdfController!),
                     ),
                   )
                 : const Center(
@@ -316,7 +279,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                     ),
                   ),
           ),
-          
+
           // Top Overlay
           AnimatedBuilder(
             animation: _overlayController,
@@ -339,7 +302,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Colors.black.withOpacity(0.7),
+                          Colors.black.withValues(alpha: 0.7),
                           Colors.transparent,
                         ],
                       ),
@@ -348,7 +311,10 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                       children: [
                         IconButton(
                           onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          icon: const Icon(
+                            Icons.arrow_back,
+                            color: Colors.white,
+                          ),
                         ),
                         Expanded(
                           child: Text(
@@ -361,13 +327,11 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                           ),
                         ),
                         IconButton(
-                          onPressed: _showSearch,
-                          icon: const Icon(Icons.search, color: Colors.white),
-                        ),
-                        IconButton(
                           onPressed: _toggleBookmark,
                           icon: Icon(
-                            _readingState.bookmarkedPages.contains(_readingState.currentPage)
+                            _readingState.bookmarkedPages.contains(
+                                  _readingState.currentPage,
+                                )
                                 ? Icons.bookmark
                                 : Icons.bookmark_border,
                             color: Colors.white,
@@ -380,7 +344,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
               );
             },
           ),
-          
+
           // Bottom Overlay
           AnimatedBuilder(
             animation: _overlayController,
@@ -403,7 +367,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                         begin: Alignment.bottomCenter,
                         end: Alignment.topCenter,
                         colors: [
-                          Colors.black.withOpacity(0.7),
+                          Colors.black.withValues(alpha: 0.7),
                           Colors.transparent,
                         ],
                       ),
@@ -416,20 +380,30 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                           children: [
                             Text(
                               '${_readingState.currentPage}',
-                              style: const TextStyle(color: Colors.white, fontSize: 12),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                              ),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: LinearProgressIndicator(
                                 value: _readingState.progressPercent,
-                                backgroundColor: Colors.white.withOpacity(0.3),
-                                valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.3,
+                                ),
+                                valueColor: const AlwaysStoppedAnimation<Color>(
+                                  Colors.white,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),
                             Text(
                               '${_readingState.totalPages}',
-                              style: const TextStyle(color: Colors.white, fontSize: 12),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                              ),
                             ),
                           ],
                         ),
@@ -441,8 +415,8 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                             IconButton(
                               onPressed: _toggleNightMode,
                               icon: Icon(
-                                _readingState.nightMode 
-                                    ? Icons.light_mode 
+                                _readingState.nightMode
+                                    ? Icons.light_mode
                                     : Icons.dark_mode,
                                 color: Colors.white,
                               ),
@@ -450,7 +424,9 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                             IconButton(
                               onPressed: () {
                                 // Generate mock TOC for now
-                                final toc = MockTocGenerator.generateMockToc(_readingState.totalPages);
+                                final toc = MockTocGenerator.generateMockToc(
+                                  _readingState.totalPages,
+                                );
                                 showModalBottomSheet(
                                   context: context,
                                   isScrollControlled: true,
@@ -483,7 +459,10 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                                   );
                                 }
                               },
-                              icon: const Icon(Icons.view_module, color: Colors.white),
+                              icon: const Icon(
+                                Icons.view_module,
+                                color: Colors.white,
+                              ),
                             ),
                             IconButton(
                               onPressed: () {
@@ -494,40 +473,60 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        const Text('Settings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                                        const Text(
+                                          'Settings',
+                                          style: TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
                                         const SizedBox(height: 16),
                                         ListTile(
-                                          leading: const Icon(Icons.screen_rotation),
+                                          leading: const Icon(
+                                            Icons.screen_rotation,
+                                          ),
                                           title: const Text('Portrait Mode'),
                                           onTap: () {
-                                            SystemChrome.setPreferredOrientations([
-                                              DeviceOrientation.portraitUp,
-                                              DeviceOrientation.portraitDown,
-                                            ]);
+                                            SystemChrome.setPreferredOrientations(
+                                              [
+                                                DeviceOrientation.portraitUp,
+                                                DeviceOrientation.portraitDown,
+                                              ],
+                                            );
                                             Navigator.pop(context);
                                           },
                                         ),
                                         ListTile(
-                                          leading: const Icon(Icons.stay_current_landscape),
+                                          leading: const Icon(
+                                            Icons.stay_current_landscape,
+                                          ),
                                           title: const Text('Landscape Mode'),
                                           onTap: () {
-                                            SystemChrome.setPreferredOrientations([
-                                              DeviceOrientation.landscapeLeft,
-                                              DeviceOrientation.landscapeRight,
-                                            ]);
+                                            SystemChrome.setPreferredOrientations(
+                                              [
+                                                DeviceOrientation.landscapeLeft,
+                                                DeviceOrientation
+                                                    .landscapeRight,
+                                              ],
+                                            );
                                             Navigator.pop(context);
                                           },
                                         ),
                                         ListTile(
-                                          leading: const Icon(Icons.screen_lock_rotation),
+                                          leading: const Icon(
+                                            Icons.screen_lock_rotation,
+                                          ),
                                           title: const Text('Auto Rotate'),
                                           onTap: () {
-                                            SystemChrome.setPreferredOrientations([
-                                              DeviceOrientation.portraitUp,
-                                              DeviceOrientation.portraitDown,
-                                              DeviceOrientation.landscapeLeft,
-                                              DeviceOrientation.landscapeRight,
-                                            ]);
+                                            SystemChrome.setPreferredOrientations(
+                                              [
+                                                DeviceOrientation.portraitUp,
+                                                DeviceOrientation.portraitDown,
+                                                DeviceOrientation.landscapeLeft,
+                                                DeviceOrientation
+                                                    .landscapeRight,
+                                              ],
+                                            );
                                             Navigator.pop(context);
                                           },
                                         ),
@@ -536,7 +535,10 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                                   ),
                                 );
                               },
-                              icon: const Icon(Icons.settings, color: Colors.white),
+                              icon: const Icon(
+                                Icons.settings,
+                                color: Colors.white,
+                              ),
                             ),
                           ],
                         ),
@@ -547,87 +549,6 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
               );
             },
           ),
-          
-          // Search Overlay
-          if (_isSearching)
-            Positioned(
-              top: MediaQuery.of(context).padding.top,
-              left: 0,
-              right: 0,
-              child: Container(
-                color: theme.colorScheme.surface,
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            autofocus: true,
-                            decoration: const InputDecoration(
-                              hintText: 'Search in textbook...',
-                              border: OutlineInputBorder(),
-                              prefixIcon: Icon(Icons.search),
-                            ),
-                            onChanged: (value) {
-                              _searchQuery = value;
-                              _performSearch(value);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          onPressed: _hideSearch,
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
-                    ),
-                    if (_searchResults.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Text('${_searchResults.length} results'),
-                          const Spacer(),
-                          IconButton(
-                            onPressed: _currentSearchIndex > 0 
-                                ? () => _goToSearchResult(_currentSearchIndex - 1)
-                                : null,
-                            icon: const Icon(Icons.keyboard_arrow_up),
-                          ),
-                          Text('${_currentSearchIndex + 1}'),
-                          IconButton(
-                            onPressed: _currentSearchIndex < _searchResults.length - 1
-                                ? () => _goToSearchResult(_currentSearchIndex + 1)
-                                : null,
-                            icon: const Icon(Icons.keyboard_arrow_down),
-                          ),
-                        ],
-                      ),
-                      Container(
-                        height: 200,
-                        decoration: BoxDecoration(
-                          border: Border.all(color: theme.dividerColor),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: ListView.builder(
-                          itemCount: _searchResults.length,
-                          itemBuilder: (context, index) {
-                            final result = _searchResults[index];
-                            return ListTile(
-                              title: Text('Page ${result.pageNumber}'),
-                              subtitle: Text(result.snippet),
-                              onTap: () => _goToSearchResult(index),
-                              selected: index == _currentSearchIndex,
-                              selectedTileColor: theme.colorScheme.primaryContainer.withOpacity(0.3),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
         ],
       ),
     );

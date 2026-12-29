@@ -5,7 +5,6 @@ import 'student_courses_repository.dart';
 
 class RealStudentCoursesRepository implements StudentCoursesRepository {
   final ApiClient _api;
-  final StudentCoursesRepository _fallback;
 
   static const Duration _ttl = Duration(seconds: 30);
 
@@ -15,9 +14,7 @@ class RealStudentCoursesRepository implements StudentCoursesRepository {
 
   RealStudentCoursesRepository({
     ApiClient? apiClient,
-    required StudentCoursesRepository fallback,
-  }) : _api = apiClient ?? ApiClient(),
-       _fallback = fallback;
+  }) : _api = apiClient ?? ApiClient();
 
   @override
   Future<List<CourseResourceModel>> fetchCourseResources() async {
@@ -31,11 +28,14 @@ class RealStudentCoursesRepository implements StudentCoursesRepository {
 
     final future = _fetchFresh();
     _resourcesInFlight = future;
-    final data = await future;
-    _resourcesInFlight = null;
-    _resourcesCache = data;
-    _resourcesFetchedAt = DateTime.now();
-    return data;
+    try {
+      final data = await future;
+      _resourcesCache = data;
+      _resourcesFetchedAt = DateTime.now();
+      return data;
+    } finally {
+      _resourcesInFlight = null;
+    }
   }
 
   @override
@@ -59,17 +59,10 @@ class RealStudentCoursesRepository implements StudentCoursesRepository {
   }
 
   Future<List<CourseResourceModel>> _fetchFresh() async {
-    try {
-      final rows = await _api.getList(ApiConstants.courseResources);
-      if (rows.isEmpty) return _fallback.fetchCourseResources();
-      
-      return rows
-          .whereType<Map<String, dynamic>>()
-          .map((json) => CourseResourceModel.fromJson(json))
-          .toList();
-    } catch (_) {
-      return _fallback.fetchCourseResources();
-    }
+    final rows = await _api.getList(ApiConstants.courseResources);
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .map(CourseResourceModel.fromJson)
+        .toList();
   }
-
 }

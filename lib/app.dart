@@ -8,7 +8,9 @@ import 'core/routes/route_names.dart';
 import 'features/auth/cubit/auth_cubit.dart';
 
 class App extends StatelessWidget {
-  const App({super.key});
+  final String initialRoute;
+
+  const App({super.key, this.initialRoute = RouteNames.login});
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +33,7 @@ class App extends StatelessWidget {
               moodTheme: tn.effectiveMoodTheme,
             ),
             themeMode: tn.themeMode,
-            initialRoute: RouteNames.login,
+            initialRoute: initialRoute,
             onGenerateRoute: AppRouter.onGenerateRoute,
             builder: (context, child) {
               final scale = tn.textScaleFactor;

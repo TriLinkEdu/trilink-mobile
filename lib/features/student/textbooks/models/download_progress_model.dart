@@ -1,12 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-enum DownloadStatus {
-  idle,
-  downloading,
-  completed,
-  failed,
-  cancelled,
-}
+enum DownloadStatus { idle, downloading, completed, failed, cancelled }
 
 class DownloadProgress extends Equatable {
   final String id;
@@ -44,13 +38,13 @@ class DownloadProgress extends Equatable {
   /// Calculates estimated remaining time based on current speed
   Duration? get estimatedRemainingTime {
     if (progressPercentage == 0 || elapsedTime.inSeconds < 1) return null;
-    
+
     final bytesPerSecond = downloadedBytes / elapsedTime.inSeconds;
     if (bytesPerSecond <= 0) return null;
-    
+
     final remainingBytes = totalBytes - downloadedBytes;
     final remainingSeconds = remainingBytes / bytesPerSecond;
-    
+
     return Duration(seconds: remainingSeconds.toInt());
   }
 
@@ -58,10 +52,10 @@ class DownloadProgress extends Equatable {
   String get formattedEstimatedTime {
     final remaining = estimatedRemainingTime;
     if (remaining == null) return 'Calculating...';
-    
+
     final minutes = remaining.inMinutes;
     final seconds = remaining.inSeconds % 60;
-    
+
     if (minutes > 0) {
       return '$minutes min ${seconds}s';
     }
@@ -71,10 +65,10 @@ class DownloadProgress extends Equatable {
   /// Returns download speed (e.g., "1.2 MB/s")
   String get downloadSpeed {
     if (elapsedTime.inSeconds < 1) return '0 MB/s';
-    
+
     final bytesPerSecond = downloadedBytes / elapsedTime.inSeconds;
     final mbPerSecond = bytesPerSecond / (1024 * 1024);
-    
+
     if (mbPerSecond < 0.01) {
       final kbPerSecond = bytesPerSecond / 1024;
       return '${kbPerSecond.toStringAsFixed(1)} KB/s';
@@ -117,12 +111,12 @@ class DownloadProgress extends Equatable {
 
   @override
   List<Object?> get props => [
-        id,
-        name,
-        status,
-        downloadedBytes,
-        totalBytes,
-        startedAt,
-        errorMessage,
-      ];
+    id,
+    name,
+    status,
+    downloadedBytes,
+    totalBytes,
+    startedAt,
+    errorMessage,
+  ];
 }

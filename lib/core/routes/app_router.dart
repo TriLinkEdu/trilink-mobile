@@ -11,7 +11,6 @@ import '../../features/teacher/dashboard/screens/teacher_main_screen.dart';
 import '../../features/teacher/attendance/screens/teacher_attendance_screen.dart';
 import '../../features/teacher/attendance/screens/attendance_analytics_screen.dart';
 import '../../features/teacher/exams/screens/create_exam_screen.dart';
-import '../../features/teacher/exams/screens/live_exam_monitoring_screen.dart';
 import '../../features/teacher/exams/screens/teacher_exams_screen.dart';
 import '../../features/teacher/exams/screens/exam_bank_screen.dart';
 import '../../features/teacher/exams/screens/exam_analytics_screen.dart';
@@ -27,7 +26,6 @@ import '../../features/teacher/calendar/screens/teacher_calendar_screen.dart';
 import '../../features/teacher/settings/screens/teacher_settings_screen.dart';
 import '../../features/teacher/notifications/screens/teacher_notifications_screen.dart';
 import '../../features/teacher/classes/screens/class_list_screen.dart';
-import '../../features/teacher/ai_assistant/screens/teacher_ai_assistant_screen.dart';
 
 import '../../features/parent/home/screens/parent_home_screen.dart';
 import '../../features/parent/dashboard/screens/parent_dashboard_screen.dart';
@@ -67,10 +65,6 @@ class AppRouter {
         );
       case RouteNames.teacherCreateExam:
         return MaterialPageRoute(builder: (_) => const CreateExamScreen());
-      case RouteNames.teacherLiveExam:
-        return MaterialPageRoute(
-          builder: (_) => const LiveExamMonitoringScreen(),
-        );
       case RouteNames.teacherCreateAnnouncement:
         return MaterialPageRoute(
           builder: (_) => const CreateAnnouncementScreen(),
@@ -131,10 +125,6 @@ class AppRouter {
         );
       case RouteNames.teacherCreateGroup:
         return MaterialPageRoute(builder: (_) => const CreateGroupScreen());
-      case RouteNames.teacherAiAssistant:
-        return MaterialPageRoute(
-          builder: (_) => const TeacherAiAssistantScreen(),
-        );
 
       // ── Parent routes ──
       case RouteNames.parentHome:

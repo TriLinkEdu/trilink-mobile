@@ -4,20 +4,14 @@ import '../models/download_progress_model.dart';
 class DownloadProgressState {
   final Map<String, DownloadProgress> downloads;
 
-  DownloadProgressState({
-    this.downloads = const {},
-  });
+  DownloadProgressState({this.downloads = const {}});
 
   DownloadProgress? getDownload(String id) => downloads[id];
 
   bool isDownloading(String id) => downloads[id]?.isDownloading ?? false;
 
-  DownloadProgressState copyWith({
-    Map<String, DownloadProgress>? downloads,
-  }) {
-    return DownloadProgressState(
-      downloads: downloads ?? this.downloads,
-    );
+  DownloadProgressState copyWith({Map<String, DownloadProgress>? downloads}) {
+    return DownloadProgressState(downloads: downloads ?? this.downloads);
   }
 }
 
@@ -43,10 +37,7 @@ class DownloadProgressCubit extends Cubit<DownloadProgressState> {
   }
 
   /// Update progress of an ongoing download
-  void updateProgress({
-    required String id,
-    required int downloadedBytes,
-  }) {
+  void updateProgress({required String id, required int downloadedBytes}) {
     final progress = state.downloads[id];
     if (progress == null) return;
 
@@ -66,10 +57,7 @@ class DownloadProgressCubit extends Cubit<DownloadProgressState> {
   }
 
   /// Mark a download as failed
-  void failDownload({
-    required String id,
-    required String errorMessage,
-  }) {
+  void failDownload({required String id, required String errorMessage}) {
     final progress = state.downloads[id];
     if (progress == null) return;
 

@@ -46,7 +46,7 @@ class _TeacherChatConversationScreenState
       if (!mounted) return;
       setState(() {
         _messages = msgs.map((m) {
-          final map = m as Map<String, dynamic>;
+          final map = m;
           final senderMap = map['sender'] as Map<String, dynamic>?;
           final senderName = senderMap != null
               ? '${senderMap['firstName'] ?? ''} ${senderMap['lastName'] ?? ''}'
@@ -120,7 +120,7 @@ class _TeacherChatConversationScreenState
     _scrollToBottom();
 
     try {
-      await ApiService().sendMessage(widget.conversationId, {'content': text});
+      await ApiService().sendMessage(widget.conversationId, text);
       if (!mounted) return;
       final now = DateTime.now();
       setState(() {

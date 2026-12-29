@@ -52,13 +52,13 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen>
 
     setState(() => _sending = true);
     try {
-      await ApiService().submitFeedback({
-        'subject': _subjectController.text.trim().isNotEmpty
-            ? _subjectController.text.trim()
-            : 'Parent Feedback',
-        'body': _feedbackController.text.trim(),
-        'type': _selectedType,
-      });
+      final subject = _subjectController.text.trim();
+      final topic = _selectedType[0].toUpperCase() + _selectedType.substring(1);
+      await ApiService().submitFeedback(
+        category: 'general',
+        message:
+            '[$topic] ${subject.isEmpty ? '' : '$subject\n'}${_feedbackController.text.trim()}',
+      );
       if (!mounted) return;
       _feedbackController.clear();
       _subjectController.clear();
@@ -184,7 +184,7 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen>
           ),
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
-            value: _selectedType,
+            initialValue: _selectedType,
             decoration: InputDecoration(
               labelText: 'Feedback Type',
               labelStyle: TextStyle(fontSize: 13, color: Colors.grey.shade600),

@@ -11,6 +11,7 @@ import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_spacing.dart';
 
 import '../cubit/auth_cubit.dart';
+import 'forgot_password_screen.dart';
 
 enum _Role { student, teacher, parent }
 
@@ -102,29 +103,6 @@ class _LoginScreenState extends State<LoginScreen>
     return 'Something went wrong. Please try again.';
   }
 
-  ({String email, String password}) _testCredentialsForRole(_Role role) {
-    return switch (role) {
-      _Role.student => (
-        email: 'nebiyumusbah378@gmail.com',
-        password: 'Student@123',
-      ),
-      _Role.parent => (email: 'musbahyesuf@gmail.com', password: 'Parent@123'),
-      _Role.teacher => (email: 'abduisa@gmail.com', password: 'Teacher@1234'),
-    };
-  }
-
-  void _useTestAccount({
-    required String email,
-    required String password,
-    required _Role role,
-  }) {
-    setState(() {
-      _selectedRole = role;
-      _emailController.text = email;
-      _passwordController.text = password;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -173,7 +151,18 @@ class _LoginScreenState extends State<LoginScreen>
                   _buildEmail(theme),
                   AppSpacing.gapMd,
                   _buildPassword(theme),
-                  AppSpacing.gapMd,
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ForgotPasswordScreen(),
+                        ),
+                      ),
+                      child: const Text('Forgot password?'),
+                    ),
+                  ),
+                  AppSpacing.gapXs,
                   SizedBox(
                     width: double.infinity,
                     height: 52,
@@ -188,8 +177,6 @@ class _LoginScreenState extends State<LoginScreen>
                           : const Text('LOG IN'),
                     ),
                   ),
-                  AppSpacing.gapLg,
-                  _buildTestAccounts(theme),
                 ],
               ),
             ),
@@ -253,8 +240,9 @@ class _LoginScreenState extends State<LoginScreen>
         prefixIcon: Icon(Icons.email_outlined),
       ),
       validator: (value) {
-        if (value == null || value.trim().isEmpty)
+        if (value == null || value.trim().isEmpty) {
           return 'Please enter your email';
+        }
         return null;
       },
     );
@@ -280,74 +268,6 @@ class _LoginScreenState extends State<LoginScreen>
         if (value == null || value.isEmpty) return 'Please enter your password';
         return null;
       },
-    );
-  }
-
-  Widget _buildTestAccounts(ThemeData theme) {
-    final creds = _testCredentialsForRole(_selectedRole);
-    final roleLabel =
-        _selectedRole.name[0].toUpperCase() + _selectedRole.name.substring(1);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: AppRadius.borderMd,
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Test Accounts',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          AppSpacing.gapXs,
-          Text(
-            'Selected role: $roleLabel. Tap to auto-fill this role credentials.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          AppSpacing.gapSm,
-          InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => _useTestAccount(
-              email: creds.email,
-              password: creds.password,
-              role: _selectedRole,
-            ),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: theme.colorScheme.outlineVariant),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.bug_report_outlined,
-                    size: 18,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '$roleLabel  •  ${creds.email}  •  ${creds.password}',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -1,8 +1,10 @@
 import 'package:get_it/get_it.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import '../services/session_box.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../network/chat_realtime_service.dart';
 import '../services/feature_flags.dart';
 import '../theme/theme_notifier.dart';
 import '../../features/auth/cubit/auth_cubit.dart';
@@ -79,14 +81,15 @@ Future<void> initDependencies() async {
   await Hive.initFlutter();
 
   // ── Core services ──
-  final settingsBox = await Hive.openBox('settings');
-  sl.registerLazySingleton<StorageService>(() => StorageService(settingsBox));
+  final sessionBox = await openSessionBox();
+  sl.registerLazySingleton<StorageService>(() => StorageService(sessionBox));
   final themeNotifier = ThemeNotifier(sl<StorageService>());
   ThemeNotifier.instance = themeNotifier;
   sl.registerLazySingleton<ThemeNotifier>(() => themeNotifier);
   sl.registerLazySingleton<SoundService>(
     () => SoundService(sl<StorageService>()),
   );
+  sl.registerLazySingleton<ChatRealtimeService>(() => ChatRealtimeService());
 
   // ── Auth ──
   sl.registerLazySingleton<AuthRepository>(() => RealAuthRepository());
@@ -101,7 +104,6 @@ Future<void> initDependencies() async {
     () => useRealStudentData
         ? RealStudentDashboardRepository(
             progressRepository: sl<StudentProgressRepository>(),
-            storageService: sl<StorageService>(),
           )
         : MockStudentDashboardRepository(sl<StudentProgressRepository>()),
   );
@@ -122,9 +124,7 @@ Future<void> initDependencies() async {
   );
   sl.registerLazySingleton<StudentAssignmentsRepository>(
     () => useRealStudentData
-        ? RealStudentAssignmentsRepository(
-            fallback: MockStudentAssignmentsRepository(),
-          )
+        ? RealStudentAssignmentsRepository()
         : MockStudentAssignmentsRepository(),
   );
   sl.registerLazySingleton<StudentChatRepository>(
@@ -156,9 +156,6 @@ Future<void> initDependencies() async {
     () => useRealStudentData
         ? RealStudentGamificationRepository(
             progressRepository: sl<StudentProgressRepository>(),
-            fallback: MockStudentGamificationRepository(
-              sl<StudentProgressRepository>(),
-            ),
           )
         : MockStudentGamificationRepository(sl<StudentProgressRepository>()),
   );
@@ -169,16 +166,12 @@ Future<void> initDependencies() async {
   );
   sl.registerLazySingleton<StudentCoursesRepository>(
     () => useRealStudentData
-        ? RealStudentCoursesRepository(
-            fallback: MockStudentCoursesRepository(),
-          )
+        ? RealStudentCoursesRepository()
         : MockStudentCoursesRepository(),
   );
   sl.registerLazySingleton<StudentCurriculumRepository>(
     () => useRealStudentData
-        ? RealStudentCurriculumRepository(
-            fallback: MockStudentCurriculumRepository(),
-          )
+        ? RealStudentCurriculumRepository()
         : MockStudentCurriculumRepository(),
   );
   sl.registerLazySingleton<StudentPerformanceRepository>(
@@ -192,15 +185,9 @@ Future<void> initDependencies() async {
         : MockStudentSyncRepository(),
   );
   sl.registerLazySingleton<StudentAiAssistantRepository>(
-    () {
-      if (!useRealStudentData) return MockStudentAiAssistantRepository();
-      
-      // Get current user ID from AuthCubit
-      final authCubit = sl<AuthCubit>();
-      final userId = authCubit.state.user?.id ?? '';
-      
-      return RealStudentAiAssistantRepository(studentId: userId);
-    },
+    () => useRealStudentData
+        ? RealStudentAiAssistantRepository(storage: sl<StorageService>())
+        : MockStudentAiAssistantRepository(),
   );
   sl.registerLazySingleton<StudentSettingsRepository>(
     () => useRealStudentData

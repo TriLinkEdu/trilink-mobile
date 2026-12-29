@@ -1,6 +1,5 @@
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/services/storage_service.dart';
 import '../../shared/repositories/student_progress_repository.dart';
 import '../models/dashboard_data_model.dart';
 import 'student_dashboard_repository.dart';
@@ -8,7 +7,6 @@ import 'student_dashboard_repository.dart';
 class RealStudentDashboardRepository implements StudentDashboardRepository {
   final ApiClient _api;
   final StudentProgressRepository _progressRepository;
-  final StorageService _storage;
 
   static DashboardDataModel? _cache;
   static DateTime? _fetchedAt;
@@ -18,10 +16,8 @@ class RealStudentDashboardRepository implements StudentDashboardRepository {
   RealStudentDashboardRepository({
     ApiClient? apiClient,
     required StudentProgressRepository progressRepository,
-    required StorageService storageService,
   }) : _api = apiClient ?? ApiClient(),
-       _progressRepository = progressRepository,
-       _storage = storageService;
+       _progressRepository = progressRepository;
 
   @override
   Future<DashboardDataModel> fetchDashboardData() async {
@@ -60,15 +56,12 @@ class RealStudentDashboardRepository implements StudentDashboardRepository {
         .whereType<DashboardAnnouncementSnippet>()
         .toList();
 
-    final user = await _storage.getUser();
-    final levelTitle = _resolveLevelTitle(user);
-
     return DashboardDataModel(
       stats: DashboardStatsModel(
         streakDays: progress.currentStreak,
         totalXp: progress.totalXp,
         level: progress.level,
-        levelTitle: levelTitle,
+        levelTitle: progress.levelTitle,
         attendancePercent: attendance,
       ),
       nextUp: nextUp,
@@ -113,11 +106,5 @@ class RealStudentDashboardRepository implements StudentDashboardRepository {
   double _readDouble(dynamic value, {required double fallback}) {
     if (value is num) return value.toDouble();
     return double.tryParse(value?.toString() ?? '') ?? fallback;
-  }
-
-  String _resolveLevelTitle(Map<String, dynamic>? user) {
-    final grade = (user?['grade'] ?? '').toString().trim();
-    if (grade.isNotEmpty) return grade;
-    return 'Student';
   }
 }

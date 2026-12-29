@@ -1,4 +1,6 @@
+import '../../../core/constants/api_constants.dart';
 import '../../../core/models/user_model.dart';
+import '../../../core/network/api_client.dart';
 import '../services/auth_service.dart';
 import 'auth_repository.dart';
 
@@ -31,12 +33,22 @@ class RealAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> forgotPassword({required String email}) {
-    throw UnimplementedError('Forgot password is not supported');
+  Future<void> forgotPassword({required String email}) async {
+    await ApiClient().post(
+      ApiConstants.forgotPassword,
+      data: {'email': email},
+    );
   }
 
   @override
   Future<void> logout() async {
     await _authService.logout();
+  }
+
+  @override
+  Future<UserModel?> restoreSession() async {
+    final ok = await _authService.tryRestoreSession();
+    if (!ok) return null;
+    return _authService.currentUser;
   }
 }

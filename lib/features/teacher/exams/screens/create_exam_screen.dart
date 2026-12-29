@@ -1,460 +1,256 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/services/api_service.dart';
+import 'package:intl/intl.dart';
 
-class CreateExamScreen extends StatefulWidget {
+import '../../../../core/services/api_service.dart';
+import '../../shared/add_question_sheet.dart';
+import '../../shared/load_view.dart';
+import '../../shared/teacher_classes.dart';
+
+class CreateExamScreen extends StatelessWidget {
   const CreateExamScreen({super.key});
 
   @override
-  State<CreateExamScreen> createState() => _CreateExamScreenState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Create New Exam')),
+      body: LoadView<List<Map<String, dynamic>>>(
+        load: () => ApiService().getMyClasses(),
+        builder: (context, classes, _) => classes.isEmpty
+            ? const Center(child: Text('You have no classes assigned yet.'))
+            : _ExamForm(classes: classes),
+      ),
+    );
+  }
 }
 
-class _CreateExamScreenState extends State<CreateExamScreen> {
-  final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _latexController = TextEditingController(
-    text: r'\int_{a}^{b} x^2 dx',
-  );
-  final int _currentQuestion = 1;
-  bool _submitting = false;
+class _ExamForm extends StatefulWidget {
+  const _ExamForm({required this.classes});
 
-  final List<String> _mathSymbols = ['∫', 'Σ', '√', 'x/y', 'π', 'θ', '∞'];
+  final List<Map<String, dynamic>> classes;
+
+  @override
+  State<_ExamForm> createState() => _ExamFormState();
+}
+
+class _ExamFormState extends State<_ExamForm> {
+  final _title = TextEditingController();
+  final _duration = TextEditingController(text: '30');
+  late Map<String, dynamic> _class = widget.classes.first;
+  DateTime _opensAt = DateTime.now().add(const Duration(hours: 1));
+  List<Map<String, dynamic>>? _questions;
+  final Map<String, int> _points = {};
+  String? _questionError;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadQuestions();
+  }
 
   @override
   void dispose() {
-    _titleController.dispose();
-    _latexController.dispose();
+    _title.dispose();
+    _duration.dispose();
     super.dispose();
   }
 
-  void _insertSymbol(String symbol) {
-    final text = _latexController.text;
-    final selection = _latexController.selection;
-    final newText = text.replaceRange(selection.start, selection.end, symbol);
-    _latexController.value = TextEditingValue(
-      text: newText,
-      selection: TextSelection.collapsed(
-        offset: selection.start + symbol.length,
-      ),
-    );
-    setState(() {});
+  Future<void> _loadQuestions() async {
+    final subjectId = _class['subjectId'] as String;
+    try {
+      final questions = await ApiService().getQuestions(subjectId: subjectId);
+      if (!mounted || subjectId != _class['subjectId']) return;
+      setState(() {
+        _questions = questions;
+        _questionError = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _questionError = '$e');
+    }
   }
 
-  Future<void> _saveExam({required bool publish}) async {
-    final title = _titleController.text.trim();
-    if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter an exam title')),
+  Future<void> _addQuestion() async {
+    final saved = await showAddQuestionSheet(context, {
+      _class['subjectId'] as String: _class['subjectName'] as String? ?? '',
+    });
+    if (saved) await _loadQuestions();
+  }
+
+  Future<void> _pickOpening() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _opensAt,
+      firstDate: DateTime.now().subtract(const Duration(days: 1)),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_opensAt),
+    );
+    if (time == null) return;
+    setState(() {
+      _opensAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
       );
-      return;
+    });
+  }
+
+  void _show(String message) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> _save({required bool publish}) async {
+    final duration = int.tryParse(_duration.text.trim()) ?? 0;
+    if (_title.text.trim().isEmpty) return _show('Please enter an exam title');
+    if (duration <= 0) return _show('Enter the duration in minutes');
+    if (publish && _points.isEmpty) {
+      return _show('Select at least one question');
     }
 
-    setState(() => _submitting = true);
+    setState(() => _saving = true);
     try {
-      final data = <String, dynamic>{
-        'title': title,
-        'status': publish ? 'published' : 'draft',
-      };
-
-      if (_latexController.text.trim().isNotEmpty) {
-        data['questions'] = [
-          {'text': _latexController.text.trim(), 'type': 'latex'},
-        ];
-      }
-
-      final result = await ApiService().createExam(data);
-
-      if (publish) {
-        final examId = result['_id'] ?? result['id'];
-        if (examId != null) {
-          await ApiService().publishExam(examId.toString());
-        }
-      }
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(publish ? 'Exam published!' : 'Draft saved!')),
+      await ApiService().createExam(
+        title: _title.text.trim(),
+        classOfferingId: _class['id'] as String,
+        opensAt: _opensAt,
+        durationMinutes: duration,
+        questions: [
+          for (final entry in _points.entries)
+            (questionId: entry.key, points: entry.value),
+        ],
+        publish: publish,
       );
+      if (!mounted) return;
+      _show(publish ? 'Exam published!' : 'Draft saved!');
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Error: $e')));
-    } finally {
-      if (mounted) setState(() => _submitting = false);
+      setState(() => _saving = false);
+      _show('$e');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: theme.colorScheme.surface,
-        elevation: 0,
-        leading: TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(
-            'Cancel',
-            style: TextStyle(color: theme.colorScheme.primary, fontSize: 15),
-          ),
-        ),
-        leadingWidth: 80,
-        title: Text(
-          'Create New Exam',
-          style: TextStyle(
-            color: theme.colorScheme.onSurface,
-            fontWeight: FontWeight.bold,
-            fontSize: 17,
-          ),
-        ),
-        centerTitle: true,
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildExamTitleField(),
-                  const SizedBox(height: 24),
-                  _buildQuestionEditor(),
-                  const SizedBox(height: 20),
-                  _buildLatexPreview(),
-                  const SizedBox(height: 28),
-                  _buildActionButtons(),
-                ],
-              ),
-            ),
-          ),
-          _buildBottomButtons(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildExamTitleField() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final total = _points.values.fold<int>(0, (sum, p) => sum + p);
+    return ListView(
+      padding: const EdgeInsets.all(20),
       children: [
-        const Text(
-          'Exam Title',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 8),
         TextField(
-          controller: _titleController,
-          decoration: InputDecoration(
-            hintText: 'e.g. Calculus Midterm II',
-            hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 15),
-            filled: true,
-            fillColor: Colors.grey.shade50,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: AppColors.primary),
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 14,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildQuestionEditor() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text(
-              'Question Editor',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            Text(
-              'Question $_currentQuestion',
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
-            ),
-          ],
+          controller: _title,
+          decoration: const InputDecoration(labelText: 'Exam title'),
         ),
         const SizedBox(height: 12),
-        Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: Colors.grey.shade300),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade50,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(10),
-                  ),
-                ),
-                child: Row(
-                  children: _mathSymbols
-                      .map(
-                        (s) => Expanded(
-                          child: InkWell(
-                            onTap: () => _insertSymbol(s),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Center(
-                                child: Text(
-                                  s,
-                                  style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
+        DropdownButtonFormField<String>(
+          isExpanded: true,
+          initialValue: _class['id'] as String,
+          decoration: const InputDecoration(labelText: 'Class'),
+          items: [
+            for (final c in widget.classes)
+              DropdownMenuItem(
+                value: c['id'] as String,
+                child: Text(classLabel(c)),
               ),
-              Divider(height: 1, color: Colors.grey.shade300),
-              TextField(
-                controller: _latexController,
-                maxLines: 4,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  hintText: 'Enter LaTeX expression...',
-                  hintStyle: TextStyle(
-                    color: Colors.grey.shade400,
-                    fontSize: 14,
-                  ),
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.all(16),
-                ),
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 14),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(right: 12, bottom: 8),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    'LATEX',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey.shade400,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          ],
+          onChanged: (id) {
+            setState(() {
+              _class = widget.classes.firstWhere((c) => c['id'] == id);
+              _questions = null;
+              _points.clear();
+            });
+            _loadQuestions();
+          },
         ),
-      ],
-    );
-  }
-
-  Widget _buildLatexPreview() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'REAL-TIME PREVIEW',
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: Colors.grey.shade500,
-            letterSpacing: 0.8,
-          ),
+        const SizedBox(height: 12),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Opens'),
+          subtitle: Text(DateFormat('EEE, MMM d · h:mm a').format(_opensAt)),
+          trailing: const Icon(Icons.event),
+          onTap: _pickOpening,
         ),
-        const SizedBox(height: 10),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.grey.shade50,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.grey.shade200),
-          ),
-          child: Center(
-            child: Text(
-              _formatLatexPreview(_latexController.text),
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
-            ),
-          ),
+        TextField(
+          controller: _duration,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Duration (minutes)'),
         ),
-      ],
-    );
-  }
-
-  String _formatLatexPreview(String latex) {
-    return latex
-        .replaceAll(r'\int', '∫')
-        .replaceAll(r'\sum', 'Σ')
-        .replaceAll(r'\sqrt', '√')
-        .replaceAll(r'\pi', 'π')
-        .replaceAll(r'\theta', 'θ')
-        .replaceAll(r'\infty', '∞')
-        .replaceAll(r'_{', '')
-        .replaceAll(r'}^{', '')
-        .replaceAll(r'^{', '^')
-        .replaceAll(r'^2', '²')
-        .replaceAll('}', '')
-        .replaceAll('{', '');
-  }
-
-  Widget _buildActionButtons() {
-    return Row(
-      children: [
-        Expanded(
-          child: _ActionCard(
-            icon: Icons.quiz_outlined,
-            label: 'Question Bank',
-            color: AppColors.primary,
-            onTap: () {},
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _ActionCard(
-            icon: Icons.image_outlined,
-            label: 'Upload Image',
-            color: AppColors.primary,
-            onTap: () {},
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildBottomButtons() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: _submitting ? null : () => _saveExam(publish: false),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                side: BorderSide(color: Colors.grey.shade300),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: _submitting
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text(
-                      'Save Draft',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: ElevatedButton.icon(
-              onPressed: _submitting ? null : () => _saveExam(publish: true),
-              icon: const Icon(Icons.send, size: 16),
-              label: const Text(
-                'Publish',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActionCard extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _ActionCard({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.15)),
-        ),
-        child: Column(
+        const SizedBox(height: 20),
+        Row(
           children: [
-            Icon(icon, color: color, size: 32),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: color,
+            Expanded(
+              child: Text(
+                'Questions · $total points',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _addQuestion,
+              icon: const Icon(Icons.add),
+              label: const Text('New'),
+            ),
+          ],
+        ),
+        if (_questionError != null)
+          TextButton(
+            onPressed: _loadQuestions,
+            child: Text('$_questionError Tap to retry.'),
+          )
+        else if (_questions == null)
+          const Center(child: CircularProgressIndicator())
+        else if (_questions!.isEmpty)
+          const Text('No questions for this subject yet.')
+        else
+          for (final question in _questions!)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _points.containsKey(question['id']),
+              title: Text(question['text'] as String),
+              subtitle: Text(question['type'] as String),
+              secondary: _points.containsKey(question['id'])
+                  ? DropdownButton<int>(
+                      value: _points[question['id']],
+                      items: [
+                        for (final p in const [1, 2, 5, 10, 20, 25, 50])
+                          DropdownMenuItem(value: p, child: Text('$p pt')),
+                      ],
+                      onChanged: (p) => setState(
+                        () => _points[question['id'] as String] = p!,
+                      ),
+                    )
+                  : null,
+              onChanged: (selected) => setState(() {
+                final id = question['id'] as String;
+                if (selected ?? false) {
+                  _points[id] = 5;
+                } else {
+                  _points.remove(id);
+                }
+              }),
+            ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _saving ? null : () => _save(publish: false),
+                child: const Text('Save Draft'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(
+                onPressed: _saving ? null : () => _save(publish: true),
+                child: Text(_saving ? 'Saving…' : 'Publish'),
               ),
             ),
           ],
         ),
-      ),
+      ],
     );
   }
 }

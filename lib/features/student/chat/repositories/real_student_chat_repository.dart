@@ -27,6 +27,18 @@ class RealStudentChatRepository implements StudentChatRepository {
   }) : _api = apiClient ?? ApiClient(),
        _storage = storageService;
 
+  /// Wipe all in-memory chat state. MUST be called on logout — the caches are
+  /// static (process-global) and not scoped per user, so without this the next
+  /// account signed in on the device would see the previous user's data.
+  static void clearCaches() {
+    _conversationsCache = null;
+    _conversationsFetchedAt = null;
+    _conversationsInFlight = null;
+    _messagesCache.clear();
+    _messagesFetchedAt.clear();
+    _messagesInFlight.clear();
+  }
+
   @override
   Future<List<ChatConversationModel>> fetchConversations() async {
     if (_conversationsCache != null && _conversationsFetchedAt != null) {
@@ -39,30 +51,50 @@ class RealStudentChatRepository implements StudentChatRepository {
 
     final future = _fetchConversationsFresh();
     _conversationsInFlight = future;
-    final data = await future;
-    _conversationsInFlight = null;
-    _conversationsCache = data;
-    _conversationsFetchedAt = DateTime.now();
-    return data;
+    try {
+      final data = await future;
+      _conversationsCache = data;
+      _conversationsFetchedAt = DateTime.now();
+      return data;
+    } finally {
+      _conversationsInFlight = null;
+    }
   }
 
   Future<List<ChatConversationModel>> _fetchConversationsFresh() async {
-    final me = await _currentUserId();
+    // The list endpoint already returns lastMessageText / lastMessageAt /
+    // lastMessageSenderName / unreadCount per conversation. Build everything
+    // from that single response — no per-conversation "latest message" calls.
     final rows = await _api.getList(ApiConstants.conversations);
     final conversations = <ChatConversationModel>[];
 
     for (final raw in rows.whereType<Map<String, dynamic>>()) {
       final id = (raw['id'] ?? '').toString();
       if (id.isEmpty) continue;
-      final latest = await _latestMessage(id, me);
+
+      ChatMessageModel? lastMessage;
+      final lastText = (raw['lastMessageText'] ?? '').toString();
+      if (lastText.isNotEmpty) {
+        lastMessage = ChatMessageModel(
+          id: '',
+          senderId: (raw['lastMessageSenderId'] ?? '').toString(),
+          senderName: (raw['lastMessageSenderName'] ?? '').toString(),
+          content: lastText,
+          timestamp:
+              DateTime.tryParse((raw['lastMessageAt'] ?? '').toString()) ??
+              DateTime.now(),
+          isRead: true,
+        );
+      }
+
       conversations.add(
         ChatConversationModel(
           id: id,
           title: (raw['title'] ?? 'Conversation').toString(),
           isGroup: (raw['type'] ?? 'group').toString() != 'direct',
           participantIds: const [],
-          lastMessage: latest,
-          unreadCount: 0,
+          lastMessage: lastMessage,
+          unreadCount: (raw['unreadCount'] as num?)?.toInt() ?? 0,
         ),
       );
     }
@@ -84,46 +116,87 @@ class RealStudentChatRepository implements StudentChatRepository {
 
     final future = _fetchMessagesFresh(conversationId);
     _messagesInFlight[conversationId] = future;
-    final data = await future;
-    _messagesInFlight.remove(conversationId);
-    _messagesCache[conversationId] = data;
-    _messagesFetchedAt[conversationId] = DateTime.now();
-    return data;
+    try {
+      final data = await future;
+      _messagesCache[conversationId] = data;
+      _messagesFetchedAt[conversationId] = DateTime.now();
+      return data;
+    } finally {
+      _messagesInFlight.remove(conversationId);
+    }
   }
 
   Future<List<ChatMessageModel>> _fetchMessagesFresh(
     String conversationId,
   ) async {
-    final me = await _currentUserId();
-    final rows = await _api.getList(
+    final page = await fetchMessagePage(conversationId);
+    return page.messages;
+  }
+
+  @override
+  Future<MessagePage> fetchMessagePage(
+    String conversationId, {
+    String? before,
+    int limit = 50,
+  }) async {
+    final me = _storage.currentUserId;
+    // The messages endpoint is cursor-paginated and returns an envelope
+    // { messages: [...], hasMore }, NOT a bare array — so it must be read with
+    // get() and unwrapped. (Reading it as a list silently yielded [] before,
+    // which is why no history ever showed.)
+    final response = await _api.get(
       ApiConstants.conversationMessages(conversationId),
-      queryParameters: {'limit': 50, 'skip': 0},
+      queryParameters: {
+        'limit': limit,
+        if (before != null && before.isNotEmpty) 'before': before,
+      },
     );
 
+    final rows = (response['messages'] as List?) ?? const [];
     final messages = rows
         .whereType<Map<String, dynamic>>()
         .map((raw) => _mapMessage(raw, me))
         .toList();
 
+    // Backend returns newest-first; show oldest-first.
     messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-    return messages;
+    return MessagePage(
+      messages: messages,
+      hasMore: response['hasMore'] == true,
+    );
   }
 
   @override
   Future<ChatMessageModel> sendMessage(
     String conversationId,
-    String content,
-  ) async {
-    final me = await _currentUserId();
+    String content, {
+    MessageType type = MessageType.text,
+  }) async {
+    final me = _storage.currentUserId;
+    // API is text-only today; attachment type is carried in content labels
+    // (e.g. "[Image] photo.jpg") and preserved locally on the returned model.
     final raw = await _api.post(
       ApiConstants.conversationMessages(conversationId),
       data: {'text': content},
     );
-    final sent = _mapMessage(raw, me);
+    final mapped = _mapMessage(raw, me);
+    final sent = type == MessageType.text
+        ? mapped
+        : ChatMessageModel(
+            id: mapped.id,
+            senderId: mapped.senderId,
+            senderName: mapped.senderName,
+            content: mapped.content,
+            timestamp: mapped.timestamp,
+            isRead: mapped.isRead,
+            type: type,
+            readReceipts: mapped.readReceipts,
+          );
 
     final existing = _messagesCache[conversationId] ?? const [];
     _messagesCache[conversationId] = [...existing, sent];
     _messagesFetchedAt[conversationId] = DateTime.now();
+    // Force the conversation list to refresh its preview/unread on next read.
     _conversationsFetchedAt = null;
 
     return sent;
@@ -144,6 +217,8 @@ class RealStudentChatRepository implements StudentChatRepository {
         'parentVisible': false,
       },
     );
+
+    _conversationsFetchedAt = null; // new conversation — invalidate list cache
 
     final id = (raw['id'] ?? '').toString();
     return ChatConversationModel(
@@ -172,40 +247,8 @@ class RealStudentChatRepository implements StudentChatRepository {
     }).toList();
   }
 
-  Future<ChatMessageModel?> _latestMessage(
-    String conversationId,
-    String me,
-  ) async {
-    final rows = await _api.getList(
-      ApiConstants.conversationMessages(conversationId),
-      queryParameters: {'limit': 1, 'skip': 0},
-    );
-    final first = rows.isNotEmpty ? rows.first : null;
-    if (first is! Map<String, dynamic>) return null;
-    return _mapMessage(first, me);
-  }
-
-  ChatMessageModel _mapMessage(Map<String, dynamic> raw, String me) {
-    final senderId = (raw['senderId'] ?? '').toString();
-    final createdAt =
-        DateTime.tryParse((raw['createdAt'] ?? '').toString()) ??
-        DateTime.now();
-    return ChatMessageModel(
-      id: (raw['id'] ?? '').toString(),
-      senderId: senderId,
-      senderName: senderId == me ? 'You' : 'User',
-      content: (raw['text'] ?? '').toString(),
-      timestamp: createdAt,
-      isRead: senderId == me,
-      type: MessageType.text,
-      readReceipts: const [],
-    );
-  }
-
-  Future<String> _currentUserId() async {
-    final user = await _storage.getUser();
-    return (user?['id'] ?? '').toString();
-  }
+  ChatMessageModel _mapMessage(Map<String, dynamic> raw, String me) =>
+      ChatMessageModel.fromBackend(raw, me: me);
 
   @override
   Future<List<ChatContactModel>> searchUsers(String query) async {

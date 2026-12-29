@@ -13,7 +13,7 @@ class ApiConstants {
     if (fromDefine.toLowerCase() == 'local') {
       return ApiEnvironment.local;
     }
-    return ApiEnvironment.local;
+    return kReleaseMode ? ApiEnvironment.production : ApiEnvironment.local;
   }
 
   // Single switch point for data source mode.
@@ -82,6 +82,7 @@ class ApiConstants {
   static const String refresh = '/auth/refresh';
   static const String me = '/auth/me';
   static const String changePassword = '/auth/change-password';
+  static const String forgotPassword = '/auth/forgot-password';
 
   // Users
   static const String updateProfile = '/users/me';
@@ -98,6 +99,8 @@ class ApiConstants {
 
   // Class offerings
   static const String classOfferingsMine = '/class-offerings/mine';
+  static String classRoster(String id) => '/enrollments/class/$id/students';
+  static String academicYearTerms(String id) => '/academic-years/$id/terms';
   static String classOffering(String id) => '/class-offerings/$id';
 
   // Attendance
@@ -135,6 +138,8 @@ class ApiConstants {
       '/assignments/$id/submissions';
 
   // Attempts
+  static String examStudents(String id) => '/exams/$id/students';
+  static String attemptControl(String id) => '/attempts/$id/control';
   static String attemptGrade(String id) => '/attempts/$id/grade';
   static String attemptRelease(String id) => '/attempts/$id/release';
   static String attemptForGrader(String id) => '/attempts/$id/for-grader';

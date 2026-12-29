@@ -38,7 +38,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
+          const SnackBar(
+            content: Text('Could not send the reset link. Please try again.'),
+          ),
         );
       }
     }
@@ -71,7 +73,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         Text('Check your email', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
         AppSpacing.gapMd,
         Text(
-          'We sent a password reset link to\n${_emailController.text.trim()}',
+          'If an account exists for\n${_emailController.text.trim()}\nwe sent it a password reset link.',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),

@@ -22,6 +22,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
   int _myClasses = 0;
   int _pendingGrading = 0;
   int _unreadNotifications = 0;
+  List<Map<String, dynamic>> _recent = const [];
 
   @override
   void initState() {
@@ -36,12 +37,14 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
         _error = null;
       });
       final data = await ApiService().getTeacherDashboard();
+      final notifications = await ApiService().getNotifications();
       if (!mounted) return;
       setState(() {
         _myClasses = (data['myClasses'] as num?)?.toInt() ?? 0;
         _pendingGrading = (data['pendingGradingApprox'] as num?)?.toInt() ?? 0;
         _unreadNotifications =
             (data['unreadNotifications'] as num?)?.toInt() ?? 0;
+        _recent = notifications.take(3).toList();
         _loading = false;
       });
     } catch (e) {
@@ -217,7 +220,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'UP NEXT',
+          'TEACHING',
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -253,7 +256,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      '$_myClasses classes today',
+                      '$_myClasses ${_myClasses == 1 ? 'class' : 'classes'}',
                       style: const TextStyle(color: Colors.white, fontSize: 12),
                     ),
                   ),
@@ -273,7 +276,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                AuthService().currentUser?.subject ?? 'My Subject',
+                AuthService().currentUser?.subject ?? 'My Classes',
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 22,
@@ -285,9 +288,14 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                 children: [
                   const Icon(Icons.person, color: Colors.white70, size: 16),
                   const SizedBox(width: 4),
-                  Text(
-                    AuthService().currentUser?.fullName ?? '',
-                    style: const TextStyle(color: Colors.white70, fontSize: 13),
+                  Expanded(
+                    child: Text(
+                      AuthService().currentUser?.fullName ?? '',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 13,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -392,53 +400,31 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Recent Activity',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
-            TextButton(
-              onPressed: () {},
-              child: Text(
-                'View All',
-                style: TextStyle(color: theme.colorScheme.primary),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _ActivityTile(
-          icon: Icons.assignment_turned_in,
-          iconBgColor: AppColors.primary.withValues(alpha: 0.1),
-          iconColor: AppColors.primary,
-          title: 'Student Submission',
-          subtitle: 'Sarah J. submitted Physics Homework "Motion Laws"',
-          time: '10m ago',
+        Text(
+          'Recent Notifications',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: theme.colorScheme.onSurface,
+          ),
         ),
         const SizedBox(height: 12),
-        _ActivityTile(
-          icon: Icons.warning_amber_rounded,
-          iconBgColor: AppColors.accent.withValues(alpha: 0.15),
-          iconColor: Colors.orange.shade700,
-          title: 'System Alert',
-          subtitle: 'Maintenance scheduled for tonight at 2:00 AM.',
-          time: '1h ago',
-        ),
-        const SizedBox(height: 12),
-        _ActivityTile(
-          icon: Icons.description_outlined,
-          iconBgColor: AppColors.secondary.withValues(alpha: 0.1),
-          iconColor: AppColors.secondary,
-          title: 'Report Ready',
-          subtitle: 'Grade 10B Attendance Report is ready for review.',
-          time: '2h ago',
-        ),
+        if (_recent.isEmpty)
+          Text(
+            'Nothing new.',
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        for (final item in _recent) ...[
+          _ActivityTile(
+            icon: Icons.notifications_outlined,
+            iconBgColor: AppColors.primary.withValues(alpha: 0.1),
+            iconColor: AppColors.primary,
+            title: '${item['title'] ?? ''}',
+            subtitle: '${item['body'] ?? ''}',
+            time: '${item['time'] ?? ''}',
+          ),
+          const SizedBox(height: 12),
+        ],
       ],
     );
   }
@@ -619,14 +605,17 @@ class _ActivityTile extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                        color: theme.colorScheme.onSurface,
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                          color: theme.colorScheme.onSurface,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       time,
                       style: TextStyle(

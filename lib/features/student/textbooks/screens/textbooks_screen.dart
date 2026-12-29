@@ -25,11 +25,10 @@ class TextbooksScreen extends StatelessWidget {
     return MultiBlocProvider(
       providers: [
         BlocProvider(
-          create: (_) => TextbookCubit(sl<TextbookRepository>())..loadTextbooks(),
+          create: (_) =>
+              TextbookCubit(sl<TextbookRepository>())..loadTextbooks(),
         ),
-        BlocProvider(
-          create: (_) => DownloadProgressCubit(),
-        ),
+        BlocProvider(create: (_) => DownloadProgressCubit()),
       ],
       child: const _TextbooksView(),
     );
@@ -97,15 +96,16 @@ class _TextbooksViewState extends State<_TextbooksView> {
     TextbookModel textbook,
   ) async {
     // Create a unique download ID
-    final downloadId = 'textbook_${textbook.id}_${DateTime.now().millisecondsSinceEpoch}';
-    
+    final downloadId =
+        'textbook_${textbook.id}_${DateTime.now().millisecondsSinceEpoch}';
+
     try {
       // Use a DownloadProgressCubit to track progress
       if (!context.mounted) return;
-      
+
       // Get or create the progress cubit
       final progressCubit = context.read<DownloadProgressCubit>();
-      
+
       // Flag to track cancellation
       bool cancelled = false;
 
@@ -167,8 +167,9 @@ class _TextbooksViewState extends State<_TextbooksView> {
     } catch (e, stackTrace) {
       debugPrint('Error opening textbook: $e');
       debugPrint('StackTrace: $stackTrace');
-      
+
       // Mark as failed
+      if (!context.mounted) return;
       final progressCubit = context.read<DownloadProgressCubit>();
       progressCubit.failDownload(
         id: downloadId,
@@ -244,8 +245,7 @@ class _TextbooksViewState extends State<_TextbooksView> {
                                   )
                                 : null,
                             border: OutlineInputBorder(
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.md),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                             ),
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
@@ -254,9 +254,9 @@ class _TextbooksViewState extends State<_TextbooksView> {
                           ),
                           onChanged: (value) {
                             setState(() {});
-                            context
-                                .read<TextbookCubit>()
-                                .searchTextbooks(value);
+                            context.read<TextbookCubit>().searchTextbooks(
+                              value,
+                            );
                           },
                         ),
                       ),
@@ -286,7 +286,8 @@ class _TextbooksViewState extends State<_TextbooksView> {
                                     padding: const EdgeInsets.only(right: 8),
                                     child: FilterChip(
                                       label: Text(subject),
-                                      selected: state.selectedSubject == subject,
+                                      selected:
+                                          state.selectedSubject == subject,
                                       onSelected: (_) {
                                         context
                                             .read<TextbookCubit>()
@@ -294,7 +295,7 @@ class _TextbooksViewState extends State<_TextbooksView> {
                                       },
                                     ),
                                   );
-                                }).toList(),
+                                }),
                               ],
                             ),
                           ),
@@ -316,9 +317,9 @@ class _TextbooksViewState extends State<_TextbooksView> {
                                     const SizedBox(height: 16),
                                     Text(
                                       'No textbooks found',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleMedium,
                                     ),
                                     const SizedBox(height: 8),
                                     Text(
@@ -326,9 +327,7 @@ class _TextbooksViewState extends State<_TextbooksView> {
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodySmall
-                                          ?.copyWith(
-                                            color: Colors.grey[600],
-                                          ),
+                                          ?.copyWith(color: Colors.grey[600]),
                                     ),
                                   ],
                                 ),
@@ -342,10 +341,12 @@ class _TextbooksViewState extends State<_TextbooksView> {
                                 itemBuilder: (context, index) {
                                   final textbook =
                                       state.displayedTextbooks[index];
-                                  final subjectColor =
-                                      _colorForSubject(textbook.subject);
-                                  final subjectIcon =
-                                      _iconForSubject(textbook.subject);
+                                  final subjectColor = _colorForSubject(
+                                    textbook.subject,
+                                  );
+                                  final subjectIcon = _iconForSubject(
+                                    textbook.subject,
+                                  );
 
                                   return EnhancedTextbookCard(
                                     textbook: textbook,

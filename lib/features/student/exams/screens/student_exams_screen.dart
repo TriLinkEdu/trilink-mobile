@@ -168,10 +168,49 @@ class _ExamCard extends StatelessWidget {
   }
 
   void _onTap(BuildContext context) {
-    if (!exam.canAttempt && !exam.isCompleted) return;
+    if (exam.isCompleted) {
+      _showCompletedReview(context);
+      return;
+    }
+    if (!exam.canAttempt) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This exam cannot be attempted.')),
+      );
+      return;
+    }
     Navigator.of(
       context,
     ).pushNamed(RouteNames.studentExamAttempt, arguments: {'examId': exam.id});
+  }
+
+  void _showCompletedReview(BuildContext context) {
+    final score = exam.score;
+    if (score == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Already completed')),
+      );
+      return;
+    }
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        return AlertDialog(
+          title: const Text('Exam Results'),
+          content: Text(
+            'You scored ${score.toStringAsFixed(0)}% on "${exam.title}".',
+            style: theme.textTheme.bodyMedium,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -246,8 +285,10 @@ class _ExamCard extends StatelessWidget {
                     ),
                   ),
                   _LifecycleChip(
-                    label: _lifecycleLabel(lifecycle),
-                    color: color,
+                    label: exam.isCompleted
+                        ? 'Completed'
+                        : _lifecycleLabel(lifecycle),
+                    color: exam.isCompleted ? AppColors.secondary : color,
                   ),
                 ],
               ),
@@ -271,8 +312,20 @@ class _ExamCard extends StatelessWidget {
                 ],
               ),
               AppSpacing.gapMd,
-              if (exam.isCompleted && exam.score != null)
-                _CompletedBanner(score: exam.score!)
+              if (exam.isCompleted)
+                exam.score != null
+                    ? GestureDetector(
+                        onTap: () => _showCompletedReview(context),
+                        child: _CompletedBanner(score: exam.score!),
+                      )
+                    : SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => _showCompletedReview(context),
+                          icon: const Icon(Icons.check_rounded, size: 18),
+                          label: const Text('Completed'),
+                        ),
+                      )
               else if (exam.canAttempt)
                 SizedBox(
                   width: double.infinity,

@@ -38,13 +38,6 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
   String _termLabel = '';
   String _termDates = '';
 
-  String get _displayedChildName {
-    if (_linkedChildren.isEmpty) return widget.childName;
-    final c = _linkedChildren[_selectedChildIndex];
-    return c['fullName'] as String? ??
-        '${c['firstName'] ?? ''} ${c['lastName'] ?? ''}'.trim();
-  }
-
   String get _currentStudentId {
     if (_linkedChildren.isNotEmpty) {
       final c = _linkedChildren[_selectedChildIndex];

@@ -104,18 +104,80 @@ class RealStudentNotificationsRepository
   }
 
   String? _routeName(Map<String, dynamic>? payload) {
-    final announcementId = (payload?['announcementId'] ?? '').toString();
-    if (announcementId.isNotEmpty) {
+    if (payload == null || payload.isEmpty) return null;
+
+    final explicit = (payload['routeName'] ?? payload['route'] ?? '').toString();
+    if (explicit.isNotEmpty) return explicit;
+
+    if (_nonEmpty(payload['announcementId'])) {
       return RouteNames.studentAnnouncementDetail;
+    }
+    if (_nonEmpty(payload['assignmentId'])) {
+      return RouteNames.studentAssignmentDetail;
+    }
+    if (_nonEmpty(payload['examId'])) {
+      return RouteNames.studentExamAttempt;
+    }
+    if (_nonEmpty(payload['conversationId']) ||
+        _nonEmpty(payload['chatId']) ||
+        _nonEmpty(payload['threadId'])) {
+      return RouteNames.studentChatConversation;
+    }
+    if (_nonEmpty(payload['eventId']) || _nonEmpty(payload['calendarEventId'])) {
+      return RouteNames.studentCalendarEventDetail;
+    }
+    if (_nonEmpty(payload['resourceId'])) {
+      return RouteNames.studentCourseResourceDetail;
+    }
+    if (_nonEmpty(payload['subjectId']) &&
+        (payload['type']?.toString().toLowerCase().contains('grade') == true ||
+            payload['screen']?.toString().toLowerCase() == 'grades')) {
+      return RouteNames.studentSubjectGrades;
+    }
+    if (_nonEmpty(payload['gradeId']) ||
+        payload['type']?.toString().toLowerCase() == 'grade') {
+      return RouteNames.studentGrades;
+    }
+    if (payload['type']?.toString().toLowerCase() == 'attendance') {
+      return RouteNames.studentAttendance;
+    }
+    if (payload['type']?.toString().toLowerCase() == 'gamification' ||
+        _nonEmpty(payload['badgeId'])) {
+      return RouteNames.studentGamification;
     }
     return null;
   }
 
   Map<String, String>? _routeArgs(Map<String, dynamic>? payload) {
-    final announcementId = (payload?['announcementId'] ?? '').toString();
-    if (announcementId.isNotEmpty) {
-      return {'announcementId': announcementId};
+    if (payload == null || payload.isEmpty) return null;
+
+    final args = <String, String>{};
+
+    void put(String key, dynamic value) {
+      final text = value?.toString() ?? '';
+      if (text.isNotEmpty) args[key] = text;
     }
-    return null;
+
+    put('announcementId', payload['announcementId']);
+    put('assignmentId', payload['assignmentId']);
+    put('examId', payload['examId']);
+    put(
+      'conversationId',
+      payload['conversationId'] ?? payload['chatId'] ?? payload['threadId'],
+    );
+    put('title', payload['title'] ?? payload['conversationTitle']);
+    put('eventId', payload['eventId'] ?? payload['calendarEventId']);
+    put('resourceId', payload['resourceId']);
+    put('subjectId', payload['subjectId']);
+    put('subjectName', payload['subjectName']);
+    put('selectedTerm', payload['selectedTerm'] ?? payload['term']);
+
+    if (args.isEmpty) return null;
+    return args;
+  }
+
+  bool _nonEmpty(dynamic value) {
+    final text = value?.toString().trim() ?? '';
+    return text.isNotEmpty;
   }
 }

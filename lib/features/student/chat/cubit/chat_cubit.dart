@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/network/chat_realtime_service.dart';
 import '../models/chat_models.dart';
 import '../repositories/student_chat_repository.dart';
 import 'chat_state.dart';
@@ -7,11 +10,34 @@ export 'chat_state.dart';
 
 class ChatCubit extends Cubit<ChatState> {
   final StudentChatRepository _repository;
+  final ChatRealtimeService? _realtime;
   DateTime? _lastLoadedAt;
 
   static const Duration _ttl = Duration(seconds: 20);
 
-  ChatCubit(this._repository) : super(const ChatState());
+  StreamSubscription<Map<String, dynamic>>? _msgSub;
+  StreamSubscription<Map<String, dynamic>>? _convSub;
+  Timer? _refreshDebounce;
+
+  ChatCubit(this._repository, {ChatRealtimeService? realtime})
+      : _realtime = realtime,
+        super(const ChatState()) {
+    if (_realtime != null) {
+      _realtime.ensureConnected();
+      // A new message or conversation change anywhere should refresh the list
+      // (preview + unread counts). Debounced so a burst is one refetch.
+      _msgSub = _realtime.onMessage.listen((_) => _scheduleRefresh());
+      _convSub = _realtime.onConversationUpdate.listen((_) => _scheduleRefresh());
+    }
+  }
+
+  void _scheduleRefresh() {
+    _refreshDebounce?.cancel();
+    _refreshDebounce = Timer(const Duration(milliseconds: 400), () {
+      _lastLoadedAt = null; // bypass TTL — we know something changed
+      loadConversations();
+    });
+  }
 
   Future<void> loadIfNeeded() async {
     if (state.status == ChatStatus.loaded &&
@@ -60,5 +86,13 @@ class ChatCubit extends Cubit<ChatState> {
       );
       return null;
     }
+  }
+
+  @override
+  Future<void> close() {
+    _msgSub?.cancel();
+    _convSub?.cancel();
+    _refreshDebounce?.cancel();
+    return super.close();
   }
 }

@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 import '../../exams/models/exam_model.dart';
 import '../models/gamification_models.dart';
 import '../../shared/models/student_progress_model.dart';
@@ -12,7 +10,6 @@ import 'student_gamification_repository.dart';
 class RealStudentGamificationRepository
     implements StudentGamificationRepository {
   final StudentProgressRepository _progressRepository;
-  final StudentGamificationRepository _fallback;
   final ApiClient _apiClient = sl<ApiClient>();
 
   static const Duration _ttl = Duration(seconds: 30);
@@ -28,72 +25,59 @@ class RealStudentGamificationRepository
 
   RealStudentGamificationRepository({
     required StudentProgressRepository progressRepository,
-    required StudentGamificationRepository fallback,
-  }) : _progressRepository = progressRepository,
-       _fallback = fallback;
+  }) : _progressRepository = progressRepository;
 
   @override
   Future<List<LeaderboardEntry>> fetchLeaderboard(String period) async {
-    try {
-      if (period == 'weekly') {
-        final raw = await _apiClient.get(
-          '${ApiConstants.gamificationStreakLeaderboard}?limit=20',
-        );
-        final entries = (raw['entries'] as List? ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(
-              (e) => LeaderboardEntry(
-                studentId: (e['userId'] ?? '').toString(),
-                studentName:
-                    '${(e['user']?['firstName'] ?? '').toString()} ${(e['user']?['lastName'] ?? '').toString()}'
-                        .trim()
-                        .isEmpty
-                    ? 'Student'
-                    : '${(e['user']?['firstName'] ?? '').toString()} ${(e['user']?['lastName'] ?? '').toString()}'
-                          .trim(),
-                rank: _asInt(e['rank'], fallback: 0),
-                points: _asInt(e['currentStreak'], fallback: 0),
-                scope: LeaderboardScope.school,
-                period: LeaderboardPeriod.weekly,
-              ),
-            )
-            .toList();
-        if (entries.isNotEmpty) return entries;
-      }
-
+    if (period == 'weekly') {
       final raw = await _apiClient.get(
-        '${ApiConstants.gamificationLeaderboard}?academicYearId=2024&limit=20',
+        '${ApiConstants.gamificationStreakLeaderboard}?limit=20',
       );
-      final entries = (raw['entries'] as List? ?? const [])
+      return (raw['entries'] as List? ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(
             (e) => LeaderboardEntry(
-              studentId: (e['studentId'] ?? '').toString(),
+              studentId: (e['userId'] ?? '').toString(),
               studentName:
-                  '${(e['student']?['firstName'] ?? '').toString()} ${(e['student']?['lastName'] ?? '').toString()}'
+                  '${(e['user']?['firstName'] ?? '').toString()} ${(e['user']?['lastName'] ?? '').toString()}'
                       .trim()
                       .isEmpty
                   ? 'Student'
-                  : '${(e['student']?['firstName'] ?? '').toString()} ${(e['student']?['lastName'] ?? '').toString()}'
+                  : '${(e['user']?['firstName'] ?? '').toString()} ${(e['user']?['lastName'] ?? '').toString()}'
                         .trim(),
               rank: _asInt(e['rank'], fallback: 0),
-              points: _asInt(e['averageScore'], fallback: 0),
+              points: _leaderboardPoints(e),
               scope: LeaderboardScope.school,
-              period: period == 'monthly'
-                  ? LeaderboardPeriod.monthly
-                  : LeaderboardPeriod.weekly,
+              period: LeaderboardPeriod.weekly,
             ),
           )
           .toList();
-      if (entries.isNotEmpty) {
-        return entries;
-      }
-    } catch (e) {
-      debugPrint('Leaderboard API error: $e');
     }
 
-    // Fallback to mock data
-    return await _fallback.fetchLeaderboard(period);
+    final raw = await _apiClient.get(
+      '${ApiConstants.gamificationLeaderboard}?academicYearId=2024&limit=20',
+    );
+    return (raw['entries'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(
+          (e) => LeaderboardEntry(
+            studentId: (e['studentId'] ?? '').toString(),
+            studentName:
+                '${(e['student']?['firstName'] ?? '').toString()} ${(e['student']?['lastName'] ?? '').toString()}'
+                    .trim()
+                    .isEmpty
+                ? 'Student'
+                : '${(e['student']?['firstName'] ?? '').toString()} ${(e['student']?['lastName'] ?? '').toString()}'
+                      .trim(),
+            rank: _asInt(e['rank'], fallback: 0),
+            points: _leaderboardPoints(e),
+            scope: LeaderboardScope.school,
+            period: period == 'monthly'
+                ? LeaderboardPeriod.monthly
+                : LeaderboardPeriod.weekly,
+          ),
+        )
+        .toList();
   }
 
   @override
@@ -104,45 +88,37 @@ class RealStudentGamificationRepository
 
   @override
   Future<List<DailyMissionModel>> fetchDailyMissions() async {
-    try {
-      final rows = await _apiClient.getList(ApiConstants.gamificationMissions);
-      final missions = rows
-          .whereType<Map<String, dynamic>>()
-          .map(
-            (m) => DailyMissionModel(
-              id: (m['id'] ?? '').toString(),
-              title: (m['title'] ?? 'Mission').toString(),
-              description: (m['description'] ?? '').toString(),
-              xpReward: _asInt(m['xpReward'], fallback: 0),
-              isCompleted: (m['isCompleted'] == true),
-              progressCurrent: _asInt(m['progressCurrent'], fallback: 0),
-              progressTarget: _asInt(m['progressTarget'], fallback: 1),
-            ),
-          )
-          .toList();
-      if (missions.isNotEmpty) return missions;
-    } catch (_) {}
-    return _fallback.fetchDailyMissions();
+    final rows = await _apiClient.getList(ApiConstants.gamificationMissions);
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .map(
+          (m) => DailyMissionModel(
+            id: (m['id'] ?? '').toString(),
+            title: (m['title'] ?? 'Mission').toString(),
+            description: (m['description'] ?? '').toString(),
+            xpReward: _asInt(m['xpReward'], fallback: 0),
+            isCompleted: (m['isCompleted'] == true),
+            progressCurrent: _asInt(m['progressCurrent'], fallback: 0),
+            progressTarget: _asInt(m['progressTarget'], fallback: 1),
+          ),
+        )
+        .toList();
   }
 
   @override
   Future<TeamChallengeModel?> fetchTeamChallenge() async {
-    try {
-      final raw = await _apiClient.get(ApiConstants.gamificationTeamChallenge);
-      return TeamChallengeModel(
-        id: (raw['id'] ?? '').toString(),
-        title: (raw['title'] ?? 'Team Challenge').toString(),
-        objective: (raw['objective'] ?? '').toString(),
-        progressCurrent: _asInt(raw['progressCurrent'], fallback: 0),
-        progressTarget: _asInt(raw['progressTarget'], fallback: 1),
-        contributorCount: _asInt(raw['contributorCount'], fallback: 0),
-        endsAt:
-            DateTime.tryParse((raw['endsAt'] ?? '').toString()) ??
-            DateTime.now().add(const Duration(days: 1)),
-      );
-    } catch (_) {
-      return _fallback.fetchTeamChallenge();
-    }
+    final raw = await _apiClient.get(ApiConstants.gamificationTeamChallenge);
+    return TeamChallengeModel(
+      id: (raw['id'] ?? '').toString(),
+      title: (raw['title'] ?? 'Team Challenge').toString(),
+      objective: (raw['objective'] ?? '').toString(),
+      progressCurrent: _asInt(raw['progressCurrent'], fallback: 0),
+      progressTarget: _asInt(raw['progressTarget'], fallback: 1),
+      contributorCount: _asInt(raw['contributorCount'], fallback: 0),
+      endsAt:
+          DateTime.tryParse((raw['endsAt'] ?? '').toString()) ??
+          DateTime.now().add(const Duration(days: 1)),
+    );
   }
 
   @override
@@ -160,9 +136,9 @@ class RealStudentGamificationRepository
   }
 
   @override
-  Future<NextBadgeProgressModel?> fetchNextBadgeProgress() {
+  Future<NextBadgeProgressModel?> fetchNextBadgeProgress() async {
     // Not derivable reliably from existing endpoints.
-    return _fallback.fetchNextBadgeProgress();
+    return null;
   }
 
   @override
@@ -175,44 +151,36 @@ class RealStudentGamificationRepository
     String quizId,
     Map<String, int> answers,
   ) async {
-    try {
-      final raw = await _apiClient.post(
-        ApiConstants.gamificationQuizSubmit(quizId),
-        data: {'answers': answers},
-      );
-      final resultRaw = (raw['result'] is Map<String, dynamic>)
-          ? raw['result'] as Map<String, dynamic>
-          : raw;
-      return ExamResultModel(
-        examId: (resultRaw['examId'] ?? quizId).toString(),
-        examTitle: (resultRaw['examTitle'] ?? 'Quick Quiz').toString(),
-        totalQuestions: _asInt(resultRaw['totalQuestions'], fallback: 0),
-        correctAnswers: _asInt(resultRaw['correctAnswers'], fallback: 0),
-        score: _asDouble(resultRaw['score'], fallback: 0),
-        xpEarned: _asInt(resultRaw['xpEarned'], fallback: 0),
-        answerMap:
-            (resultRaw['answerMap'] as Map?)?.map(
-              (k, v) => MapEntry(k.toString(), _asInt(v, fallback: 0)),
-            ) ??
-            answers,
-      );
-    } catch (_) {
-      return _fallback.submitQuizAnswers(quizId, answers);
-    }
+    final raw = await _apiClient.post(
+      ApiConstants.gamificationQuizSubmit(quizId),
+      data: {'answers': answers},
+    );
+    final resultRaw = (raw['result'] is Map<String, dynamic>)
+        ? raw['result'] as Map<String, dynamic>
+        : raw;
+    return ExamResultModel(
+      examId: (resultRaw['examId'] ?? quizId).toString(),
+      examTitle: (resultRaw['examTitle'] ?? 'Quick Quiz').toString(),
+      totalQuestions: _asInt(resultRaw['totalQuestions'], fallback: 0),
+      correctAnswers: _asInt(resultRaw['correctAnswers'], fallback: 0),
+      score: _asDouble(resultRaw['score'], fallback: 0),
+      xpEarned: _asInt(resultRaw['xpEarned'], fallback: 0),
+      answerMap:
+          (resultRaw['answerMap'] as Map?)?.map(
+            (k, v) => MapEntry(k.toString(), _asInt(v, fallback: 0)),
+          ) ??
+          answers,
+    );
   }
 
   @override
   Future<GamificationMutationResult> markMissionCompleted(
     String missionId,
   ) async {
-    try {
-      final raw = await _apiClient.post(
-        ApiConstants.gamificationMissionComplete(missionId),
-      );
-      return _mapMutation(raw);
-    } catch (_) {
-      return _fallback.markMissionCompleted(missionId);
-    }
+    final raw = await _apiClient.post(
+      ApiConstants.gamificationMissionComplete(missionId),
+    );
+    return _mapMutation(raw);
   }
 
   @override
@@ -221,22 +189,14 @@ class RealStudentGamificationRepository
     required String subjectId,
     required ExamResultModel result,
   }) async {
-    try {
-      final raw = await _apiClient.post(
-        ApiConstants.gamificationQuizSubmit(quizId),
-        data: {'answers': result.answerMap},
-      );
-      if (raw['mutation'] is Map<String, dynamic>) {
-        return _mapMutation(raw['mutation'] as Map<String, dynamic>);
-      }
-      return _mapMutation(raw);
-    } catch (_) {
-      return _fallback.applyQuizOutcome(
-        quizId: quizId,
-        subjectId: subjectId,
-        result: result,
-      );
+    final raw = await _apiClient.post(
+      ApiConstants.gamificationQuizSubmit(quizId),
+      data: {'answers': result.answerMap},
+    );
+    if (raw['mutation'] is Map<String, dynamic>) {
+      return _mapMutation(raw['mutation'] as Map<String, dynamic>);
     }
+    return _mapMutation(raw);
   }
 
   @override
@@ -248,26 +208,22 @@ class RealStudentGamificationRepository
 
   @override
   Future<List<QuizModel>> fetchAvailableQuizzes() async {
-    try {
-      final rows = await _apiClient.getList(ApiConstants.gamificationQuizzes);
-      final quizzes = rows
-          .whereType<Map<String, dynamic>>()
-          .map(
-            (q) => QuizModel(
-              id: (q['id'] ?? '').toString(),
-              title: (q['title'] ?? 'Quick Quiz').toString(),
-              subjectId: (q['subjectId'] ?? '').toString(),
-              subjectName: (q['subjectName'] ?? 'Subject').toString(),
-              chapterId: q['chapterId']?.toString(),
-              questionCount: _asInt(q['questionCount'], fallback: 0),
-              xpReward: _asInt(q['xpReward'], fallback: 0),
-              difficulty: (q['difficulty'] ?? 'medium').toString(),
-            ),
-          )
-          .toList();
-      if (quizzes.isNotEmpty) return quizzes;
-    } catch (_) {}
-    return _fallback.fetchAvailableQuizzes();
+    final rows = await _apiClient.getList(ApiConstants.gamificationQuizzes);
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .map(
+          (q) => QuizModel(
+            id: (q['id'] ?? '').toString(),
+            title: (q['title'] ?? 'Quick Quiz').toString(),
+            subjectId: (q['subjectId'] ?? '').toString(),
+            subjectName: (q['subjectName'] ?? 'Subject').toString(),
+            chapterId: q['chapterId']?.toString(),
+            questionCount: _asInt(q['questionCount'], fallback: 0),
+            xpReward: _asInt(q['xpReward'], fallback: 0),
+            difficulty: (q['difficulty'] ?? 'medium').toString(),
+          ),
+        )
+        .toList();
   }
 
   @override
@@ -301,9 +257,9 @@ class RealStudentGamificationRepository
 
   Future<void> _loadCoreFresh() async {
     final progress = await _safeProgress();
-    final badges = await _safeBadges();
-    final studentBadges = await _safeStudentBadges();
-    final leaderboard = await _safeLeaderboard();
+    final badges = await _fetchBadges();
+    final studentBadges = await _fetchStudentBadges();
+    final leaderboard = await fetchLeaderboard('weekly');
 
     _streak = StreakModel(
       currentStreak: progress.currentStreak,
@@ -347,62 +303,42 @@ class RealStudentGamificationRepository
     }
   }
 
-  Future<List<BadgeModel>> _safeBadges() async {
-    try {
-      final rows = await _apiClient.getList(ApiConstants.gamificationBadges);
-      final mapped = rows
-          .whereType<Map<String, dynamic>>()
-          .map(
-            (b) => BadgeModel(
-              id: (b['id'] ?? '').toString(),
-              name: (b['name'] ?? 'Badge').toString(),
-              description: (b['description'] ?? '').toString(),
-              iconUrl: (b['iconKey'] ?? 'badge').toString(),
-              xpValue: _asInt(b['pointsValue'], fallback: 0),
-            ),
-          )
-          .toList();
-      if (mapped.isNotEmpty) return mapped;
-    } catch (_) {
-      // fall through
-    }
-    return _fallback.fetchBadges();
-  }
-
-  Future<List<StudentBadgeModel>> _safeStudentBadges() async {
-    try {
-      final rows = await _apiClient.getList(ApiConstants.gamificationMyBadges);
-      final mapped = rows.whereType<Map<String, dynamic>>().map((row) {
-        final badgeRaw =
-            (row['badge'] as Map<String, dynamic>?) ??
-            const <String, dynamic>{};
-        return StudentBadgeModel(
-          studentId: (row['userId'] ?? row['studentId'] ?? 'me').toString(),
-          badge: BadgeModel(
-            id: (badgeRaw['id'] ?? '').toString(),
-            name: (badgeRaw['name'] ?? 'Badge').toString(),
-            description: (badgeRaw['description'] ?? '').toString(),
-            iconUrl: (badgeRaw['iconKey'] ?? 'badge').toString(),
-            xpValue: _asInt(badgeRaw['pointsValue'], fallback: 0),
+  Future<List<BadgeModel>> _fetchBadges() async {
+    final rows = await _apiClient.getList(ApiConstants.gamificationBadges);
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .map(
+          (b) => BadgeModel(
+            id: (b['id'] ?? '').toString(),
+            name: (b['name'] ?? 'Badge').toString(),
+            description: (b['description'] ?? '').toString(),
+            iconUrl: (b['iconKey'] ?? 'badge').toString(),
+            xpValue: _asInt(b['pointsValue'], fallback: 0),
           ),
-          awardedAt:
-              DateTime.tryParse((row['awardedAt'] ?? '').toString()) ??
-              DateTime.now(),
-        );
-      }).toList();
-      if (mapped.isNotEmpty) return mapped;
-    } catch (_) {
-      // fall through
-    }
-    return _fallback.fetchStudentBadges('me');
+        )
+        .toList();
   }
 
-  Future<List<LeaderboardEntry>> _safeLeaderboard() async {
-    try {
-      return await fetchLeaderboard('weekly');
-    } catch (_) {
-      return _fallback.fetchLeaderboard('weekly');
-    }
+  Future<List<StudentBadgeModel>> _fetchStudentBadges() async {
+    final rows = await _apiClient.getList(ApiConstants.gamificationMyBadges);
+    return rows.whereType<Map<String, dynamic>>().map((row) {
+      final badgeRaw =
+          (row['badge'] as Map<String, dynamic>?) ??
+          const <String, dynamic>{};
+      return StudentBadgeModel(
+        studentId: (row['userId'] ?? row['studentId'] ?? 'me').toString(),
+        badge: BadgeModel(
+          id: (badgeRaw['id'] ?? '').toString(),
+          name: (badgeRaw['name'] ?? 'Badge').toString(),
+          description: (badgeRaw['description'] ?? '').toString(),
+          iconUrl: (badgeRaw['iconKey'] ?? 'badge').toString(),
+          xpValue: _asInt(badgeRaw['pointsValue'], fallback: 0),
+        ),
+        awardedAt:
+            DateTime.tryParse((row['awardedAt'] ?? '').toString()) ??
+            DateTime.now(),
+      );
+    }).toList();
   }
 
   List<AchievementModel> _deriveAchievements({
@@ -484,26 +420,22 @@ class RealStudentGamificationRepository
   }
 
   Future<ExamModel> _fetchQuizBySubject(String subjectId) async {
-    try {
-      final quizzes = await fetchAvailableQuizzes();
-      String? quizId;
-      for (final q in quizzes) {
-        if (q.subjectId == subjectId) {
-          quizId = q.id;
-          break;
-        }
+    final quizzes = await fetchAvailableQuizzes();
+    String? quizId;
+    for (final q in quizzes) {
+      if (q.subjectId == subjectId) {
+        quizId = q.id;
+        break;
       }
-      quizId ??= quizzes.isNotEmpty ? quizzes.first.id : null;
-      if (quizId == null) {
-        return _fallback.fetchQuiz(subjectId);
-      }
-      final raw = await _apiClient.get(
-        ApiConstants.gamificationQuizById(quizId),
-      );
-      return _mapExam(raw);
-    } catch (_) {
-      return _fallback.fetchQuiz(subjectId);
     }
+    quizId ??= quizzes.isNotEmpty ? quizzes.first.id : null;
+    if (quizId == null) {
+      throw StateError('No quiz available for subject $subjectId');
+    }
+    final raw = await _apiClient.get(
+      ApiConstants.gamificationQuizById(quizId),
+    );
+    return _mapExam(raw);
   }
 
   ExamModel _mapExam(Map<String, dynamic> raw) {
@@ -556,6 +488,10 @@ class RealStudentGamificationRepository
           ? null
           : _asInt(raw['leaderboardAfterRank'], fallback: 0),
     );
+  }
+
+  int _leaderboardPoints(Map<String, dynamic> e) {
+    return _asInt(e['points'] ?? e['totalXp'] ?? e['xp'], fallback: 0);
   }
 
   int _asInt(dynamic value, {required int fallback}) {

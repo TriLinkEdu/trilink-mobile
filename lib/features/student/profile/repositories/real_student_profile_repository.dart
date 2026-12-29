@@ -61,9 +61,6 @@ class RealStudentProfileRepository implements StudentProfileRepository {
     required String oldPassword,
     required String newPassword,
   }) async {
-    await _api.post(
-      ApiConstants.changePassword,
-      data: {'currentPassword': oldPassword, 'newPassword': newPassword},
-    );
+    await _api.changePassword(oldPassword, newPassword);
   }
 }

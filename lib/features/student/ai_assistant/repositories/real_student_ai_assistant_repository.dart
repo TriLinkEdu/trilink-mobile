@@ -1,17 +1,32 @@
 import '../../../../core/network/api_client.dart';
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/services/storage_service.dart';
 import '../models/ai_assistant_models.dart';
 import 'student_ai_assistant_repository.dart';
 
 class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
   final ApiClient _api;
-  final String _studentId;
+  final StorageService _storage;
 
   RealStudentAiAssistantRepository({
     ApiClient? apiClient,
-    required String studentId,
+    required StorageService storage,
   })  : _api = apiClient ?? ApiClient(),
-        _studentId = studentId;
+        _storage = storage;
+
+  // Resolve identity at call time (not construction). This repo is a lazy
+  // singleton, so a captured id would go stale after logout/login and post the
+  // previous user's id.
+  String get _studentId => _storage.currentUserId;
+
+  /// The signed-in student's actual grade, parsed from the stored profile.
+  /// Falls back to 9 only when grade is missing/unparseable.
+  int get _gradeLevel {
+    final raw = (_storage.getUserSync()?['grade'] ?? '').toString();
+    final digits = RegExp(r'\d+').firstMatch(raw)?.group(0);
+    final parsed = digits == null ? null : int.tryParse(digits);
+    return (parsed != null && parsed >= 1 && parsed <= 12) ? parsed : 9;
+  }
 
   @override
   Future<AiAssistantData> fetchAssistantData() async {
@@ -39,46 +54,46 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
   }
 
   @override
-  Future<String> getAiResponse(String message) async {
-    try {
-      final response = await _api.post(
-        ApiConstants.aiChat,
-        data: {
-          'student_id': _studentId,
-          'message': message,
-          'grade_level': 9,
-        },
-      );
-      
-      final answer = response['answer'] as String?;
-      
-      // Check if it's an error message
-      if (answer != null && answer.contains('not configured')) {
-        throw Exception('AI service is not available. Please contact support.');
-      }
-      
-      return answer ?? 'Sorry, I could not generate a response.';
-    } catch (e) {
-      if (e.toString().contains('not configured')) {
-        rethrow;
-      }
-      throw Exception('Failed to get AI response: ${e.toString()}');
+  Future<AiChatMessage> getAiReply(String message) async {
+    final response = await _api.post(
+      ApiConstants.aiChat,
+      data: {
+        'student_id': _studentId,
+        'message': message,
+        'grade_level': _gradeLevel,
+      },
+    );
+
+    final answer = response['answer'] as String?;
+    if (answer == null || answer.contains('not configured')) {
+      throw Exception('The AI assistant is unavailable right now.');
     }
+
+    return AiChatMessage(
+      text: answer,
+      isUser: false,
+      timestamp: DateTime.now(),
+      sources: AiChatMessage.parseSources(response['sources']),
+    );
   }
 
+  @override
   Future<List<AiChatMessage>> getChatHistory({int limit = 20}) async {
     final response = await _api.get(
       ApiConstants.aiChatHistory(_studentId),
       queryParameters: {'limit': limit.toString()},
     );
-    
-    final messages = response['messages'] as List? ?? [];
-    return messages.map((m) {
-      final msg = m as Map<String, dynamic>;
+
+    // Backend shape: { student_id, history: [ { role, content, timestamp } ] }
+    // ordered oldest-first.
+    final history = (response['history'] as List?) ?? const [];
+    return history.whereType<Map<String, dynamic>>().map((msg) {
       return AiChatMessage(
-        text: msg['message'] as String,
+        text: (msg['content'] ?? '').toString(),
         isUser: msg['role'] == 'user',
-        timestamp: DateTime.parse(msg['timestamp'] as String),
+        timestamp:
+            DateTime.tryParse((msg['timestamp'] ?? '').toString()) ??
+            DateTime.now(),
       );
     }).toList();
   }

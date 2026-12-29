@@ -13,7 +13,7 @@ class ParentResultsScreen extends StatefulWidget {
 class _ParentResultsScreenState extends State<ParentResultsScreen> {
   bool _loading = true;
   String? _error;
-  int _selectedChildIndex = 0;
+  final int _selectedChildIndex = 0;
 
   List<Map<String, dynamic>> _children = [];
   Map<String, dynamic> _performance = {};
@@ -28,7 +28,8 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
   String get studentId {
     if (_children.isEmpty) return '';
     return _children[_selectedChildIndex]['studentId'] as String? ??
-        _children[_selectedChildIndex]['id'] as String? ?? '';
+        _children[_selectedChildIndex]['id'] as String? ??
+        '';
   }
 
   @override
@@ -39,8 +40,11 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
 
   Future<void> _loadData() async {
     try {
-      setState(() { _loading = true; _error = null; });
-      
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+
       // Use new API to get children
       final children = await ApiService().getMyChildren();
       _children = children.map<Map<String, dynamic>>((child) {
@@ -50,19 +54,26 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
           'studentId': student?['id'] ?? child['studentId'],
           'firstName': student?['firstName'] ?? child['firstName'],
           'lastName': student?['lastName'] ?? child['lastName'],
-          'fullName': '${student?['firstName'] ?? ''} ${student?['lastName'] ?? ''}'.trim(),
+          'fullName':
+              '${student?['firstName'] ?? ''} ${student?['lastName'] ?? ''}'
+                  .trim(),
         };
       }).toList();
-      
+
       if (_children.isNotEmpty) {
         await _loadPerformance();
       } else {
         if (!mounted) return;
-        setState(() { _loading = false; });
+        setState(() {
+          _loading = false;
+        });
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() { _error = e.toString(); _loading = false; });
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
     }
   }
 
@@ -71,10 +82,16 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
       // Use child performance report API
       final perf = await ApiService().getChildPerformanceReport(studentId);
       if (!mounted) return;
-      setState(() { _performance = perf; _loading = false; });
+      setState(() {
+        _performance = perf;
+        _loading = false;
+      });
     } catch (e) {
       if (!mounted) return;
-      setState(() { _error = e.toString(); _loading = false; });
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
     }
   }
 
@@ -99,39 +116,39 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(_error!,
-                          style: const TextStyle(color: AppColors.error)),
-                      const SizedBox(height: 12),
-                      ElevatedButton(
-                          onPressed: _loadData,
-                          child: const Text('Retry')),
-                    ],
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_error!, style: const TextStyle(color: AppColors.error)),
+                  const SizedBox(height: 12),
+                  ElevatedButton(
+                    onPressed: _loadData,
+                    child: const Text('Retry'),
                   ),
-                )
-              : Column(
-                  children: [
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildStudentHeader(),
-                            const SizedBox(height: 16),
-                            _buildTermAverageCard(),
-                            const SizedBox(height: 24),
-                            _buildSubjectPerformance(),
-                            const SizedBox(height: 24),
-                          ],
-                        ),
-                      ),
+                ],
+              ),
+            )
+          : Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildStudentHeader(),
+                        const SizedBox(height: 16),
+                        _buildTermAverageCard(),
+                        const SizedBox(height: 24),
+                        _buildSubjectPerformance(),
+                        const SizedBox(height: 24),
+                      ],
                     ),
-                    _buildDownloadButton(),
-                  ],
+                  ),
                 ),
+                _buildDownloadButton(),
+              ],
+            ),
     );
   }
 
@@ -147,61 +164,60 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
       child: Row(
         children: [
           avatar.isNotEmpty
-              ? CircleAvatar(
-                  radius: 28,
-                  backgroundImage: NetworkImage(avatar),
-                )
+              ? CircleAvatar(radius: 28, backgroundImage: NetworkImage(avatar))
               : CircleAvatar(
                   radius: 28,
                   backgroundColor: AppColors.primary.withValues(alpha: 0.1),
                   child: Text(
                     studentName.isNotEmpty ? studentName[0] : '?',
                     style: const TextStyle(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 20),
-                  ),
-                ),
-          const SizedBox(width: 14),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                studentName,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '$grade • ID: #$studentId',
-                style:
-                    TextStyle(fontSize: 13, color: Colors.grey.shade500),
-              ),
-              if (semester.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.secondary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    semester,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.secondary,
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 20,
                     ),
                   ),
                 ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  studentName,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$grade • ID: #$studentId',
+                  style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
+                ),
+                if (semester.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.secondary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      semester,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.secondary,
+                      ),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ],
       ),
@@ -267,8 +283,10 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
             if (rank.isNotEmpty) ...[
               const SizedBox(height: 6),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(12),
@@ -297,8 +315,7 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
   }
 
   Widget _buildSubjectPerformance() {
-    final subjects =
-        (_performance['subjects'] as List<dynamic>?) ?? [];
+    final subjects = (_performance['subjects'] as List<dynamic>?) ?? [];
     final iconMap = {
       'mathematics': Icons.calculate,
       'math': Icons.calculate,
@@ -347,22 +364,27 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Center(
-                child: Text('No subject data available',
-                    style: TextStyle(color: Colors.grey.shade500)),
+                child: Text(
+                  'No subject data available',
+                  style: TextStyle(color: Colors.grey.shade500),
+                ),
               ),
             ),
           ...subjects.map<Widget>((s) {
             final name = (s['name'] as String? ?? '').toLowerCase();
-            final details = (s['details'] as List<dynamic>?)
-                    ?.map<_GradeDetail>((d) => _GradeDetail(
-                          name: d['name'] as String? ?? '',
-                          grade: d['grade'] as String? ?? '',
-                        ))
+            final details =
+                (s['details'] as List<dynamic>?)
+                    ?.map<_GradeDetail>(
+                      (d) => _GradeDetail(
+                        name: d['name'] as String? ?? '',
+                        grade: d['grade'] as String? ?? '',
+                      ),
+                    )
                     .toList() ??
                 [];
             final trend = (s['trend'] as List<dynamic>?)
-                    ?.map<double>((v) => (v as num).toDouble())
-                    .toList();
+                ?.map<double>((v) => (v as num).toDouble())
+                .toList();
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -506,13 +528,15 @@ class _SubjectCard extends StatelessWidget {
           ),
           if (isExpanded && details != null) ...[
             const SizedBox(height: 14),
-            ...details!.map((d) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 44),
+            ...details!.map(
+              (d) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 44, right: 8),
                         child: Text(
                           d.name,
                           style: TextStyle(
@@ -521,17 +545,19 @@ class _SubjectCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      Text(
-                        d.grade,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
+                    ),
+                    Text(
+                      d.grade,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
                       ),
-                    ],
-                  ),
-                )),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             if (trendData != null) ...[
               const SizedBox(height: 12),
               Padding(

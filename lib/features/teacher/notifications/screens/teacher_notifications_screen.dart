@@ -30,7 +30,7 @@ class _TeacherNotificationsScreenState
       final data = await ApiService().getNotifications();
       if (!mounted) return;
       setState(() {
-        _notifications = data.map((n) => n as Map<String, dynamic>).toList();
+        _notifications = data.map((n) => n).toList();
         _loading = false;
       });
     } catch (e) {

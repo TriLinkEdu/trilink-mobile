@@ -76,7 +76,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
         backgroundImage: NetworkImage(
           _imagePath!.startsWith('http') ? _imagePath! : '${ApiConstants.fileBaseUrl}$_imagePath',
         ),
-        onBackgroundImageError: (_, __) {
+        onBackgroundImageError: (_, _) {
           // Fallback to initials on error
           setState(() {
             _imagePath = null;

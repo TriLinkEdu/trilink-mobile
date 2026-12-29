@@ -286,14 +286,6 @@ class _TeacherMainScreenState extends State<TeacherMainScreen> {
                     setState(() => _currentIndex = 2);
                   },
                 ),
-                _DrawerItem(
-                  icon: Icons.smart_toy_outlined,
-                  label: 'AI Assistant',
-                  onTap: () {
-                    Navigator.pop(context);
-                    Navigator.pushNamed(context, RouteNames.teacherAiAssistant);
-                  },
-                ),
                 const Divider(height: 1),
                 _DrawerItem(
                   icon: Icons.settings_outlined,

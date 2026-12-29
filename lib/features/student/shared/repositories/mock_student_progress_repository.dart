@@ -7,7 +7,7 @@ class MockStudentProgressRepository implements StudentProgressRepository {
   static const StudentProgressModel _progress = StudentProgressModel(
     currentStreak: 12,
     longestStreak: 25,
-    totalXp: 850,
+    totalXp: 1200,
     level: 12,
     levelTitle: 'Scholar',
   );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/services/api_adapters.dart' show formatDateTime;
 import '../../../../core/services/api_service.dart';
 import '../../../../features/auth/services/auth_service.dart';
 
@@ -228,7 +229,7 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen> {
         final senderName = msg['senderName'] as String? ?? '';
         final body = msg['body'] as String? ?? msg['content'] as String? ?? '';
         final time =
-            msg['createdAt'] as String? ?? msg['time'] as String? ?? '';
+            formatDateTime(msg['createdAt']);
         final avatar = msg['senderAvatar'] as String? ?? '';
         final hasSensitive = msg['hasSensitiveData'] as bool? ?? false;
         final isOwnChild = senderId == currentUserId;

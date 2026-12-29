@@ -24,16 +24,4 @@ class FeatureFlags {
 
   /// Set to true to enable offline mode testing
   static const bool offlineMode = false;
-
-  /// Print current configuration
-  static void printConfig() {
-    print('═══════════════════════════════════════');
-    print('Feature Flags Configuration:');
-    print('  useRealApi: $useRealApi');
-    print('  showDebugInfo: $showDebugInfo');
-    print('  verboseLogging: $verboseLogging');
-    print('  simulateSlowNetwork: $simulateSlowNetwork');
-    print('  offlineMode: $offlineMode');
-    print('═══════════════════════════════════════');
-  }
 }

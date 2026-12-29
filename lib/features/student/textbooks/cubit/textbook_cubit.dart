@@ -25,9 +25,11 @@ class TextbookState {
 
   /// Get displayed textbooks (filtered based on search and subject)
   List<TextbookModel> get displayedTextbooks =>
-      filteredTextbooks.isEmpty && searchQuery.isEmpty && selectedSubject == null
-          ? textbooks
-          : filteredTextbooks;
+      filteredTextbooks.isEmpty &&
+          searchQuery.isEmpty &&
+          selectedSubject == null
+      ? textbooks
+      : filteredTextbooks;
 
   TextbookState copyWith({
     TextbookStatus? status,
@@ -58,24 +60,31 @@ class TextbookCubit extends Cubit<TextbookState> {
   Future<void> loadTextbooks({String? subject, int? grade}) async {
     emit(state.copyWith(status: TextbookStatus.loading));
     try {
-      final textbooks = await _repository.fetchTextbooks(subject: subject, grade: grade);
-      
+      final textbooks = await _repository.fetchTextbooks(
+        subject: subject,
+        grade: grade,
+      );
+
       // Extract unique subjects for filtering
       final subjects = <String>{};
       for (final textbook in textbooks) {
         subjects.add(textbook.subject);
       }
-      
-      emit(state.copyWith(
-        status: TextbookStatus.success,
-        textbooks: textbooks,
-        availableSubjects: subjects.toList()..sort(),
-      ));
+
+      emit(
+        state.copyWith(
+          status: TextbookStatus.success,
+          textbooks: textbooks,
+          availableSubjects: subjects.toList()..sort(),
+        ),
+      );
     } catch (e) {
-      emit(state.copyWith(
-        status: TextbookStatus.error,
-        errorMessage: e.toString(),
-      ));
+      emit(
+        state.copyWith(
+          status: TextbookStatus.error,
+          errorMessage: e.toString(),
+        ),
+      );
     }
   }
 
@@ -84,50 +93,55 @@ class TextbookCubit extends Cubit<TextbookState> {
     try {
       final textbook = await _repository.fetchTextbookById(id);
       if (textbook != null) {
-        emit(state.copyWith(status: TextbookStatus.success, textbooks: [textbook]));
+        emit(
+          state.copyWith(status: TextbookStatus.success, textbooks: [textbook]),
+        );
       } else {
-        emit(state.copyWith(
-          status: TextbookStatus.error,
-          errorMessage: 'Textbook not found',
-        ));
+        emit(
+          state.copyWith(
+            status: TextbookStatus.error,
+            errorMessage: 'Textbook not found',
+          ),
+        );
       }
     } catch (e) {
-      emit(state.copyWith(
-        status: TextbookStatus.error,
-        errorMessage: e.toString(),
-      ));
+      emit(
+        state.copyWith(
+          status: TextbookStatus.error,
+          errorMessage: e.toString(),
+        ),
+      );
     }
   }
 
   /// Search textbooks by title or subject
   void searchTextbooks(String query) {
     final filtered = _filterTextbooks(query, state.selectedSubject);
-    emit(state.copyWith(
-      searchQuery: query,
-      filteredTextbooks: filtered,
-    ));
+    emit(state.copyWith(searchQuery: query, filteredTextbooks: filtered));
   }
 
   /// Filter textbooks by subject
   void filterBySubject(String? subject) {
     final filtered = _filterTextbooks(state.searchQuery, subject);
-    emit(state.copyWith(
-      selectedSubject: subject,
-      filteredTextbooks: filtered,
-    ));
+    emit(state.copyWith(selectedSubject: subject, filteredTextbooks: filtered));
   }
 
   /// Clear all filters and search
   void clearFilters() {
-    emit(state.copyWith(
-      searchQuery: '',
-      selectedSubject: null,
-      filteredTextbooks: [],
-    ));
+    emit(
+      state.copyWith(
+        searchQuery: '',
+        selectedSubject: null,
+        filteredTextbooks: [],
+      ),
+    );
   }
 
   /// Internal method to apply both search and filter
-  List<TextbookModel> _filterTextbooks(String searchQuery, String? selectedSubject) {
+  List<TextbookModel> _filterTextbooks(
+    String searchQuery,
+    String? selectedSubject,
+  ) {
     var results = state.textbooks;
 
     // Apply subject filter

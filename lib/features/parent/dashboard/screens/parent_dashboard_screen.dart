@@ -270,7 +270,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                   radius: 30,
                   backgroundColor: Colors.white.withValues(alpha: 0.2),
                   child: Text(
-                    user?.firstName?.isNotEmpty == true
+                    user?.firstName.isNotEmpty == true
                         ? user!.firstName[0].toUpperCase()
                         : 'P',
                     style: const TextStyle(
@@ -503,9 +503,9 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                         ],
                       ),
                     );
-                    if (confirm == true && mounted) {
+                    if (confirm == true && context.mounted) {
                       await AuthService().logout();
-                      if (!mounted) return;
+                      if (!context.mounted) return;
                       Navigator.pushReplacementNamed(context, RouteNames.login);
                     }
                   },

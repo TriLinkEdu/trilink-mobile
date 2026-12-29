@@ -26,7 +26,7 @@ class _ParentStudentInfoScreenState extends State<ParentStudentInfoScreen> {
 
   String _studentName = '';
   String _gradeSection = '';
-  String _studentIdLabel = '';
+  final String _studentIdLabel = '';
   List<_ClassItem> _classes = [];
   List<_TeacherInfo> _teachers = [];
 
@@ -93,14 +93,14 @@ class _ParentStudentInfoScreenState extends State<ParentStudentInfoScreen> {
         
         // Extract grade and section from first enrollment
         if (enrollments.isNotEmpty) {
-          final first = enrollments[0] as Map<String, dynamic>;
+          final first = enrollments[0];
           final grade = first['grade'] as String? ?? '';
           final section = first['section'] as String? ?? '';
           _gradeSection = section.isNotEmpty ? '$grade • Section $section' : grade;
         }
 
         _classes = enrollments.asMap().entries.map((entry) {
-          final e = entry.value as Map<String, dynamic>;
+          final e = entry.value;
           final subject = e['subject'] as Map<String, dynamic>?;
           final teacher = e['teacher'] as Map<String, dynamic>?;
           
@@ -117,7 +117,7 @@ class _ParentStudentInfoScreenState extends State<ParentStudentInfoScreen> {
         // Extract unique teachers
         final teacherSet = <String, _TeacherInfo>{};
         for (var i = 0; i < enrollments.length; i++) {
-          final e = enrollments[i] as Map<String, dynamic>;
+          final e = enrollments[i];
           final teacher = e['teacher'] as Map<String, dynamic>?;
           if (teacher != null) {
             final firstName = teacher['firstName'] as String? ?? '';
@@ -348,7 +348,7 @@ class _ParentStudentInfoScreenState extends State<ParentStudentInfoScreen> {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: _teachers.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 16),
+        separatorBuilder: (_, _) => const SizedBox(width: 16),
         itemBuilder: (context, index) {
           final teacher = _teachers[index];
           return Column(

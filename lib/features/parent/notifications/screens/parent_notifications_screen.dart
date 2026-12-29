@@ -127,7 +127,7 @@ class _ParentNotificationsScreenState extends State<ParentNotificationsScreen> {
               child: ListView.separated(
                 padding: const EdgeInsets.all(16),
                 itemCount: _notifications.length,
-                separatorBuilder: (_, __) =>
+                separatorBuilder: (_, _) =>
                     Divider(color: Colors.grey.shade200),
                 itemBuilder: (context, index) {
                   final n = _notifications[index];
@@ -167,7 +167,8 @@ class _ParentNotificationsScreenState extends State<ParentNotificationsScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          n['createdAt'] as String? ??
+                          n['time'] as String? ??
+                  n['createdAt'] as String? ??
                               n['time'] as String? ??
                               '',
                           style: TextStyle(

@@ -29,9 +29,8 @@ class TextbookFileCacheService {
   static const String _indexKey = 'student_textbook_cache_index_v1';
   static const int _maxCacheBytes = 450 * 1024 * 1024;
 
-  TextbookFileCacheService({
-    StorageService? storageService,
-  }) : _storage = storageService ?? StorageService();
+  TextbookFileCacheService({StorageService? storageService})
+    : _storage = storageService ?? StorageService();
 
   /// Opens a PDF locally, downloading if necessary
   /// Optional [onProgress] callback receives (downloadedBytes, totalBytes)
@@ -44,7 +43,11 @@ class TextbookFileCacheService {
     final key = textbook.cacheKey;
     final inFlight = _inFlight[key];
     if (inFlight != null) return inFlight;
-    final future = _prepare(textbook, onProgress: onProgress, shouldCancel: shouldCancel);
+    final future = _prepare(
+      textbook,
+      onProgress: onProgress,
+      shouldCancel: shouldCancel,
+    );
     _inFlight[key] = future;
     future.whenComplete(() => _inFlight.remove(key));
     return future;
@@ -93,7 +96,7 @@ class TextbookFileCacheService {
       onProgress: onProgress,
       shouldCancel: shouldCancel,
     );
-    
+
     final size = await file.length();
     index[safeId] = <String, dynamic>{
       'cacheKey': textbook.cacheKey,

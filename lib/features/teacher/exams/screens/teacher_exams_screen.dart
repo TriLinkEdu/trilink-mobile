@@ -39,7 +39,7 @@ class _TeacherExamsScreenState extends State<TeacherExamsScreen>
       final completed = <_ExamItem>[];
 
       for (final e in exams) {
-        final item = _ExamItem.fromJson(e as Map<String, dynamic>);
+        final item = _ExamItem.fromJson(e);
         switch (item.status.toLowerCase()) {
           case 'completed':
           case 'graded':
@@ -184,9 +184,8 @@ class _TeacherExamsScreenState extends State<TeacherExamsScreen>
           context,
           MaterialPageRoute(
             builder: (_) => LiveExamMonitoringScreen(
+              examId: exam.id,
               examTitle: exam.title,
-              section: exam.subject,
-              totalStudents: exam.studentCount,
             ),
           ),
         );
@@ -209,9 +208,8 @@ class _TeacherExamsScreenState extends State<TeacherExamsScreen>
           context,
           MaterialPageRoute(
             builder: (_) => LiveExamMonitoringScreen(
+              examId: exam.id,
               examTitle: exam.title,
-              section: exam.subject,
-              totalStudents: exam.studentCount,
             ),
           ),
         );

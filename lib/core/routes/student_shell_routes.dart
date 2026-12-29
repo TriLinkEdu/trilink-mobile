@@ -18,6 +18,7 @@ import '../../features/student/settings/screens/student_settings_screen.dart';
 import '../../features/student/ai_assistant/screens/ai_assistant_screen.dart';
 import '../../features/student/ai_assistant/screens/learning_path_screen.dart';
 import '../../features/student/ai_assistant/screens/resource_recommendation_screen.dart';
+import '../../features/student/ai_assistant/models/ai_assistant_models.dart';
 import '../../features/student/ai_assistant/screens/evaluate_me_screen.dart';
 import '../../features/student/gamification/screens/gamification_screen.dart';
 import '../../features/student/gamification/screens/leaderboard_screen.dart';
@@ -104,7 +105,18 @@ class StudentShellRoutes {
       case RouteNames.studentAiAssistant:
         return _page(const AiAssistantScreen(), settings);
       case RouteNames.studentLearningPath:
-        return _page(const LearningPathScreen(), settings);
+        final focusTopicId = safeArgs['focusTopicId']?.toString();
+        final rawItems = safeArgs['items'];
+        final seededItems = rawItems is List
+            ? rawItems.whereType<LearningPathItemModel>().toList()
+            : null;
+        return _page(
+          LearningPathScreen(
+            items: seededItems,
+            focusTopicId: focusTopicId,
+          ),
+          settings,
+        );
       case RouteNames.studentResourceRecommendation:
         return _page(const ResourceRecommendationScreen(), settings);
       case RouteNames.studentEvaluateMe:

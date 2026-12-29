@@ -21,6 +21,42 @@ class ChatMessageModel {
     this.readReceipts = const [],
   });
 
+  /// Map a backend `EnrichedMessage` (from REST or a `message:new` socket
+  /// event) into the UI model. [me] is the current user id, used to resolve
+  /// ownership and the "You" label while keeping the real sender name for
+  /// everyone else.
+  factory ChatMessageModel.fromBackend(
+    Map<String, dynamic> raw, {
+    required String me,
+  }) {
+    final senderId = (raw['senderId'] ?? '').toString();
+    final backendName = (raw['senderName'] ?? '').toString().trim();
+    final senderName = senderId == me
+        ? 'You'
+        : (backendName.isNotEmpty ? backendName : 'User');
+    final content = (raw['text'] ?? '').toString();
+    return ChatMessageModel(
+      id: (raw['id'] ?? '').toString(),
+      senderId: senderId,
+      senderName: senderName,
+      content: content,
+      timestamp:
+          DateTime.tryParse((raw['createdAt'] ?? '').toString()) ??
+          DateTime.now(),
+      isRead: senderId == me,
+      type: _inferTypeFromContent(content),
+      readReceipts: const [],
+    );
+  }
+
+  /// Infer attachment type from content labels when the API only stores text.
+  static MessageType _inferTypeFromContent(String content) {
+    final trimmed = content.trimLeft();
+    if (trimmed.startsWith('[Image]')) return MessageType.image;
+    if (trimmed.startsWith('[File]')) return MessageType.file;
+    return MessageType.text;
+  }
+
   factory ChatMessageModel.fromJson(Map<String, dynamic> json) {
     return ChatMessageModel(
       id: json['id'] as String,

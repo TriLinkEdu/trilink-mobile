@@ -14,7 +14,6 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/pressable.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../../core/widgets/staggered_animation.dart';
-import '../../../../core/constants/api_constants.dart';
 import '../../shared/widgets/student_page_background.dart';
 import '../../shared/widgets/profile_avatar.dart';
 import '../../../auth/cubit/auth_cubit.dart';
@@ -896,23 +895,10 @@ class _AnnouncementCard extends StatelessWidget {
     return '${diff.inDays}d ago';
   }
 
-  Color _avatarColor(String name, ThemeData theme) {
-    final colors = [
-      AppColors.primary,
-      AppColors.physics,
-      AppColors.literature,
-      AppColors.streakFire,
-      AppColors.computerScience,
-    ];
-    return colors[name.hashCode.abs() % colors.length];
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ext = theme.ext;
-    final color = _avatarColor(authorName, theme);
-
     return Pressable(
       onTap: onTap,
       child: Container(

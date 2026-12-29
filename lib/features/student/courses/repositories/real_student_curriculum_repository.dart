@@ -5,7 +5,6 @@ import 'student_curriculum_repository.dart';
 
 class RealStudentCurriculumRepository implements StudentCurriculumRepository {
   final ApiClient _api;
-  final StudentCurriculumRepository _fallback;
 
   static const Duration _subjectsTtl = Duration(seconds: 30);
   static const Duration _topicsTtl = Duration(seconds: 30);
@@ -22,9 +21,7 @@ class RealStudentCurriculumRepository implements StudentCurriculumRepository {
 
   RealStudentCurriculumRepository({
     ApiClient? apiClient,
-    required StudentCurriculumRepository fallback,
-  }) : _api = apiClient ?? ApiClient(),
-       _fallback = fallback;
+  }) : _api = apiClient ?? ApiClient();
 
   @override
   Future<List<SubjectModel>> fetchSubjects() async {
@@ -38,24 +35,22 @@ class RealStudentCurriculumRepository implements StudentCurriculumRepository {
 
     final future = _fetchSubjectsFresh();
     _subjectsInFlight = future;
-    final data = await future;
-    _subjectsInFlight = null;
-    _subjectsCache = data;
-    _subjectsFetchedAt = DateTime.now();
-    return data;
+    try {
+      final data = await future;
+      _subjectsCache = data;
+      _subjectsFetchedAt = DateTime.now();
+      return data;
+    } finally {
+      _subjectsInFlight = null;
+    }
   }
 
   Future<List<SubjectModel>> _fetchSubjectsFresh() async {
-    try {
-      final rows = await _api.getList(ApiConstants.curriculumSubjects);
-      if (rows.isEmpty) return _fallback.fetchSubjects();
-      return rows
-          .whereType<Map<String, dynamic>>()
-          .map(SubjectModel.fromJson)
-          .toList();
-    } catch (_) {
-      return _fallback.fetchSubjects();
-    }
+    final rows = await _api.getList(ApiConstants.curriculumSubjects);
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .map(SubjectModel.fromJson)
+        .toList();
   }
 
   @override
@@ -72,23 +67,21 @@ class RealStudentCurriculumRepository implements StudentCurriculumRepository {
 
     final future = _fetchTopicsFresh(subjectId);
     _topicsInFlight[subjectId] = future;
-    final data = await future;
-    _topicsInFlight.remove(subjectId);
-    _topicsCache[subjectId] = data;
-    _topicsFetchedAt[subjectId] = DateTime.now();
-    return data;
+    try {
+      final data = await future;
+      _topicsCache[subjectId] = data;
+      _topicsFetchedAt[subjectId] = DateTime.now();
+      return data;
+    } finally {
+      _topicsInFlight.remove(subjectId);
+    }
   }
 
   Future<List<TopicModel>> _fetchTopicsFresh(String subjectId) async {
-    try {
-      final rows = await _api.getList(ApiConstants.curriculumTopics(subjectId));
-      if (rows.isEmpty) return _fallback.fetchTopics(subjectId);
-      return rows
-          .whereType<Map<String, dynamic>>()
-          .map(TopicModel.fromJson)
-          .toList();
-    } catch (_) {
-      return _fallback.fetchTopics(subjectId);
-    }
+    final rows = await _api.getList(ApiConstants.curriculumTopics(subjectId));
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .map(TopicModel.fromJson)
+        .toList();
   }
 }

@@ -25,8 +25,6 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
   Map<String, dynamic> _performance = {};
   Map<String, dynamic> _profile = {};
 
-  double _gpa = 0.0;
-  String _gpaRank = '';
   int _absences = 0;
   double _attendancePercent = 0.0;
   List<double> _gradeTrends = [];
@@ -55,14 +53,6 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
       _performance = results[0];
       _profile = results[1];
 
-      final gpaVal = _performance['gpa'];
-      _gpa = gpaVal is num
-          ? gpaVal.toDouble()
-          : double.tryParse(gpaVal?.toString() ?? '') ?? 0.0;
-      _gpaRank =
-          _performance['gpaRank'] as String? ??
-          _performance['classRank'] as String? ??
-          '';
       final absVal = _performance['absences'] ?? _performance['totalAbsences'];
       _absences = absVal is num
           ? absVal.toInt()
@@ -191,10 +181,7 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
       children: [
         Stack(
           children: [
-            const CircleAvatar(
-              radius: 48,
-              backgroundImage: NetworkImage('https://i.pravatar.cc/200?img=47'),
-            ),
+            const CircleAvatar(radius: 48, child: Icon(Icons.person, size: 48)),
             Positioned(
               bottom: 4,
               right: 4,
@@ -272,7 +259,7 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'CURRENT GPA',
+                        'EXAM AVERAGE',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
@@ -287,27 +274,15 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        _gpa.toStringAsFixed(1),
+                        _gradeTrends.isEmpty
+                            ? '--'
+                            : '${(_gradeTrends.reduce((a, b) => a + b) / _gradeTrends.length).round()}%',
                         style: TextStyle(
                           fontSize: 30,
                           fontWeight: FontWeight.bold,
                           color: theme.colorScheme.onSurface,
                         ),
                       ),
-                      if (_gpaRank.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            _gpaRank,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.primary.withValues(alpha: 0.8),
-                            ),
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ],
@@ -651,7 +626,7 @@ class _GradeTrendPainter extends CustomPainter {
     final months = labels.isNotEmpty
         ? labels
         : List.generate(grades.length, (i) => '${i + 1}');
-    final yLabels = ['1.0', '2.0', '3.0', '4.0'];
+    final yLabels = ['25', '50', '75', '100'];
 
     const leftPad = 32.0;
     const bottomPad = 24.0;
@@ -691,7 +666,7 @@ class _GradeTrendPainter extends CustomPainter {
     final points = <Offset>[];
     for (int i = 0; i < grades.length; i++) {
       final x = leftPad + stepX * i;
-      final y = topPad + chartH - (chartH * grades[i] / 4);
+      final y = topPad + chartH - (chartH * grades[i] / 100);
       points.add(Offset(x, y));
     }
 

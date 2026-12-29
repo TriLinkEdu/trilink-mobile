@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../shared/add_question_sheet.dart';
+import '../../shared/teacher_classes.dart';
 
 class ExamBankScreen extends StatefulWidget {
   const ExamBankScreen({super.key});
@@ -15,21 +17,14 @@ class _ExamBankScreenState extends State<ExamBankScreen> {
   final List<String> _filters = [
     'All',
     'MCQ',
-    'Short Answer',
+    'True/False',
+    'Fill in',
     'Essay',
-    'LaTeX',
   ];
 
   bool _loading = true;
   String? _error;
   List<_BankQuestion> _questions = [];
-
-  String _newQuestionText = '';
-  String _newQuestionType = 'MCQ';
-  String _newQuestionSubject = 'Calculus';
-  int _newQuestionPoints = 5;
-  bool _newHasLatex = false;
-  bool _newHasImage = false;
 
   @override
   void initState() {
@@ -46,7 +41,7 @@ class _ExamBankScreenState extends State<ExamBankScreen> {
       final raw = await ApiService().getQuestions();
       setState(() {
         _questions = raw
-            .map((q) => _BankQuestion.fromJson(q as Map<String, dynamic>))
+            .map((q) => _BankQuestion.fromJson(q))
             .toList();
       });
     } catch (e) {
@@ -59,11 +54,7 @@ class _ExamBankScreenState extends State<ExamBankScreen> {
   List<_BankQuestion> get _filteredQuestions {
     var results = _questions;
     if (_selectedFilter != 'All') {
-      if (_selectedFilter == 'LaTeX') {
-        results = results.where((q) => q.hasLatex).toList();
-      } else {
-        results = results.where((q) => q.type == _selectedFilter).toList();
-      }
+      results = results.where((q) => q.type == _selectedFilter).toList();
     }
     final query = _searchController.text.toLowerCase();
     if (query.isNotEmpty) {
@@ -251,319 +242,21 @@ class _ExamBankScreenState extends State<ExamBankScreen> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
         itemCount: questions.length,
         itemBuilder: (context, index) {
-          return _QuestionCard(
-            question: questions[index],
-            index: index + 1,
-            onEdit: () => _showEditQuestion(questions[index]),
-            onDelete: () => _deleteQuestion(questions[index]),
-          );
+          return _QuestionCard(question: questions[index], index: index + 1);
         },
       ),
     );
   }
 
-  void _deleteQuestion(_BankQuestion question) {
-    setState(() {
-      _questions.removeWhere((q) => q.id == question.id);
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Question deleted'),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            setState(() => _questions.add(question));
-          },
-        ),
-      ),
-    );
-  }
-
-  void _showEditQuestion(_BankQuestion question) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Editing question: ${question.text}')),
-    );
-  }
-
-  void _showAddQuestionSheet() {
-    _newQuestionText = '';
-    _newQuestionType = 'MCQ';
-    _newQuestionSubject = 'Calculus';
-    _newQuestionPoints = 5;
-    _newHasLatex = false;
-    _newHasImage = false;
-    bool submitting = false;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                20,
-                20,
-                MediaQuery.of(ctx).viewInsets.bottom + 20,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade300,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Add Question',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      maxLines: 3,
-                      onChanged: (v) => _newQuestionText = v,
-                      decoration: InputDecoration(
-                        hintText: 'Enter question text...',
-                        hintStyle: TextStyle(color: Colors.grey.shade400),
-                        filled: true,
-                        fillColor: Colors.grey.shade50,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(
-                            color: AppColors.primary,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildDropdown(
-                            label: 'Type',
-                            value: _newQuestionType,
-                            items: ['MCQ', 'Short Answer', 'Essay'],
-                            onChanged: (v) {
-                              setSheetState(() => _newQuestionType = v!);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _buildDropdown(
-                            label: 'Subject',
-                            value: _newQuestionSubject,
-                            items: [
-                              'Calculus',
-                              'Physics',
-                              'Linear Algebra',
-                              'Biology',
-                              'Chemistry',
-                              'Geometry',
-                            ],
-                            onChanged: (v) {
-                              setSheetState(() => _newQuestionSubject = v!);
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Points',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      keyboardType: TextInputType.number,
-                      onChanged: (v) =>
-                          _newQuestionPoints = int.tryParse(v) ?? 5,
-                      decoration: InputDecoration(
-                        hintText: '5',
-                        hintStyle: TextStyle(color: Colors.grey.shade400),
-                        filled: true,
-                        fillColor: Colors.grey.shade50,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _ToggleOption(
-                            icon: Icons.functions,
-                            label: 'Add LaTeX',
-                            isActive: _newHasLatex,
-                            onTap: () {
-                              setSheetState(() => _newHasLatex = !_newHasLatex);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _ToggleOption(
-                            icon: Icons.image_outlined,
-                            label: 'Add Image',
-                            isActive: _newHasImage,
-                            onTap: () {
-                              setSheetState(() => _newHasImage = !_newHasImage);
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: submitting
-                            ? null
-                            : () async {
-                                if (_newQuestionText.trim().isEmpty) return;
-                                setSheetState(() => submitting = true);
-                                try {
-                                  await ApiService().createQuestion({
-                                    'text': _newQuestionText,
-                                    'type': _newQuestionType,
-                                    'subject': _newQuestionSubject,
-                                    'points': _newQuestionPoints,
-                                    'hasLatex': _newHasLatex,
-                                    'hasImage': _newHasImage,
-                                  });
-                                  if (!ctx.mounted) return;
-                                  Navigator.pop(ctx);
-                                  _loadData();
-                                } catch (e) {
-                                  setSheetState(() => submitting = false);
-                                  if (!ctx.mounted) return;
-                                  ScaffoldMessenger.of(ctx).showSnackBar(
-                                    SnackBar(content: Text('Error: $e')),
-                                  );
-                                }
-                              },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: submitting
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text(
-                                'Add Question',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildDropdown({
-    required String label,
-    required String value,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: Colors.grey.shade50,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.grey.shade300),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: value,
-              isExpanded: true,
-              items: items
-                  .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                  .toList(),
-              onChanged: onChanged,
-              style: const TextStyle(
-                fontSize: 14,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
+  Future<void> _showAddQuestionSheet() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final subjects = await loadTeachingSubjects();
+      if (!mounted) return;
+      if (await showAddQuestionSheet(context, subjects)) await _loadData();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 }
 
@@ -572,18 +265,12 @@ class _BankQuestion {
   final String text;
   final String type;
   final String subject;
-  final int points;
-  final bool hasLatex;
-  final bool hasImage;
 
   _BankQuestion({
     required this.id,
     required this.text,
     required this.type,
     required this.subject,
-    required this.points,
-    required this.hasLatex,
-    required this.hasImage,
   });
 
   factory _BankQuestion.fromJson(Map<String, dynamic> json) {
@@ -596,9 +283,6 @@ class _BankQuestion {
           json['subjectName'] ??
           json['subject'] ??
           '',
-      points: (json['points'] ?? json['marks'] ?? 5) as int,
-      hasLatex: json['hasLatex'] == true,
-      hasImage: json['hasImage'] == true || (json['image'] != null),
     );
   }
 }
@@ -606,15 +290,8 @@ class _BankQuestion {
 class _QuestionCard extends StatelessWidget {
   final _BankQuestion question;
   final int index;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
 
-  const _QuestionCard({
-    required this.question,
-    required this.index,
-    required this.onEdit,
-    required this.onDelete,
-  });
+  const _QuestionCard({required this.question, required this.index});
 
   Color get _typeBadgeColor {
     switch (question.type) {
@@ -713,112 +390,9 @@ class _QuestionCard extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                '${question.points} pts',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.grey.shade600,
-                ),
-              ),
-              const Spacer(),
-              if (question.hasLatex)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Icon(
-                    Icons.functions,
-                    size: 18,
-                    color: AppColors.primary.withValues(alpha: 0.7),
-                  ),
-                ),
-              if (question.hasImage)
-                Icon(
-                  Icons.image_outlined,
-                  size: 18,
-                  color: AppColors.secondary.withValues(alpha: 0.7),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Divider(height: 1, color: Colors.grey.shade200),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton.icon(
-                onPressed: onEdit,
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Edit', style: TextStyle(fontSize: 13)),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.primary,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline, size: 16),
-                label: const Text('Delete', style: TextStyle(fontSize: 13)),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.error,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
-              ),
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ToggleOption extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool isActive;
-  final VoidCallback onTap;
-
-  const _ToggleOption({
-    required this.icon,
-    required this.label,
-    required this.isActive,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: isActive
-              ? AppColors.primary.withValues(alpha: 0.08)
-              : Colors.grey.shade50,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isActive ? AppColors.primary : Colors.grey.shade300,
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 20,
-              color: isActive ? AppColors.primary : Colors.grey.shade500,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
-                color: isActive ? AppColors.primary : Colors.grey.shade600,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

@@ -232,6 +232,7 @@ class _ExamAttemptQuestionsState extends State<_ExamAttemptQuestions> {
           builder: (_) => QuizResultScreen(
             result: result,
             questions: widget.exam.questions,
+            resultTitle: 'Exam Results',
           ),
         ),
       );

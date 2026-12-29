@@ -32,8 +32,9 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
       final conversations = await ApiService().getConversations();
       if (!mounted) return;
       setState(() {
-        _conversations =
-            conversations.map((c) => c as Map<String, dynamic>).toList();
+        _conversations = conversations
+            .map((c) => c)
+            .toList();
         _loading = false;
       });
     } catch (e) {
@@ -97,9 +98,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
         onPressed: () async {
           await Navigator.push(
             context,
-            MaterialPageRoute(
-              builder: (_) => const CreateGroupScreen(),
-            ),
+            MaterialPageRoute(builder: (_) => const CreateGroupScreen()),
           );
           _loadData();
         },
@@ -115,7 +114,11 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
       child: Row(
         children: [
           IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, color: AppColors.textPrimary, size: 20),
+            icon: const Icon(
+              Icons.arrow_back_ios_new,
+              color: AppColors.textPrimary,
+              size: 20,
+            ),
             onPressed: () => Navigator.pop(context),
           ),
           const Expanded(
@@ -131,9 +134,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
           CircleAvatar(
             radius: 20,
             backgroundColor: Colors.grey.shade200,
-            backgroundImage: const NetworkImage(
-              'https://i.pravatar.cc/80?img=32',
-            ),
+            child: const Icon(Icons.person),
           ),
         ],
       ),
@@ -279,7 +280,8 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
             return _ThreadTile(
               thread: _ThreadItem(
                 name: name,
-                message: '$participantCount participant${participantCount == 1 ? '' : 's'}',
+                message:
+                    '$participantCount participant${participantCount == 1 ? '' : 's'}',
                 time: _timeAgo(createdAt),
                 avatarColor: AppColors.primary,
                 icon: Icons.group,
@@ -303,30 +305,25 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
   }
 
   Widget _buildStudentGroupsTab() {
-    final groups = _conversations
-        .where((c) => c['isGroup'] == true)
-        .toList();
+    final groups = _conversations.where((c) => c['isGroup'] == true).toList();
     return _buildConversationBody(groups);
   }
 
   Widget _buildStudentChatsTab() {
-    final studentChats = _conversations
-        .where((c) {
-          final subject = (c['subject'] as String? ?? '').toLowerCase();
-          return c['isGroup'] != true && subject.contains('student');
-        })
-        .toList();
+    final studentChats = _conversations.where((c) {
+      final subject = (c['subject'] as String? ?? '').toLowerCase();
+      return c['isGroup'] != true && subject.contains('student');
+    }).toList();
     return _buildConversationBody(studentChats);
   }
 
   Widget _buildParentInboxTab() {
-    final parentChats = _conversations
-        .where((c) {
-          final role = (c['participantRole'] as String? ??
-              c['subject'] as String? ?? '').toLowerCase();
-          return c['isGroup'] != true && role.contains('parent');
-        })
-        .toList();
+    final parentChats = _conversations.where((c) {
+      final role =
+          (c['participantRole'] as String? ?? c['subject'] as String? ?? '')
+              .toLowerCase();
+      return c['isGroup'] != true && role.contains('parent');
+    }).toList();
     return _buildConversationBody(parentChats);
   }
 

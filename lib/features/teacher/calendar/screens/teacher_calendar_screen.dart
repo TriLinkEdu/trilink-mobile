@@ -53,7 +53,7 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
       final raw = await ApiService().getCalendarEvents();
       setState(() {
         _allEvents = raw
-            .map((e) => _CalendarEvent.fromJson(e as Map<String, dynamic>))
+            .map((e) => _CalendarEvent.fromJson(e))
             .toList();
       });
     } catch (e) {
@@ -291,12 +291,12 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
                                     startTime.hour,
                                     startTime.minute,
                                   );
-                                  await ApiService().createCalendarEvent({
-                                    'title': titleController.text.trim(),
-                                    'type': selectedType,
-                                    'location': locationController.text.trim(),
-                                    'startDate': eventDate.toIso8601String(),
-                                  });
+                                  await ApiService().createCalendarEvent(
+                                    title: titleController.text.trim(),
+                                    type: selectedType,
+                                    description: locationController.text.trim(),
+                                    start: eventDate,
+                                  );
                                   if (!ctx.mounted) return;
                                   Navigator.pop(ctx);
                                   _loadData();
@@ -425,10 +425,7 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
             ),
             onPressed: () {},
           ),
-          const CircleAvatar(
-            radius: 18,
-            backgroundImage: NetworkImage('https://i.pravatar.cc/80?img=32'),
-          ),
+          const CircleAvatar(radius: 18, child: Icon(Icons.person)),
         ],
       ),
     );

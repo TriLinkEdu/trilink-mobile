@@ -21,20 +21,24 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
   String? _selectedClassId;
 
   final String _date = DateFormat('MMM d, yyyy').format(DateTime.now());
+  final String _today = DateFormat('yyyy-MM-dd').format(DateTime.now());
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
   List<_StudentAttendance> _students = [];
 
-  int get _presentCount =>
-      _students.where((s) => s.status == AttendanceStatus.present || s.status == AttendanceStatus.excused).length;
+  int get _presentCount => _students
+      .where(
+        (s) =>
+            s.status == AttendanceStatus.present ||
+            s.status == AttendanceStatus.excused,
+      )
+      .length;
 
   List<_StudentAttendance> get _filteredStudents {
     if (_searchQuery.isEmpty) return _students;
     return _students
-        .where(
-          (s) => s.name.toLowerCase().contains(_searchQuery.toLowerCase()),
-        )
+        .where((s) => s.name.toLowerCase().contains(_searchQuery.toLowerCase()))
         .toList();
   }
 
@@ -78,8 +82,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
     final subject = offering['subject'];
     final grade = offering['grade'];
     final section = offering['section'];
-    final subjectName =
-        subject is Map ? (subject['name'] ?? '') : '';
+    final subjectName = subject is Map ? (subject['name'] ?? '') : '';
     final gradeName = grade is Map ? (grade['name'] ?? '') : '';
     final sectionName = section is Map ? (section['name'] ?? '') : '';
     return '$subjectName $gradeName - $sectionName'.trim();
@@ -93,54 +96,26 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
         _error = null;
       });
 
-      final sessions = await ApiService()
-          .getAttendanceSessions(classOfferingId: _selectedClassId!);
+      final roster = await ApiService().getAttendanceRoster(
+        _selectedClassId!,
+        _today,
+      );
 
       if (!mounted) return;
 
-      final List<_StudentAttendance> students = [];
-      if (sessions.isNotEmpty) {
-        final latestSession =
-            sessions.last as Map<String, dynamic>;
-        final sessionId = latestSession['id'] as String?;
-        if (sessionId != null) {
-          final marks = await ApiService().getAttendanceMarks(sessionId);
-          for (final mark in marks) {
-            final m = mark as Map<String, dynamic>;
-            final student = m['student'] as Map<String, dynamic>?;
-            final user = student?['user'] as Map<String, dynamic>?;
-            final firstName = user?['firstName'] ?? student?['firstName'] ?? '';
-            final lastName = user?['lastName'] ?? student?['lastName'] ?? '';
-            final name = '$firstName $lastName'.trim();
-            final id = student?['id'] ?? m['studentId'] ?? '';
-
-            AttendanceStatus status;
-            switch ((m['status'] ?? '').toString().toLowerCase()) {
-              case 'present':
-                status = AttendanceStatus.present;
-                break;
-              case 'late':
-                status = AttendanceStatus.late;
-                break;
-              case 'absent':
-                status = AttendanceStatus.absent;
-                break;
-              case 'excused':
-                status = AttendanceStatus.excused;
-                break;
-              default:
-                status = AttendanceStatus.present;
-            }
-
-            students.add(_StudentAttendance(
-              name: name.isNotEmpty ? name : 'Student',
-              id: 'ID: $id',
-              avatarUrl: '',
-              status: status,
-            ));
-          }
-        }
-      }
+      final students = [
+        for (final student in roster)
+          _StudentAttendance(
+            studentId: student['studentId'] as String,
+            name: '${student['firstName'] ?? ''} ${student['lastName'] ?? ''}'
+                .trim(),
+            id: (student['email'] ?? '').toString(),
+            avatarUrl: '',
+            status:
+                AttendanceStatus.values.asNameMap()[student['status']] ??
+                AttendanceStatus.present,
+          ),
+      ];
 
       setState(() {
         _students = students;
@@ -166,22 +141,9 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
   Future<void> _submitAttendance() async {
     if (_selectedClassId == null) return;
     try {
-      final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
-      final session = await ApiService().createAttendanceSession(
-        classOfferingId: _selectedClassId!,
-        date: today,
-      );
-      final sessionId = session['id'] as String;
-
-      final marks = _students.map((s) {
-        final rawId = s.id.replaceFirst('ID: ', '');
-        return {
-          'studentId': rawId,
-          'status': s.status.name,
-        };
-      }).toList();
-
-      await ApiService().saveAttendanceMarks(sessionId, marks);
+      await ApiService().submitAttendance(_selectedClassId!, _today, {
+        for (final student in _students) student.studentId: student.status.name,
+      });
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -189,9 +151,9 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to submit: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to submit: $e')));
     }
   }
 
@@ -239,7 +201,11 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.error_outline, size: 48, color: Colors.grey.shade400),
+                Icon(
+                  Icons.error_outline,
+                  size: 48,
+                  color: Colors.grey.shade400,
+                ),
                 const SizedBox(height: 16),
                 Text(
                   'Failed to load classes',
@@ -315,30 +281,30 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
               child: _loadingSession
                   ? const Center(child: CircularProgressIndicator())
                   : _students.isEmpty
-                      ? Center(
-                          child: Text(
-                            'No student records found for this class.',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Colors.grey.shade500,
-                            ),
-                          ),
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          itemCount: _filteredStudents.length,
-                          separatorBuilder: (context, index) =>
-                              const SizedBox(height: 4),
-                          itemBuilder: (context, index) {
-                            final student = _filteredStudents[index];
-                            return _StudentAttendanceTile(
-                              student: student,
-                              onStatusChanged: (status) {
-                                setState(() => student.status = status);
-                              },
-                            );
-                          },
+                  ? Center(
+                      child: Text(
+                        'No student records found for this class.',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Colors.grey.shade500,
                         ),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      itemCount: _filteredStudents.length,
+                      separatorBuilder: (context, index) =>
+                          const SizedBox(height: 4),
+                      itemBuilder: (context, index) {
+                        final student = _filteredStudents[index];
+                        return _StudentAttendanceTile(
+                          student: student,
+                          onStatusChanged: (status) {
+                            setState(() => student.status = status);
+                          },
+                        );
+                      },
+                    ),
             ),
             _buildSubmitButton(),
           ],
@@ -366,10 +332,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
           ),
           items: _classOfferings.map((c) {
             final id = c['id'] as String;
-            return DropdownMenuItem(
-              value: id,
-              child: Text(_labelFor(c)),
-            );
+            return DropdownMenuItem(value: id, child: Text(_labelFor(c)));
           }).toList(),
           onChanged: (val) {
             if (val != null && val != _selectedClassId) {
@@ -481,8 +444,11 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
           onTap: _markAllPresent,
           child: const Row(
             children: [
-              Icon(Icons.check_circle_outline,
-                  size: 16, color: AppColors.secondary),
+              Icon(
+                Icons.check_circle_outline,
+                size: 16,
+                color: AppColors.secondary,
+              ),
               SizedBox(width: 4),
               Text(
                 'Mark All Present',
@@ -526,12 +492,14 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
 enum AttendanceStatus { present, late, absent, excused }
 
 class _StudentAttendance {
+  final String studentId;
   final String name;
   final String id;
   final String avatarUrl;
   AttendanceStatus status;
 
   _StudentAttendance({
+    required this.studentId,
     required this.name,
     required this.id,
     required this.avatarUrl,

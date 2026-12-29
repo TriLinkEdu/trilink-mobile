@@ -154,6 +154,17 @@ class RealStudentExamsRepository implements StudentExamsRepository {
     }
 
     final title = (raw['title'] ?? 'Exam').toString();
+    final score = _asNullableDouble(raw['score'] ?? raw['myScore']);
+    final submitted =
+        raw['hasSubmitted'] == true ||
+        raw['submitted'] == true ||
+        raw['hasAttempt'] == true ||
+        raw['attemptSubmitted'] == true ||
+        score != null ||
+        DateTime.tryParse((raw['submittedAt'] ?? '').toString()) != null;
+    final isCompleted =
+        submitted || lifecycle == ExamLifecycleState.completed;
+
     return ExamModel(
       id: (raw['id'] ?? '').toString(),
       title: title,
@@ -163,7 +174,8 @@ class RealStudentExamsRepository implements StudentExamsRepository {
       scheduledAt: opensAt,
       lifecycleState: lifecycle,
       questions: const [],
-      isCompleted: lifecycle == ExamLifecycleState.completed,
+      isCompleted: isCompleted,
+      score: score,
       isTimeLimited: true,
     );
   }

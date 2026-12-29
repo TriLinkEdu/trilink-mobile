@@ -250,10 +250,26 @@ class MockStudentChatRepository implements StudentChatRepository {
   }
 
   @override
+  Future<MessagePage> fetchMessagePage(
+    String conversationId, {
+    String? before,
+    int limit = 50,
+  }) async {
+    await Future<void>.delayed(_latency);
+    // Mock data is small and unpaginated.
+    if (before != null) return const MessagePage(messages: [], hasMore: false);
+    return MessagePage(
+      messages: List<ChatMessageModel>.from(_messages[conversationId] ?? []),
+      hasMore: false,
+    );
+  }
+
+  @override
   Future<ChatMessageModel> sendMessage(
     String conversationId,
-    String content,
-  ) async {
+    String content, {
+    MessageType type = MessageType.text,
+  }) async {
     await Future<void>.delayed(_latency);
     final message = ChatMessageModel(
       id: _nextMessageId(),
@@ -262,6 +278,7 @@ class MockStudentChatRepository implements StudentChatRepository {
       content: content,
       timestamp: DateTime.now(),
       isRead: true,
+      type: type,
     );
     _messages.putIfAbsent(conversationId, () => []);
     _messages[conversationId]!.add(message);

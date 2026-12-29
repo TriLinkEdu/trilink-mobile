@@ -6,6 +6,8 @@ class MockStudentProfileRepository implements StudentProfileRepository {
 
   UserModel _user = const UserModel(
     id: 'student-1',
+    firstName: 'Sara',
+    lastName: 'Ahmed',
     name: 'Sara Ahmed',
     email: 'sara.ahmed@school.edu',
     role: UserRole.student,

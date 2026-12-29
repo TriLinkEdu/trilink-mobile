@@ -35,7 +35,6 @@ class SubjectGradesScreen extends StatefulWidget {
 
 class _SubjectGradesScreenState extends State<SubjectGradesScreen> {
   bool _sortByDateDescending = true;
-  bool _isDownloading = false;
   late final StudentGradesRepository _repository =
       widget.repository ?? sl<StudentGradesRepository>();
   bool _isLoading = true;
@@ -74,13 +73,10 @@ class _SubjectGradesScreenState extends State<SubjectGradesScreen> {
   }
 
   Future<void> _downloadReport() async {
-    setState(() => _isDownloading = true);
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
     if (!mounted) return;
-    setState(() => _isDownloading = false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Report saved')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('PDF export coming soon')),
+    );
   }
 
   @override
@@ -319,27 +315,12 @@ class _SubjectGradesScreenState extends State<SubjectGradesScreen> {
                               width: double.infinity,
                               height: 50,
                               child: ElevatedButton.icon(
-                                onPressed: _isDownloading
-                                    ? null
-                                    : _downloadReport,
-                                icon: _isDownloading
-                                    ? SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: theme.colorScheme.onPrimary,
-                                        ),
-                                      )
-                                    : const Icon(
-                                        Icons.download_rounded,
-                                        size: 20,
-                                      ),
-                                label: Text(
-                                  _isDownloading
-                                      ? 'Preparing...'
-                                      : 'Download Report PDF',
+                                onPressed: _downloadReport,
+                                icon: const Icon(
+                                  Icons.download_rounded,
+                                  size: 20,
                                 ),
+                                label: const Text('PDF export coming soon'),
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: theme.colorScheme.primary,
                                   foregroundColor: theme.colorScheme.onPrimary,

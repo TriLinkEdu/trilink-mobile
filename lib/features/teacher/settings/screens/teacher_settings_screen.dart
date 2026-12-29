@@ -161,10 +161,7 @@ class _TeacherSettingsScreenState extends State<TeacherSettingsScreen> {
       children: [
         Stack(
           children: [
-            const CircleAvatar(
-              radius: 48,
-              backgroundImage: NetworkImage('https://i.pravatar.cc/200?img=32'),
-            ),
+            const CircleAvatar(radius: 48, child: Icon(Icons.person)),
             Positioned(
               bottom: 0,
               right: 0,

@@ -11,6 +11,19 @@ class AiChatCubit extends Cubit<AiChatState> {
 
   AiChatCubit(this._repository) : super(const AiChatState());
 
+  /// Load prior tutor messages so the transcript survives leaving the tab.
+  /// Best-effort: a failure just leaves the conversation empty.
+  Future<void> loadHistory() async {
+    if (state.messages.isNotEmpty) return;
+    try {
+      final history = await _repository.getChatHistory(limit: 20);
+      if (history.isEmpty || state.messages.isNotEmpty) return;
+      emit(state.copyWith(messages: history));
+    } catch (_) {
+      // Start with an empty conversation.
+    }
+  }
+
   Future<void> sendMessage(String text) async {
     final userMessage = AiChatMessage(
       text: text,
@@ -26,22 +39,17 @@ class AiChatCubit extends Cubit<AiChatState> {
     );
 
     try {
-      final response = await _repository.getAiResponse(text);
-      final aiMessage = AiChatMessage(
-        text: response,
-        isUser: false,
-        timestamp: DateTime.now(),
-      );
-
+      final aiMessage = await _repository.getAiReply(text);
       emit(
         state.copyWith(
           messages: [...state.messages, aiMessage],
           isResponding: false,
         ),
       );
-    } catch (e) {
+    } catch (_) {
+      // Never surface raw exception strings to students.
       final errorMessage = AiChatMessage(
-        text: 'Sorry, I couldn\'t process that. Please try again. ($e)',
+        text: "Sorry, I couldn't process that. Please try again.",
         isUser: false,
         timestamp: DateTime.now(),
       );

@@ -61,7 +61,10 @@ class StudentDrawer extends StatelessWidget {
               Navigator.of(context).pop();
               StudentShellScope.of(context).switchTab(3);
             },
-            onSettingsTap: () => _navigate(context, RouteNames.studentSettings),
+            onSettingsTap: () {
+              Navigator.of(context).pop();
+              StudentShellScope.of(context).switchTab(3);
+            },
           ),
           Expanded(
             child: ListView(
@@ -176,7 +179,10 @@ class StudentDrawer extends StatelessWidget {
                   icon: Icons.settings_rounded,
                   label: 'Settings',
                   color: theme.colorScheme.onSurfaceVariant,
-                  onTap: () => _navigate(context, RouteNames.studentSettings),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    StudentShellScope.of(context).switchTab(3);
+                  },
                 ),
                 _DrawerItem(
                   icon: Icons.sync_rounded,

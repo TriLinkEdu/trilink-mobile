@@ -71,26 +71,13 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
 
   void _initializeFormData() {
     final user = AuthService().currentUser;
-    print('DEBUG FORM: Initializing form data with user: $user');
     if (user != null) {
-      print('DEBUG FORM: Setting form fields:');
-      print('  firstName: "${user.firstName}"');
-      print('  lastName: "${user.lastName}"');
-      print('  phone: "${user.phone ?? ''}"');
-      print('  country: "${user.country ?? ''}"');
-      print('  cityState: "${user.cityState ?? ''}"');
-      print('  postalCode: "${user.postalCode ?? ''}"');
-
       _firstNameController.text = user.firstName;
       _lastNameController.text = user.lastName;
       _phoneController.text = user.phone ?? '';
       _countryController.text = user.country ?? '';
       _cityStateController.text = user.cityState ?? '';
       _postalCodeController.text = user.postalCode ?? '';
-
-      print('DEBUG FORM: Form fields updated');
-    } else {
-      print('DEBUG FORM: No user data available');
     }
   }
 
@@ -187,9 +174,9 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
         return;
       }
 
-      if (_newPasswordController.text.length < 6) {
+      if (_newPasswordController.text.length < 8) {
         setState(() {
-          _error = 'New password must be at least 6 characters';
+          _error = 'New password must be at least 8 characters';
         });
         return;
       }
@@ -208,103 +195,51 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
       // Add basic profile fields
       final user = AuthService().currentUser;
       if (user != null) {
-        print('DEBUG: Current user data:');
-        print('  firstName: "${user.firstName}"');
-        print('  lastName: "${user.lastName}"');
-        print('  phone: "${user.phone ?? ''}"');
-        print('  country: "${user.country ?? ''}"');
-        print('  cityState: "${user.cityState ?? ''}"');
-        print('  postalCode: "${user.postalCode ?? ''}"');
-
-        print('DEBUG: Form data:');
-        print('  firstName: "${_firstNameController.text.trim()}"');
-        print('  lastName: "${_lastNameController.text.trim()}"');
-        print('  phone: "${_phoneController.text.trim()}"');
-        print('  country: "${_countryController.text.trim()}"');
-        print('  cityState: "${_cityStateController.text.trim()}"');
-        print('  postalCode: "${_postalCodeController.text.trim()}"');
-
         if (_firstNameController.text.trim() != user.firstName) {
           updateData['firstName'] = _firstNameController.text.trim();
-          print(
-            'DEBUG: Adding firstName to update: "${_firstNameController.text.trim()}"',
-          );
         }
         if (_lastNameController.text.trim() != user.lastName) {
           updateData['lastName'] = _lastNameController.text.trim();
-          print(
-            'DEBUG: Adding lastName to update: "${_lastNameController.text.trim()}"',
-          );
         }
         if (_phoneController.text.trim() != (user.phone ?? '')) {
           updateData['phone'] = _phoneController.text.trim();
-          print(
-            'DEBUG: Adding phone to update: "${_phoneController.text.trim()}"',
-          );
         }
         if (_countryController.text.trim() != (user.country ?? '')) {
           updateData['country'] = _countryController.text.trim();
-          print(
-            'DEBUG: Adding country to update: "${_countryController.text.trim()}"',
-          );
         }
         if (_cityStateController.text.trim() != (user.cityState ?? '')) {
           updateData['cityState'] = _cityStateController.text.trim();
-          print(
-            'DEBUG: Adding cityState to update: "${_cityStateController.text.trim()}"',
-          );
         }
         if (_postalCodeController.text.trim() != (user.postalCode ?? '')) {
           updateData['postalCode'] = _postalCodeController.text.trim();
-          print(
-            'DEBUG: Adding postalCode to update: "${_postalCodeController.text.trim()}"',
-          );
         }
       }
 
       // Profile image file id
       if (_selectedImage != null) {
-        print('DEBUG: Uploading profile image...');
         final profileImageFileId = await ApiService().uploadProfileImage(
           _selectedImage!,
         );
         updateData['profileImageFileId'] = profileImageFileId;
-        print('DEBUG: Profile image uploaded with ID: $profileImageFileId');
       }
 
-      print('DEBUG: Final update data: $updateData');
 
       if (updateData.isNotEmpty) {
-        print('DEBUG: Calling API updateProfile...');
-        final response = await ApiService().updateProfile(updateData);
-        print('DEBUG: API response: $response');
+        await ApiService().updateProfile(updateData);
       }
 
       // Handle password change separately if needed
       if (_newPasswordController.text.isNotEmpty) {
-        print('DEBUG: Calling API changePassword...');
         await ApiService().changePassword(
           _currentPasswordController.text,
           _newPasswordController.text,
         );
-        print('DEBUG: Password changed successfully');
       }
 
       if (updateData.isNotEmpty || _newPasswordController.text.isNotEmpty) {
         // Refresh profile data after any profile updates
-        if (updateData.isNotEmpty || _newPasswordController.text.isNotEmpty) {
-          print('DEBUG: Refreshing user data...');
-          await AuthService().fetchMe();
-          print('DEBUG: User data refreshed');
-          print('DEBUG: Updated profileImagePath: "${AuthService().currentUser?.profileImagePath}"');
-
-          // Force UI rebuild with updated data
-          setState(() {
-            // Re-initialize form data with updated user data
-            _initializeFormData();
-          });
-          print('DEBUG: UI updated with new user data');
-        }
+        await AuthService().fetchMe();
+        setState(_initializeFormData);
 
         setState(() {
           _successMessage = 'Profile updated successfully';
@@ -320,10 +255,8 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
         setState(() {
           _error = 'No changes to save';
         });
-        print('DEBUG: No changes detected');
       }
     } catch (e) {
-      print('DEBUG: Error updating profile: $e');
       setState(() {
         _error = 'Failed to update profile: $e';
       });
@@ -490,14 +423,8 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
   Widget _buildAvatarSection() {
     final theme = Theme.of(context);
     final user = AuthService().currentUser;
-    
-    print('DEBUG AVATAR: Building avatar with:');
-    print('  profileImagePath: "${user?.profileImagePath}"');
-    print('  profileImageFileId: "${user?.profileImageFileId}"');
-    print('  selectedImage: $_selectedImage');
-    print('  fileBaseUrl: "${ApiConstants.fileBaseUrl}"');
+
     if (user?.profileImagePath != null) {
-      print('  Full image URL: "${ApiConstants.fileBaseUrl}${user!.profileImagePath}"');
     }
 
     return Center(
@@ -508,21 +435,24 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
               FutureBuilder<Map<String, String>?>(
                 future: _getAuthHeaders(),
                 builder: (context, snapshot) {
+                  final path = user?.profileImagePath;
+                  final ImageProvider? image = _selectedImage != null
+                      ? FileImage(_selectedImage!)
+                      : (path != null && path.isNotEmpty && snapshot.hasData)
+                      ? NetworkImage(
+                          '${ApiConstants.fileBaseUrl}$path',
+                          headers: snapshot.data,
+                        )
+                      : null;
                   return CircleAvatar(
                     radius: 48,
                     backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                    backgroundImage: _selectedImage != null
-                        ? FileImage(_selectedImage!)
-                        : (user?.profileImagePath != null && user!.profileImagePath!.isNotEmpty && snapshot.hasData)
-                            ? NetworkImage(
-                                '${ApiConstants.fileBaseUrl}${user.profileImagePath}',
-                                headers: snapshot.data,
-                              )
-                            : null,
-                    onBackgroundImageError: (exception, stackTrace) {
-                      print('DEBUG AVATAR: Failed to load profile image: $exception');
-                    },
-                    child: (_selectedImage == null && (user?.profileImagePath == null || user!.profileImagePath!.isEmpty))
+                    backgroundImage: image,
+                    onBackgroundImageError: image == null ? null : (_, _) {},
+                    child:
+                        (_selectedImage == null &&
+                            (user?.profileImagePath == null ||
+                                user!.profileImagePath!.isEmpty))
                         ? Text(
                             _initials,
                             style: const TextStyle(
@@ -713,12 +643,6 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     final theme = Theme.of(context);
     final user = AuthService().currentUser;
 
-    print('DEBUG UI: Building personal info card with user data:');
-    print('  user: $user');
-    print('  user?.phone: "${user?.phone}"');
-    print('  user?.country: "${user?.country}"');
-    print('  user?.cityState: "${user?.cityState}"');
-    print('  user?.postalCode: "${user?.postalCode}"');
 
     return Container(
       decoration: BoxDecoration(

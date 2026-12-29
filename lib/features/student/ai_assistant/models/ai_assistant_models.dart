@@ -13,11 +13,28 @@ class AiChatMessage {
 
   factory AiChatMessage.fromBackendResponse(Map<String, dynamic> json) {
     return AiChatMessage(
-      text: json['answer'] as String,
+      text: (json['answer'] ?? '').toString(),
       isUser: false,
       timestamp: DateTime.now(),
-      sources: (json['sources'] as List?)?.cast<String>(),
+      sources: parseSources(json['sources']),
     );
+  }
+
+  /// The engine returns `sources` as a list of objects
+  /// (`{title, topic_id, score}`), so a blind `.cast<String>()` throws. Pull
+  /// out the human-readable titles, tolerating either objects or plain strings.
+  static List<String>? parseSources(dynamic raw) {
+    if (raw is! List || raw.isEmpty) return null;
+    final titles = <String>[];
+    for (final s in raw) {
+      if (s is Map && s['title'] != null) {
+        final t = s['title'].toString().trim();
+        if (t.isNotEmpty) titles.add(t);
+      } else if (s is String && s.trim().isNotEmpty) {
+        titles.add(s.trim());
+      }
+    }
+    return titles.isEmpty ? null : titles;
   }
 }
 
@@ -29,6 +46,7 @@ class LearningPathItemModel {
   final int sequenceOrder;
   final bool isCompleted;
   final String? explanation;
+  final bool isBookmarked;
 
   const LearningPathItemModel({
     required this.topicId,
@@ -38,6 +56,7 @@ class LearningPathItemModel {
     required this.sequenceOrder,
     required this.isCompleted,
     this.explanation,
+    this.isBookmarked = false,
   });
 
   // Legacy getters for backward compatibility
@@ -47,7 +66,6 @@ class LearningPathItemModel {
   String get duration => '';
   double get progress => currentMastery;
   bool get isActive => !isCompleted;
-  bool get isBookmarked => false;
 
   LearningPathItemModel copyWith({
     String? topicId,
@@ -57,6 +75,7 @@ class LearningPathItemModel {
     int? sequenceOrder,
     bool? isCompleted,
     String? explanation,
+    bool? isBookmarked,
   }) {
     return LearningPathItemModel(
       topicId: topicId ?? this.topicId,
@@ -66,6 +85,7 @@ class LearningPathItemModel {
       sequenceOrder: sequenceOrder ?? this.sequenceOrder,
       isCompleted: isCompleted ?? this.isCompleted,
       explanation: explanation ?? this.explanation,
+      isBookmarked: isBookmarked ?? this.isBookmarked,
     );
   }
 
@@ -78,6 +98,7 @@ class LearningPathItemModel {
       sequenceOrder: json['sequence_order'] as int,
       isCompleted: json['is_completed'] as bool,
       explanation: json['explanation'] as String?,
+      isBookmarked: json['is_bookmarked'] as bool? ?? false,
     );
   }
 
@@ -89,36 +110,43 @@ class LearningPathItemModel {
     'sequence_order': sequenceOrder,
     'is_completed': isCompleted,
     'explanation': explanation,
+    'is_bookmarked': isBookmarked,
   };
 }
 
 class ResourceRecommendationModel {
   final String type;
   final String title;
-  final String url;
+  final String? url;
   final String difficulty;
   final String? description;
+  final String? resourceId;
 
   const ResourceRecommendationModel({
     required this.type,
     required this.title,
-    required this.url,
+    this.url,
     required this.difficulty,
     this.description,
+    this.resourceId,
   });
 
   // Legacy getters for backward compatibility
-  String get id => url;
+  String get id => resourceId ?? url ?? title;
   String get estimatedTime => '15 min';
   String get level => difficulty;
 
   factory ResourceRecommendationModel.fromJson(Map<String, dynamic> json) {
+    final rawUrl = json['url']?.toString().trim();
+    final rawId =
+        (json['id'] ?? json['resource_id'])?.toString().trim();
     return ResourceRecommendationModel(
       type: json['type'] as String,
       title: json['title'] as String,
-      url: json['url'] as String,
+      url: (rawUrl == null || rawUrl.isEmpty) ? null : rawUrl,
       difficulty: json['difficulty'] as String,
       description: json['description'] as String?,
+      resourceId: (rawId == null || rawId.isEmpty) ? null : rawId,
     );
   }
 
@@ -128,6 +156,7 @@ class ResourceRecommendationModel {
     'url': url,
     'difficulty': difficulty,
     'description': description,
+    'id': resourceId,
   };
 }
 

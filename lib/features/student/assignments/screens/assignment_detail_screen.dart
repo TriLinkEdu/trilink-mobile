@@ -282,6 +282,7 @@ class _AssignmentDetailBodyState extends State<_AssignmentDetailBody> {
                         content: Text('Assignment submitted successfully!'),
                       ),
                     );
+                    Navigator.of(context).pop(true);
                   }
                 },
                 builder: (context, state) {

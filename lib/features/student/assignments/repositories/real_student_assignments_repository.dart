@@ -5,7 +5,6 @@ import 'student_assignments_repository.dart';
 
 class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
   final ApiClient _api;
-  final StudentAssignmentsRepository _fallback;
 
   static const Duration _ttl = Duration(seconds: 30);
 
@@ -15,9 +14,7 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
 
   RealStudentAssignmentsRepository({
     ApiClient? apiClient,
-    required StudentAssignmentsRepository fallback,
-  }) : _api = apiClient ?? ApiClient(),
-       _fallback = fallback;
+  }) : _api = apiClient ?? ApiClient();
 
   @override
   Future<List<AssignmentModel>> fetchAssignments() async {
@@ -31,11 +28,14 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
 
     final future = _fetchFresh();
     _inFlight = future;
-    final data = await future;
-    _inFlight = null;
-    _cache = data;
-    _fetchedAt = DateTime.now();
-    return data;
+    try {
+      final data = await future;
+      _cache = data;
+      _fetchedAt = DateTime.now();
+      return data;
+    } finally {
+      _inFlight = null;
+    }
   }
 
   @override
@@ -46,56 +46,34 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
       _upsertCache(remote);
       return remote;
     } catch (_) {
-      final all = await fetchAssignments();
-      for (final item in all) {
-        if (item.id == id) return item;
+      final cached = _cache;
+      if (cached != null) {
+        for (final item in cached) {
+          if (item.id == id) return item;
+        }
       }
-      throw StateError('Assignment not found');
+      rethrow;
     }
   }
 
   @override
   Future<void> submitAssignment(String id, String content) async {
     final trimmed = content.trim();
-    if (trimmed.isEmpty) return;
-    try {
-      final raw = await _api.post(
-        ApiConstants.assignmentSubmission(id),
-        data: {'content': trimmed},
-      );
-      final remote = _mapRemote(raw);
-      _upsertCache(remote);
-      _fetchedAt = DateTime.now();
-      return;
-    } catch (_) {
-      final all = await fetchAssignments();
-      final index = all.indexWhere((a) => a.id == id);
-      if (index == -1) throw StateError('Assignment not found');
-
-      final updated = List<AssignmentModel>.from(all);
-      updated[index] = updated[index].copyWith(
-        status: AssignmentStatus.submitted,
-        submittedAt: DateTime.now(),
-        submittedContent: trimmed,
-      );
-
-      _cache = updated;
-      _fetchedAt = DateTime.now();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Submission content cannot be empty');
     }
+    final raw = await _api.post(
+      ApiConstants.assignmentSubmission(id),
+      data: {'content': trimmed},
+    );
+    final remote = _mapRemote(raw);
+    _upsertCache(remote);
+    _fetchedAt = DateTime.now();
   }
 
   Future<List<AssignmentModel>> _fetchFresh() async {
-    try {
-      final rows = await _api.getList(ApiConstants.assignmentsMe);
-      return rows.whereType<Map<String, dynamic>>().map(_mapRemote).toList();
-    } catch (_) {
-      try {
-        return await _fallback.fetchAssignments();
-      } catch (_) {
-        if (_cache != null) return _cache!;
-        rethrow;
-      }
-    }
+    final rows = await _api.getList(ApiConstants.assignmentsMe);
+    return rows.whereType<Map<String, dynamic>>().map(_mapRemote).toList();
   }
 
   void _upsertCache(AssignmentModel item) {

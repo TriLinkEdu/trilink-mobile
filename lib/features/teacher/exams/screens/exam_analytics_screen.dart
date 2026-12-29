@@ -248,7 +248,7 @@ class _ExamAnalyticsScreenState extends State<ExamAnalyticsScreen> {
       physics: const NeverScrollableScrollPhysics(),
       crossAxisSpacing: 12,
       mainAxisSpacing: 12,
-      childAspectRatio: 1.6,
+      childAspectRatio: 1.3,
       children: [
         _OverviewCard(
           title: 'Class Average',

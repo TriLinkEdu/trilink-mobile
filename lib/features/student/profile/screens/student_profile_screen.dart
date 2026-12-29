@@ -301,6 +301,8 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
                                     _SettingsRow(
                                       icon: Icons.language_rounded,
                                       label: 'Language',
+                                      subtitle:
+                                          'Coming soon — language not applied yet',
                                       trailing: Text(
                                         _language,
                                         style: theme.textTheme.labelLarge
@@ -579,7 +581,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
                 ),
                 validator: (v) {
                   if (v == null || v.isEmpty) return 'Required';
-                  if (v.length < 6) return 'At least 6 characters';
+                  if (v.length < 8) return 'At least 8 characters';
                   return null;
                 },
               ),
@@ -651,6 +653,16 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
                 'Choose Language',
                 style: sheetTheme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w600,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                child: Text(
+                  'Coming soon — language not applied yet',
+                  textAlign: TextAlign.center,
+                  style: sheetTheme.textTheme.bodySmall?.copyWith(
+                    color: sheetTheme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
               AppSpacing.gapMd,
@@ -918,14 +930,6 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
               },
             ),
             ListTile(
-              leading: const Icon(Icons.settings_outlined),
-              title: const Text('App Settings'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                Navigator.of(context).pushNamed(RouteNames.studentSettings);
-              },
-            ),
-            ListTile(
               leading: const Icon(Icons.fact_check_outlined),
               title: const Text('Attendance'),
               onTap: () {
@@ -1083,6 +1087,7 @@ class _ProfileGroupCard extends StatelessWidget {
 class _SettingsRow extends StatelessWidget {
   final IconData icon;
   final String label;
+  final String? subtitle;
   final Widget? trailing;
   final bool showChevron;
   final VoidCallback? onTap;
@@ -1091,6 +1096,7 @@ class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
     required this.icon,
     required this.label,
+    this.subtitle,
     this.trailing,
     this.showChevron = false,
     this.onTap,
@@ -1117,15 +1123,31 @@ class _SettingsRow extends StatelessWidget {
             ),
             SizedBox(width: compact ? 10 : 14),
             Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: theme.colorScheme.onSurface,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             if (trailing != null) ...[

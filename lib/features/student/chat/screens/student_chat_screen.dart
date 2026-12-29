@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/network/chat_realtime_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/routes/route_names.dart';
 import '../../../../core/theme/app_radius.dart';
@@ -26,7 +27,10 @@ class StudentChatScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) => ChatCubit(sl<StudentChatRepository>())..loadIfNeeded(),
+      create: (_) => ChatCubit(
+        sl<StudentChatRepository>(),
+        realtime: sl<ChatRealtimeService>(),
+      )..loadIfNeeded(),
       child: const _ChatView(),
     );
   }
@@ -45,15 +49,7 @@ class _ChatViewState extends State<_ChatView> {
   @override
   void initState() {
     super.initState();
-    _loadCurrentUserId();
-  }
-
-  Future<void> _loadCurrentUserId() async {
-    final user = await sl<StorageService>().getUser();
-    if (!mounted) return;
-    setState(() {
-      _currentUserId = (user?['id'] ?? '').toString();
-    });
+    _currentUserId = sl<StorageService>().currentUserId;
   }
 
   void _openConversation(ChatConversationModel conversation) {
@@ -208,50 +204,58 @@ class _ChatViewState extends State<_ChatView> {
     );
   }
 
-  void _showNewDmDialog() {
-    final mockContacts = <String, String>{
-      'student2': 'Alice Chen',
-      'student3': 'Carlos Rivera',
-      'student5': 'Bob Martinez',
-      'student6': 'Fatima Al-Rashid',
-      'student7': 'Sarah Johnson',
-      'student8': 'Emily Davis',
-      'prof1': 'Prof. Williams',
-    };
+  void _showNewDmDialog() async {
+    // Pull real, authorized contacts from the backend (same source the group
+    // dialog uses) instead of hardcoded demo ids that don't exist server-side.
+    List<ChatContactModel> contacts = [];
+    try {
+      contacts = await sl<StudentChatRepository>().searchUsers('');
+    } catch (_) {
+      contacts = [];
+    }
+
+    if (!mounted) return;
 
     showDialog<void>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
         title: const Text('Start Direct Message'),
-        children: mockContacts.entries.map((entry) {
-          return SimpleDialogOption(
-            onPressed: () async {
-              Navigator.pop(dialogContext);
-              final conversation = await context
-                  .read<ChatCubit>()
-                  .createConversation(
-                    title: entry.value,
-                    participantIds: [
-                      if (_currentUserId.isNotEmpty) _currentUserId,
-                      entry.key,
-                    ],
-                    isGroup: false,
-                  );
-              if (!mounted || conversation == null) return;
-              _openConversation(conversation);
-            },
-            child: Row(
-              children: [
-                ProfileAvatar(
-                  radius: 16,
-                  fallbackText: entry.value,
+        children: contacts.isEmpty
+            ? [
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('No contacts available'),
                 ),
-                AppSpacing.hGapMd,
-                Text(entry.value),
-              ],
-            ),
-          );
-        }).toList(),
+              ]
+            : contacts.map((contact) {
+                return SimpleDialogOption(
+                  onPressed: () async {
+                    Navigator.pop(dialogContext);
+                    final conversation = await context
+                        .read<ChatCubit>()
+                        .createConversation(
+                          title: contact.fullName,
+                          participantIds: [
+                            if (_currentUserId.isNotEmpty) _currentUserId,
+                            contact.id,
+                          ],
+                          isGroup: false,
+                        );
+                    if (!mounted || conversation == null) return;
+                    _openConversation(conversation);
+                  },
+                  child: Row(
+                    children: [
+                      ProfileAvatar(
+                        radius: 16,
+                        fallbackText: contact.fullName,
+                      ),
+                      AppSpacing.hGapMd,
+                      Expanded(child: Text(contact.displayName)),
+                    ],
+                  ),
+                );
+              }).toList(),
       ),
     );
   }

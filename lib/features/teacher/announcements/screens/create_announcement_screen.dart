@@ -1,484 +1,164 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/services/api_service.dart';
+import 'package:intl/intl.dart';
 
-class CreateAnnouncementScreen extends StatefulWidget {
+import '../../../../core/services/api_service.dart';
+import '../../shared/load_view.dart';
+import '../../shared/teacher_classes.dart';
+
+class CreateAnnouncementScreen extends StatelessWidget {
   const CreateAnnouncementScreen({super.key});
 
   @override
-  State<CreateAnnouncementScreen> createState() =>
-      _CreateAnnouncementScreenState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('New Announcement')),
+      body: LoadView<List<Map<String, dynamic>>>(
+        load: () => ApiService().getMyClasses(),
+        builder: (context, classes, _) => _AnnouncementForm(classes: classes),
+      ),
+    );
+  }
 }
 
-class _CreateAnnouncementScreenState extends State<CreateAnnouncementScreen> {
-  final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _messageController = TextEditingController();
-  bool _scheduleForLater = false;
-  bool _submitting = false;
+class _AnnouncementForm extends StatefulWidget {
+  const _AnnouncementForm({required this.classes});
 
-  final List<_AudienceChip> _audiences = [
-    _AudienceChip(label: '10A', selected: true),
-    _AudienceChip(label: '10B', selected: false),
-    _AudienceChip(label: '11A', selected: true),
-    _AudienceChip(label: '11B', selected: false),
-    _AudienceChip(label: 'S', selected: false),
-  ];
+  final List<Map<String, dynamic>> classes;
 
-  final List<_Attachment> _attachments = [
-    _Attachment(name: 'Course_Syllabus_2024.pdf', size: '2.4 MB'),
-  ];
+  @override
+  State<_AnnouncementForm> createState() => _AnnouncementFormState();
+}
+
+class _AnnouncementFormState extends State<_AnnouncementForm> {
+  final _title = TextEditingController();
+  final _message = TextEditingController();
+
+  /// A class offering id, or the audience name for a school-wide message.
+  late String _target = widget.classes.isEmpty
+      ? 'students'
+      : widget.classes.first['id'] as String;
+  DateTime? _publishAt;
+  bool _sending = false;
 
   @override
   void dispose() {
-    _titleController.dispose();
-    _messageController.dispose();
+    _title.dispose();
+    _message.dispose();
     super.dispose();
   }
 
-  Future<void> _sendAnnouncement() async {
-    final title = _titleController.text.trim();
-    final message = _messageController.text.trim();
+  void _show(String message) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(message)));
 
-    if (title.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Please enter a title')));
-      return;
-    }
-    if (message.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Please enter a message')));
-      return;
-    }
+  Future<void> _pickSchedule() async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _publishAt ?? now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.now(),
+    );
+    if (time == null) return;
+    setState(() {
+      _publishAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    });
+  }
 
-    final selectedAudiences = _audiences
-        .where((a) => a.selected)
-        .map((a) => a.label)
-        .toList();
-
-    setState(() => _submitting = true);
+  Future<void> _send() async {
+    if (_title.text.trim().isEmpty) return _show('Please enter a title');
+    if (_message.text.trim().isEmpty) return _show('Please enter a message');
+    final schoolWide = _target == 'students' || _target == 'parents';
+    setState(() => _sending = true);
     try {
-      await ApiService().createAnnouncement({
-        'title': title,
-        'message': message,
-        'targetAudience': selectedAudiences,
-        'status': _scheduleForLater ? 'scheduled' : 'sent',
-      });
-
+      await ApiService().createAnnouncement(
+        title: _title.text.trim(),
+        body: _message.text.trim(),
+        audience: schoolWide ? _target : 'class',
+        classOfferingId: schoolWide ? null : _target,
+        publishAt: _publishAt,
+      );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _scheduleForLater
-                ? 'Announcement scheduled!'
-                : 'Announcement sent!',
-          ),
-        ),
+      _show(
+        _publishAt == null ? 'Announcement sent!' : 'Announcement scheduled!',
       );
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Error: $e')));
-    } finally {
-      if (mounted) setState(() => _submitting = false);
+      setState(() => _sending = false);
+      _show('$e');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: theme.colorScheme.surface,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.close, color: theme.colorScheme.onSurface),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            border: Border.all(color: AppColors.primary),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            'New Announcement',
-            style: TextStyle(
-              color: theme.colorScheme.onSurface,
-              fontWeight: FontWeight.bold,
-              fontSize: 15,
-            ),
-          ),
-        ),
-        centerTitle: true,
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildTitleField(),
-                  const SizedBox(height: 4),
-                  _buildMessageField(),
-                  const SizedBox(height: 12),
-                  _buildRichTextToolbar(),
-                  const SizedBox(height: 24),
-                  _buildTargetAudience(),
-                  const SizedBox(height: 24),
-                  _buildAttachments(),
-                  const SizedBox(height: 24),
-                  _buildScheduleToggle(),
-                ],
-              ),
-            ),
-          ),
-          _buildBottomBar(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTitleField() {
-    return TextField(
-      controller: _titleController,
-      style: const TextStyle(
-        fontSize: 22,
-        fontWeight: FontWeight.bold,
-        color: AppColors.primary,
-      ),
-      decoration: const InputDecoration(
-        hintText: 'Enter announcement title...',
-        hintStyle: TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.bold,
-          color: Color(0xFFB0C4DE),
-        ),
-        border: InputBorder.none,
-        contentPadding: EdgeInsets.zero,
-      ),
-    );
-  }
-
-  Widget _buildMessageField() {
-    return TextField(
-      controller: _messageController,
-      maxLines: 6,
-      onChanged: (_) => setState(() {}),
-      decoration: InputDecoration(
-        hintText: 'Write your message here...',
-        hintStyle: TextStyle(fontSize: 15, color: Colors.grey.shade400),
-        border: InputBorder.none,
-        contentPadding: EdgeInsets.zero,
-      ),
-      style: const TextStyle(fontSize: 15, height: 1.5),
-    );
-  }
-
-  Widget _buildRichTextToolbar() {
-    return Row(
+    return ListView(
+      padding: const EdgeInsets.all(20),
       children: [
-        _ToolbarButton(icon: Icons.format_bold, onTap: () {}),
-        _ToolbarButton(icon: Icons.format_italic, onTap: () {}),
-        _ToolbarButton(icon: Icons.format_list_bulleted, onTap: () {}),
-        _ToolbarButton(icon: Icons.link, onTap: () {}),
-        const Spacer(),
-        Text(
-          '${_messageController.text.length}/500',
-          style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTargetAudience() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'TARGET AUDIENCE',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Colors.grey.shade500,
-                letterSpacing: 0.8,
+        DropdownButtonFormField<String>(
+          isExpanded: true,
+          initialValue: _target,
+          decoration: const InputDecoration(labelText: 'Send to'),
+          items: [
+            for (final c in widget.classes)
+              DropdownMenuItem(
+                value: c['id'] as String,
+                child: Text('${classLabel(c)} (students and parents)'),
               ),
+            const DropdownMenuItem(
+              value: 'students',
+              child: Text('All students'),
             ),
-            GestureDetector(
-              onTap: () {
-                setState(() {
-                  for (var a in _audiences) {
-                    a.selected = true;
-                  }
-                });
-              },
-              child: const Text(
-                'Select All',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
-                ),
-              ),
+            const DropdownMenuItem(
+              value: 'parents',
+              child: Text('All parents'),
             ),
           ],
+          onChanged: (v) => setState(() => _target = v!),
         ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: _audiences.map((a) {
-            return GestureDetector(
-              onTap: () => setState(() => a.selected = !a.selected),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: a.selected ? AppColors.primary : Colors.white,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: a.selected
-                        ? AppColors.primary
-                        : Colors.grey.shade300,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (a.selected) ...[
-                      const Icon(Icons.check, size: 14, color: Colors.white),
-                      const SizedBox(width: 4),
-                    ],
-                    Text(
-                      a.label,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: a.selected ? Colors.white : Colors.grey.shade700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildAttachments() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'ATTACHMENTS',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: Colors.grey.shade500,
-            letterSpacing: 0.8,
-          ),
+        TextField(
+          controller: _title,
+          decoration: const InputDecoration(labelText: 'Title'),
         ),
         const SizedBox(height: 12),
-        ..._attachments.map(
-          (a) => Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.grey.shade50,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppColors.error.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    Icons.picture_as_pdf,
-                    color: AppColors.error,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        a.name,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        a.size,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: Icon(
-                    Icons.delete_outline,
-                    color: Colors.grey.shade500,
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    setState(() => _attachments.remove(a));
-                  },
-                ),
-              ],
-            ),
-          ),
+        TextField(
+          controller: _message,
+          maxLines: 6,
+          decoration: const InputDecoration(labelText: 'Message'),
         ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () {},
-          icon: const Icon(Icons.add, size: 18),
-          label: const Text('Add Attachment'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.grey.shade600,
-            side: BorderSide(color: Colors.grey.shade300),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Schedule for later'),
+          subtitle: _publishAt == null
+              ? null
+              : Text(DateFormat('EEE, MMM d · h:mm a').format(_publishAt!)),
+          value: _publishAt != null,
+          onChanged: (on) {
+            if (on) {
+              _pickSchedule();
+            } else {
+              setState(() => _publishAt = null);
+            }
+          },
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          onPressed: _sending ? null : _send,
+          child: Text(_sending ? 'Sending…' : 'Send announcement'),
         ),
       ],
     );
   }
-
-  Widget _buildScheduleToggle() {
-    return Row(
-      children: [
-        Icon(Icons.schedule, color: Colors.grey.shade600, size: 20),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Schedule for later',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              Text(
-                'Post automatically at a future date',
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
-              ),
-            ],
-          ),
-        ),
-        Switch(
-          value: _scheduleForLater,
-          onChanged: (val) => setState(() => _scheduleForLater = val),
-          activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildBottomBar() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Text(
-            _submitting ? 'Sending...' : '',
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
-          ),
-          const Spacer(),
-          ElevatedButton.icon(
-            onPressed: _submitting ? null : _sendAnnouncement,
-            icon: _submitting
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.send, size: 16),
-            label: Text(
-              _scheduleForLater ? 'Schedule' : 'Send Now',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ToolbarButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  const _ToolbarButton({required this.icon, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.only(right: 16),
-        child: Icon(icon, size: 22, color: Colors.grey.shade700),
-      ),
-    );
-  }
-}
-
-class _AudienceChip {
-  final String label;
-  bool selected;
-  _AudienceChip({required this.label, required this.selected});
-}
-
-class _Attachment {
-  final String name;
-  final String size;
-  _Attachment({required this.name, required this.size});
 }

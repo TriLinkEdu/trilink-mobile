@@ -277,13 +277,14 @@ class MockStudentGamificationRepository
   ];
 
   static XpProgressModel _xpProgress = const XpProgressModel(
-    level: 6,
-    totalXp: 3510,
-    xpIntoCurrentLevel: 510,
-    xpNeededForNextLevel: 600,
+    level: 12,
+    totalXp: 1200,
+    xpIntoCurrentLevel: 0,
+    xpNeededForNextLevel: 100,
     weeklyXpTarget: 500,
     weeklyXpEarned: 320,
   );
+  static bool _xpHydratedFromProgress = false;
 
   static final Set<String> _completedSubjects = {
     'mathematics',
@@ -745,6 +746,18 @@ class MockStudentGamificationRepository
   @override
   Future<XpProgressModel> fetchXpProgress() async {
     await Future<void>.delayed(_latency);
+    if (!_xpHydratedFromProgress) {
+      final progress = await _safeProgress();
+      _xpProgress = XpProgressModel(
+        level: progress.level,
+        totalXp: progress.totalXp,
+        xpIntoCurrentLevel: progress.totalXp % 100,
+        xpNeededForNextLevel: 100,
+        weeklyXpTarget: _xpProgress.weeklyXpTarget,
+        weeklyXpEarned: _xpProgress.weeklyXpEarned,
+      );
+      _xpHydratedFromProgress = true;
+    }
     return _xpProgress;
   }
 

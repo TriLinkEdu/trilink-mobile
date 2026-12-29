@@ -23,7 +23,7 @@ class UserModel {
   final String? createdAt;
   final String? updatedAt;
   final String? legacyName;
-  
+
   // Profile fields
   final String? profileImageFileId;
   final String? profileImagePath;
@@ -63,7 +63,7 @@ class UserModel {
     if (legacyName != null && legacyName!.trim().isNotEmpty) {
       return legacyName!.trim();
     }
-    return 'Student';
+    return email.isNotEmpty ? email : 'User';
   }
 
   // Backward compatibility
@@ -94,14 +94,27 @@ class UserModel {
     String? postalCode,
     String? name,
   }) {
+    var nextFirst = firstName ?? this.firstName;
+    var nextLast = lastName ?? this.lastName;
+
+    // Keep legacy `name` in sync with first/last so student UI updates work.
+    if (name != null && firstName == null && lastName == null) {
+      final trimmed = name.trim();
+      if (trimmed.isNotEmpty) {
+        final parts = trimmed.split(RegExp(r'\s+'));
+        nextFirst = parts.first;
+        nextLast = parts.length > 1 ? parts.sublist(1).join(' ') : '';
+      }
+    }
+
     return UserModel(
       id: id ?? this.id,
       email: email ?? this.email,
       role: role ?? this.role,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       school: school ?? this.school,
-      firstName: firstName ?? this.firstName,
-      lastName: lastName ?? this.lastName,
+      firstName: nextFirst,
+      lastName: nextLast,
       phone: phone ?? this.phone,
       grade: grade ?? this.grade,
       section: section ?? this.section,

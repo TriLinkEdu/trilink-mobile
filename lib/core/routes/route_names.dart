@@ -56,7 +56,6 @@ class RouteNames {
   // Teacher
   static const String teacherDashboard = '/teacher/dashboard';
   static const String teacherAttendance = '/teacher/attendance';
-  static const String teacherMarkAttendance = '/teacher/attendance/mark';
   static const String teacherAttendanceAnalytics =
       '/teacher/attendance/analytics';
   static const String teacherAnnouncements = '/teacher/announcements';
@@ -67,7 +66,6 @@ class RouteNames {
   static const String teacherExamBank = '/teacher/exams/bank';
   static const String teacherExamAnalytics = '/teacher/exams/analytics';
   static const String teacherEvaluateSubmissions = '/teacher/exams/evaluate';
-  static const String teacherLiveExam = '/teacher/exams/live';
   static const String teacherNotifications = '/teacher/notifications';
   static const String teacherStudentList = '/teacher/students';
   static const String teacherStudentAnalytics = '/teacher/student/analytics';
@@ -78,7 +76,6 @@ class RouteNames {
   static const String teacherCreateGroup = '/teacher/messages/create-group';
   static const String teacherClasses = '/teacher/classes';
   static const String teacherSettings = '/teacher/settings';
-  static const String teacherAiAssistant = '/teacher/ai-assistant';
 
   // Parent
   static const String parentHome = '/parent/home';

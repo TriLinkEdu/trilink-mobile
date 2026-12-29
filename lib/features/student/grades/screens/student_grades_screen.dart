@@ -43,6 +43,58 @@ class _GradesView extends StatefulWidget {
 class _GradesViewState extends State<_GradesView> {
   static final _celebratedKeys = <String>{};
 
+  Future<void> _pickTerm(BuildContext context, GradesState state) async {
+    final terms = state.availableTerms;
+    if (terms.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No terms available yet.')),
+      );
+      return;
+    }
+
+    final cubit = context.read<GradesCubit>();
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                child: Text(
+                  'Select term',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              for (final term in terms)
+                ListTile(
+                  title: Text(_termDisplayLabel(term)),
+                  trailing: term == state.selectedTerm
+                      ? Icon(
+                          Icons.check_rounded,
+                          color: theme.colorScheme.primary,
+                        )
+                      : null,
+                  onTap: () => Navigator.of(sheetContext).pop(term),
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (selected != null && mounted) {
+      cubit.switchTerm(selected);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<GradesCubit, GradesState>(
@@ -53,6 +105,7 @@ class _GradesViewState extends State<_GradesView> {
         final isLoading =
             state.status == GradesStatus.initial ||
             state.status == GradesStatus.loading;
+        final hasTerms = state.availableTerms.isNotEmpty;
 
         final loadedOk =
             !isLoading &&
@@ -88,15 +141,12 @@ class _GradesViewState extends State<_GradesView> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         IconButton(
-                          tooltip: 'Switch term view',
-                          onPressed: () {
-                            final next = state.selectedTerm == 'Fall 2023'
-                                ? 'Spring 2023'
-                                : 'Fall 2023';
-                            context.read<GradesCubit>().switchTerm(next);
-                          },
+                          tooltip: 'Select term',
+                          onPressed: hasTerms
+                              ? () => _pickTerm(context, state)
+                              : null,
                           icon: Icon(
-                            Icons.more_horiz,
+                            Icons.calendar_month_rounded,
                             color: theme.colorScheme.onSurface,
                           ),
                         ),
@@ -234,19 +284,55 @@ class _GradesViewState extends State<_GradesView> {
                                   ),
                                   AppSpacing.gapXxl,
                                   Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(
-                                        state.selectedTerm == 'Fall 2023'
-                                            ? 'Fall Semester 2023'
-                                            : 'Spring Semester 2023',
-                                        style: theme.textTheme.titleSmall
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                              color:
-                                                  theme.colorScheme.onSurface,
+                                      Expanded(
+                                        child: InkWell(
+                                          onTap: hasTerms
+                                              ? () => _pickTerm(context, state)
+                                              : null,
+                                          borderRadius: AppRadius.borderSm,
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 4,
                                             ),
+                                            child: Row(
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    state.selectedTerm.isEmpty
+                                                        ? 'No term selected'
+                                                        : _termDisplayLabel(
+                                                            state.selectedTerm,
+                                                          ),
+                                                    style: theme
+                                                        .textTheme
+                                                        .titleSmall
+                                                        ?.copyWith(
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: theme
+                                                              .colorScheme
+                                                              .onSurface,
+                                                        ),
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                if (hasTerms) ...[
+                                                  AppSpacing.hGapXs,
+                                                  Icon(
+                                                    Icons
+                                                        .keyboard_arrow_down_rounded,
+                                                    size: 20,
+                                                    color: theme
+                                                        .colorScheme
+                                                        .onSurfaceVariant,
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                       TextButton(
                                         onPressed: () {
@@ -336,6 +422,19 @@ class _GradesViewState extends State<_GradesView> {
       },
     );
   }
+}
+
+String _termDisplayLabel(String term) {
+  final match = RegExp(
+    r'^(Fall|Spring|Summer|Winter|Autumn)\s+(\d{4})$',
+    caseSensitive: false,
+  ).firstMatch(term.trim());
+  if (match == null) return term;
+  final season = match.group(1)!;
+  final year = match.group(2)!;
+  final capitalized =
+      '${season[0].toUpperCase()}${season.substring(1).toLowerCase()}';
+  return '$capitalized Semester $year';
 }
 
 List<_SubjectSummary> _summariesFromGrades(List<GradeModel> grades) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/routes/route_names.dart';
@@ -14,12 +15,140 @@ import 'package:trilink_mobile/core/widgets/staggered_animation.dart';
 import '../../../../core/widgets/pressable.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
 import '../../shared/widgets/student_page_background.dart';
-import '../../shared/widgets/profile_avatar.dart';
 import '../cubit/ai_assistant_cubit.dart';
 import '../cubit/ai_chat_cubit.dart';
 import '../models/ai_assistant_models.dart';
 import '../repositories/student_ai_assistant_repository.dart';
 import 'ai_chat_screen.dart';
+
+Future<void> _openRecommendedResource(
+  BuildContext context,
+  ResourceRecommendationModel resource,
+) async {
+  final urlValue = resource.url?.trim();
+  if (urlValue != null && urlValue.isNotEmpty) {
+    final uri = Uri.tryParse(urlValue);
+    if (uri == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to open "${resource.title}".',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onInverseSurface,
+            ),
+          ),
+          backgroundColor: Theme.of(context).colorScheme.inverseSurface,
+        ),
+      );
+      return;
+    }
+
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not open "${resource.title}" right now.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onInverseSurface,
+            ),
+          ),
+          backgroundColor: Theme.of(context).colorScheme.inverseSurface,
+        ),
+      );
+    }
+    return;
+  }
+
+  final resourceId = resource.resourceId?.trim();
+  if (resourceId != null && resourceId.isNotEmpty) {
+    await Navigator.of(context).pushNamed(
+      RouteNames.studentCourseResourceDetail,
+      arguments: {'resourceId': resourceId},
+    );
+    return;
+  }
+
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        resource.title,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: Theme.of(context).colorScheme.onInverseSurface,
+        ),
+      ),
+      backgroundColor: Theme.of(context).colorScheme.inverseSurface,
+    ),
+  );
+}
+
+void _continueLearningPathStep(
+  BuildContext context,
+  LearningPathItemModel item, {
+  List<ResourceRecommendationModel> relatedResources = const [],
+}) {
+  final topicKey = item.topicName.toLowerCase();
+  final matchingResources = relatedResources
+      .where(
+        (r) =>
+            r.title.toLowerCase().contains(topicKey) ||
+            topicKey
+                .split(RegExp(r'\W+'))
+                .where((part) => part.length > 3)
+                .any((part) => r.title.toLowerCase().contains(part)),
+      )
+      .toList();
+
+  Navigator.of(context).pushNamed(
+    RouteNames.studentLearningPath,
+    arguments: {'focusTopicId': item.topicId},
+  );
+
+  final messenger = ScaffoldMessenger.of(context);
+  final theme = Theme.of(context);
+  if (matchingResources.isNotEmpty) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Next: review related resources for ${item.title}.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onInverseSurface,
+          ),
+        ),
+        backgroundColor: theme.colorScheme.inverseSurface,
+        action: SnackBarAction(
+          label: 'Open',
+          textColor: theme.colorScheme.inversePrimary,
+          onPressed: () {
+            _openRecommendedResource(context, matchingResources.first);
+          },
+        ),
+      ),
+    );
+  } else {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Focus: ${item.title}. Browse Resources for related practice.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onInverseSurface,
+          ),
+        ),
+        backgroundColor: theme.colorScheme.inverseSurface,
+        action: SnackBarAction(
+          label: 'Resources',
+          textColor: theme.colorScheme.inversePrimary,
+          onPressed: () {
+            Navigator.of(
+              context,
+            ).pushNamed(RouteNames.studentResourceRecommendation);
+          },
+        ),
+      ),
+    );
+  }
+}
 
 /// AI Assistant with Ask AI, Learning Path, Resources, and Evaluate Me tabs.
 class AiAssistantScreen extends StatelessWidget {
@@ -35,7 +164,8 @@ class AiAssistantScreen extends StatelessWidget {
                 ..loadAssistantData(),
         ),
         BlocProvider(
-          create: (_) => AiChatCubit(sl<StudentAiAssistantRepository>()),
+          create: (_) =>
+              AiChatCubit(sl<StudentAiAssistantRepository>())..loadHistory(),
         ),
       ],
       child: const _AiAssistantView(),
@@ -113,6 +243,7 @@ class _AiAssistantViewState extends State<_AiAssistantView> {
           children: [
             _LearningPathTab(
               pathItems: data.learningPath,
+              resources: data.resources,
               onNavigateToPath: () => _openDetailedPage(1),
             ),
             _ResourcesTab(
@@ -250,10 +381,12 @@ class _AiAssistantViewState extends State<_AiAssistantView> {
 
 class _LearningPathTab extends StatelessWidget {
   final List<LearningPathItemModel> pathItems;
+  final List<ResourceRecommendationModel> resources;
   final VoidCallback onNavigateToPath;
 
   const _LearningPathTab({
     required this.pathItems,
+    required this.resources,
     required this.onNavigateToPath,
   });
 
@@ -343,11 +476,11 @@ class _LearningPathTab extends StatelessWidget {
                     onBookmarkToggle: () => context
                         .read<AiAssistantCubit>()
                         .toggleLearningPathBookmark(item),
-                    onAction: () {
-                      Navigator.of(
-                        context,
-                      ).pushNamed(RouteNames.studentLearningPath);
-                    },
+                    onAction: () => _continueLearningPathStep(
+                      context,
+                      item,
+                      relatedResources: resources,
+                    ),
                   ),
                 ),
               );
@@ -645,11 +778,7 @@ class _ResourcesTab extends StatelessWidget {
                   ),
                 ),
                 TextButton(
-                  onPressed: () {
-                    Navigator.of(
-                      context,
-                    ).pushNamed(RouteNames.studentResourceRecommendation);
-                  },
+                  onPressed: () => _openRecommendedResource(context, resource),
                   child: const Text('Open'),
                 ),
               ],

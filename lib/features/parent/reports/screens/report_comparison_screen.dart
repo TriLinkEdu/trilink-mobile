@@ -33,13 +33,9 @@ class _ReportComparisonScreenState extends State<ReportComparisonScreen> {
 
       _studentId = widget.studentId ?? '';
       if (_studentId.isEmpty) {
-        final dashboard = await ApiService().getParentDashboard();
-        final linked = (dashboard['linkedChildren'] as List<dynamic>?) ?? [];
-        if (linked.isNotEmpty) {
-          _studentId =
-              linked[0]['studentId'] as String? ??
-              linked[0]['id'] as String? ??
-              '';
+        final children = await ApiService().getMyChildren();
+        if (children.isNotEmpty) {
+          _studentId = children.first['studentId'] as String? ?? '';
         }
       }
 

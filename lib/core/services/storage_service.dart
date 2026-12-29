@@ -66,6 +66,10 @@ class StorageService {
 
   Future<String?> get accessToken async => _box.get(_keyAccessToken) as String?;
 
+  /// Synchronous access-token read for callers that can't await (e.g. building
+  /// a socket handshake). The Hive box is in-memory once opened.
+  String? get accessTokenSync => _box.get(_keyAccessToken) as String?;
+
   Future<String?> get refreshToken async => _box.get(_keyRefreshToken) as String?;
 
   Future<void> saveUser(Map<String, dynamic> user) async {
@@ -77,6 +81,19 @@ class StorageService {
     if (raw == null) return null;
     return jsonDecode(raw) as Map<String, dynamic>;
   }
+
+  /// Synchronous read of the cached user. Hive's backing box is in-memory once
+  /// opened, so this avoids the async race where a screen's first paint runs
+  /// before `getUser()` resolves (which made own-messages render as the other
+  /// party until the Future completed).
+  Map<String, dynamic>? getUserSync() {
+    final raw = _box.get(_keyUser) as String?;
+    if (raw == null) return null;
+    return jsonDecode(raw) as Map<String, dynamic>;
+  }
+
+  /// Current user id, or '' if not logged in. Sync for first-paint correctness.
+  String get currentUserId => (getUserSync()?['id'] ?? '').toString();
 
   Future<void> saveRole(String role) async {
     await _box.put(_keyRole, role);

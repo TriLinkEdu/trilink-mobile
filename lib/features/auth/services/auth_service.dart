@@ -1,8 +1,9 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/storage_service.dart';
-import '../../../core/services/dummy_data.dart';
 import '../../../core/models/user_model.dart';
+import '../../student/chat/repositories/real_student_chat_repository.dart';
+import '../../../core/network/chat_realtime_service.dart';
 
 class AuthService {
   static final AuthService _instance = AuthService._internal();
@@ -23,6 +24,13 @@ class AuthService {
   bool get isParent => _currentRole == 'parent';
 
   void setCurrentRole(String role) => _currentRole = role;
+
+  /// Keep the singleton session in sync with [AuthCubit] (and other callers)
+  /// so teacher/parent screens that still read [AuthService] see the same user.
+  void syncSession({required UserModel user, required String role}) {
+    _currentUser = user;
+    _currentRole = role;
+  }
 
   Future<UserModel> login({
     required String email,
@@ -49,13 +57,10 @@ class AuthService {
       _currentRole = role;
 
       // Fetch complete user profile after login
-      print('DEBUG AUTH: Login successful, fetching complete profile...');
       try {
         await fetchMe();
-        print('DEBUG AUTH: Complete profile fetched after login');
-      } catch (e) {
-        print('DEBUG AUTH: Failed to fetch complete profile after login: $e');
-        // Continue with login data if fetchMe fails
+      } catch (_) {
+        // Continue with login payload if /me fails
       }
 
       return _currentUser!;
@@ -66,30 +71,19 @@ class AuthService {
 
   Future<UserModel> fetchMe() async {
     try {
-      print('DEBUG AUTH: Fetching user data from API...');
       final data = await _api.get(ApiConstants.me);
-      print('DEBUG AUTH: Raw API response: $data');
-      print('DEBUG AUTH: Phone from API: "${data['phone']}"');
       _currentUser = UserModel.fromJson(data);
-      print('DEBUG AUTH: Parsed user model phone: "${_currentUser?.phone}"');
       await _storage.saveUser(data);
-      print('DEBUG AUTH: User data updated and saved');
       return _currentUser!;
     } catch (e) {
-      print('DEBUG AUTH: Error fetching user data: $e');
-      if (_currentUser != null) {
-        print('DEBUG AUTH: Returning cached user data - phone: "${_currentUser?.phone}"');
-        return _currentUser!;
-      }
+      if (_currentUser != null) return _currentUser!;
       final saved = await _storage.getUser();
       if (saved != null) {
-        print('DEBUG AUTH: Returning saved user data - phone: "${saved['phone']}"');
         _currentUser = UserModel.fromJson(saved);
         return _currentUser!;
       }
-      print('DEBUG AUTH: Returning dummy user data');
-      _currentUser = UserModel.fromJson(DummyData.teacherUser);
-      return _currentUser!;
+      // Never invent a fake teacher/student identity on failure.
+      rethrow;
     }
   }
 
@@ -113,7 +107,7 @@ class AuthService {
         await _storage.saveUser(userJson);
       }
     } catch (_) {
-      // Silently fail - dummy mode doesn't need token refresh
+      rethrow;
     }
   }
 
@@ -121,44 +115,35 @@ class AuthService {
     required String currentPassword,
     required String newPassword,
   }) async {
-    try {
-      await _api.post(ApiConstants.changePassword, data: {
-        'currentPassword': currentPassword,
-        'newPassword': newPassword,
-      });
-    } catch (_) {
-      // In dummy mode, just succeed silently
-    }
+    await _api.changePassword(currentPassword, newPassword);
   }
 
   Future<void> logout() async {
     _currentUser = null;
     _currentRole = null;
     await _storage.clearAll();
+    // Drop in-memory chat data so the next user on this device never sees the
+    // previous user's conversations/messages (the caches are static/global).
+    RealStudentChatRepository.clearCaches();
+    ChatRealtimeService().disconnect();
   }
 
   Future<bool> tryRestoreSession() async {
     final hasTokens = await _storage.hasTokens;
     final savedUser = await _storage.getUser();
-    if (savedUser != null) {
-      _currentUser = UserModel.fromJson(savedUser);
-      _currentRole = await _storage.getRole();
-      
-      // Fetch fresh user data if we have tokens
-      if (hasTokens) {
-        print('DEBUG AUTH: Session restored, fetching fresh profile data...');
-        try {
-          await fetchMe();
-          print('DEBUG AUTH: Fresh profile data fetched after session restore');
-        } catch (e) {
-          print('DEBUG AUTH: Failed to fetch fresh profile after session restore: $e');
-          // Continue with cached data if fetchMe fails
-        }
+    if (savedUser == null) return false;
+
+    _currentUser = UserModel.fromJson(savedUser);
+    _currentRole = await _storage.getRole();
+
+    if (hasTokens) {
+      try {
+        await fetchMe();
+      } catch (_) {
+        // Keep cached identity if /me is temporarily unavailable.
       }
-      
-      return true;
     }
-    if (!hasTokens) return false;
-    return false;
+
+    return _currentUser != null;
   }
 }

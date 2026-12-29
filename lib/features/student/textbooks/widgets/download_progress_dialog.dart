@@ -61,9 +61,9 @@ class DownloadProgressDialog extends StatelessWidget {
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     _getStatusText(progress),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Colors.grey[600],
-                        ),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: Colors.grey[600]),
                   ),
                 ],
               ),
@@ -97,9 +97,9 @@ class DownloadProgressDialog extends StatelessWidget {
                 ),
                 Text(
                   progress.formattedProgress,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: Colors.grey[600],
-                      ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelMedium?.copyWith(color: Colors.grey[600]),
                 ),
               ],
             ),
@@ -126,11 +126,7 @@ class DownloadProgressDialog extends StatelessWidget {
                     value: progress.downloadSpeed,
                   ),
                 ),
-                Container(
-                  width: 1,
-                  height: 40,
-                  color: Colors.grey[300],
-                ),
+                Container(width: 1, height: 40, color: Colors.grey[300]),
                 Expanded(
                   child: _buildDetailItem(
                     context,
@@ -152,9 +148,9 @@ class DownloadProgressDialog extends StatelessWidget {
             if (progress.isDownloading) ...[
               TextButton(
                 onPressed: () {
-                  context
-                      .read<DownloadProgressCubit>()
-                      .cancelDownload(downloadId);
+                  context.read<DownloadProgressCubit>().cancelDownload(
+                    downloadId,
+                  );
                   onCancel?.call();
                   Navigator.pop(context);
                 },
@@ -189,9 +185,9 @@ class DownloadProgressDialog extends StatelessWidget {
             ),
             child: Text(
               progress.errorMessage ?? 'Download failed. Please try again.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Colors.red[700],
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: Colors.red[700]),
             ),
           ),
         ],
@@ -248,16 +244,16 @@ class DownloadProgressDialog extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: Colors.grey[600],
-              ),
+          style: Theme.of(
+            context,
+          ).textTheme.labelSmall?.copyWith(color: Colors.grey[600]),
         ),
         const SizedBox(height: 4),
         Text(
           value,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+          style: Theme.of(
+            context,
+          ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
           textAlign: TextAlign.center,
         ),
       ],
@@ -311,9 +307,7 @@ Future<T?> showDownloadProgressDialog<T>(
   return showDialog<T>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => DownloadProgressDialog(
-      downloadId: downloadId,
-      onCancel: onCancel,
-    ),
+    builder: (context) =>
+        DownloadProgressDialog(downloadId: downloadId, onCancel: onCancel),
   );
 }

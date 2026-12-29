@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../constants/api_constants.dart';
 import '../services/storage_service.dart';
 import 'api_exceptions.dart';
@@ -12,18 +13,23 @@ class ApiClient {
   bool _isRefreshing = false;
 
   ApiClient._internal() {
-    print('🔧 API Client initialized with baseUrl: ${ApiConstants.baseUrl}');
-    _dio = Dio(BaseOptions(
-      baseUrl: ApiConstants.baseUrl,
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 15),
-      headers: {'Content-Type': 'application/json'},
-    ));
+    if (kDebugMode) {
+      debugPrint(
+        '🔧 API Client initialized with baseUrl: ${ApiConstants.baseUrl}',
+      );
+    }
+    _dio = Dio(
+      BaseOptions(
+        baseUrl: ApiConstants.baseUrl,
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 15),
+        headers: {'Content-Type': 'application/json'},
+      ),
+    );
 
-    _dio.interceptors.add(InterceptorsWrapper(
-      onRequest: _onRequest,
-      onError: _onError,
-    ));
+    _dio.interceptors.add(
+      InterceptorsWrapper(onRequest: _onRequest, onError: _onError),
+    );
   }
 
   Future<void> _onRequest(
@@ -46,8 +52,9 @@ class ApiClient {
       try {
         final rt = await _storage.refreshToken;
         if (rt != null) {
-          final res = await Dio(BaseOptions(baseUrl: ApiConstants.baseUrl))
-              .post(ApiConstants.refresh, data: {'refreshToken': rt});
+          final res = await Dio(
+            BaseOptions(baseUrl: ApiConstants.baseUrl),
+          ).post(ApiConstants.refresh, data: {'refreshToken': rt});
           final data = res.data as Map<String, dynamic>;
           await _storage.saveTokens(
             accessToken: data['accessToken'] as String,
@@ -58,8 +65,7 @@ class ApiClient {
           }
           _isRefreshing = false;
           final opts = err.requestOptions;
-          opts.headers['Authorization'] =
-              'Bearer ${data['accessToken']}';
+          opts.headers['Authorization'] = 'Bearer ${data['accessToken']}';
           final retry = await _dio.fetch(opts);
           return handler.resolve(retry);
         }
@@ -69,6 +75,23 @@ class ApiClient {
       }
     }
     handler.next(err);
+  }
+
+  /// Changing the password revokes existing refresh tokens, so the fresh pair
+  /// returned by the server has to replace the stored one.
+  Future<void> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
+    final data = await post(
+      ApiConstants.changePassword,
+      data: {'currentPassword': currentPassword, 'newPassword': newPassword},
+    );
+    final access = data['accessToken'];
+    final refresh = data['refreshToken'];
+    if (access is String && refresh is String) {
+      await _storage.saveTokens(accessToken: access, refreshToken: refresh);
+    }
   }
 
   Future<Map<String, dynamic>> get(
@@ -96,10 +119,7 @@ class ApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> post(
-    String path, {
-    dynamic data,
-  }) async {
+  Future<Map<String, dynamic>> post(String path, {dynamic data}) async {
     try {
       final res = await _dio.post(path, data: data);
       return _extractData(res);
@@ -108,10 +128,7 @@ class ApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> patch(
-    String path, {
-    dynamic data,
-  }) async {
+  Future<Map<String, dynamic>> patch(String path, {dynamic data}) async {
     try {
       final res = await _dio.patch(path, data: data);
       return _extractData(res);
@@ -120,10 +137,7 @@ class ApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> put(
-    String path, {
-    dynamic data,
-  }) async {
+  Future<Map<String, dynamic>> put(String path, {dynamic data}) async {
     try {
       final res = await _dio.put(path, data: data);
       return _extractData(res);
@@ -148,13 +162,18 @@ class ApiClient {
   }
 
   ApiException _handleDioError(DioException e) {
-    print('🚨 DioException: ${e.type} - ${e.message}');
-    print('🚨 Request URL: ${e.requestOptions.uri}');
-    
+    if (kDebugMode) {
+      debugPrint('🚨 DioException: ${e.type} - ${e.message}');
+      debugPrint('🚨 Request URL: ${e.requestOptions.uri}');
+    }
+
     if (e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.receiveTimeout ||
         e.type == DioExceptionType.connectionError) {
-      return NetworkException(message: 'Cannot connect to ${e.requestOptions.uri.host}:${e.requestOptions.uri.port}');
+      return NetworkException(
+        message:
+            'Cannot connect to ${e.requestOptions.uri.host}:${e.requestOptions.uri.port}',
+      );
     }
     final statusCode = e.response?.statusCode;
     final data = e.response?.data;

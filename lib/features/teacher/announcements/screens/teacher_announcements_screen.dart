@@ -35,7 +35,7 @@ class _TeacherAnnouncementsScreenState
       final raw = await ApiService().getAnnouncements();
       setState(() {
         _announcements = raw
-            .map((a) => _AnnouncementItem.fromJson(a as Map<String, dynamic>))
+            .map((a) => _AnnouncementItem.fromJson(a))
             .toList();
       });
     } catch (e) {

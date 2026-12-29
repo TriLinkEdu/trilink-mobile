@@ -57,10 +57,7 @@ class EnhancedTextbookCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: subjectColor.withAlpha(10),
         border: Border(
-          bottom: BorderSide(
-            color: subjectColor.withAlpha(50),
-            width: 1,
-          ),
+          bottom: BorderSide(color: subjectColor.withAlpha(50), width: 1),
         ),
       ),
       child: Row(
@@ -87,19 +84,11 @@ class EnhancedTextbookCard extends StatelessWidget {
                       textbook.coverUrl!,
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stackTrace) {
-                        return Icon(
-                          subjectIcon,
-                          color: subjectColor,
-                          size: 36,
-                        );
+                        return Icon(subjectIcon, color: subjectColor, size: 36);
                       },
                     ),
                   )
-                : Icon(
-                    subjectIcon,
-                    color: subjectColor,
-                    size: 36,
-                  ),
+                : Icon(subjectIcon, color: subjectColor, size: 36),
           ),
           const SizedBox(width: AppSpacing.lg),
           // Title and subject
@@ -110,8 +99,8 @@ class EnhancedTextbookCard extends StatelessWidget {
                 Text(
                   textbook.title,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    fontWeight: FontWeight.w700,
+                  ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -128,9 +117,9 @@ class EnhancedTextbookCard extends StatelessWidget {
                   child: Text(
                     textbook.subject,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: subjectColor,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      color: subjectColor,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
@@ -151,9 +140,9 @@ class EnhancedTextbookCard extends StatelessWidget {
           if (textbook.description != null) ...[
             Text(
               textbook.description!,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Colors.grey[700],
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: Colors.grey[700]),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -206,25 +195,18 @@ class EnhancedTextbookCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.grey[100],
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(
-          color: Colors.grey[300]!,
-          width: 0.5,
-        ),
+        border: Border.all(color: Colors.grey[300]!, width: 0.5),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            icon,
-            size: 14,
-            color: Colors.grey[600],
-          ),
+          Icon(icon, size: 14, color: Colors.grey[600]),
           const SizedBox(width: 4),
           Text(
             label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Colors.grey[700],
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall?.copyWith(color: Colors.grey[700]),
           ),
         ],
       ),
@@ -243,15 +225,11 @@ class EnhancedTextbookCard extends StatelessWidget {
           Text(
             'Open to read',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.w600,
-                ),
+              color: AppColors.primary,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          Icon(
-            Icons.arrow_forward_rounded,
-            size: 18,
-            color: AppColors.primary,
-          ),
+          Icon(Icons.arrow_forward_rounded, size: 18, color: AppColors.primary),
         ],
       ),
     );
