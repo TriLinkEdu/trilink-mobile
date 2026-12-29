@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../repositories/student_analytics_repository.dart';
@@ -5,19 +6,31 @@ import 'attendance_insights_state.dart';
 
 class AttendanceInsightsCubit extends Cubit<AttendanceInsightsState> {
   final StudentAnalyticsRepository _repository;
-  DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 20);
+  // No TTL - rely on cache-first loading with background refresh
 
   AttendanceInsightsCubit(this._repository)
     : super(const AttendanceInsightsState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == AttendanceInsightsStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == AttendanceInsightsStatus.loaded && state.insight != null) {
       return;
     }
+
+    final cached = _repository.getCachedInsight();
+    if (cached != null) {
+      if (state.status != AttendanceInsightsStatus.loaded) {
+        emit(state.copyWith(
+          status: AttendanceInsightsStatus.loaded,
+          insight: cached,
+          errorMessage: null,
+        ));
+      }
+      _silentRefresh();
+      return;
+    }
+
     await loadInsights();
   }
 
@@ -32,7 +45,6 @@ class AttendanceInsightsCubit extends Cubit<AttendanceInsightsState> {
           errorMessage: null,
         ),
       );
-      _lastLoadedAt = DateTime.now();
     } catch (_) {
       emit(
         state.copyWith(
@@ -41,5 +53,18 @@ class AttendanceInsightsCubit extends Cubit<AttendanceInsightsState> {
         ),
       );
     }
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final insight = await _repository.fetchAttendanceInsight();
+      if (!isClosed) {
+        emit(state.copyWith(
+          status: AttendanceInsightsStatus.loaded,
+          insight: insight,
+          errorMessage: null,
+        ));
+      }
+    } catch (_) {}
   }
 }

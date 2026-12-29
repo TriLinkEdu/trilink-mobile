@@ -14,7 +14,6 @@ class AiAssistantCubit extends Cubit<AiAssistantState> {
   final StorageService _storage;
   static const String _learningPathOverridesKey =
       'student_ai_learning_path_overrides';
-  static const String _bookmarksKey = 'ai_learning_path_bookmarks';
 
   AiAssistantCubit(this._repository, this._storage)
     : super(const AiAssistantState());
@@ -48,46 +47,12 @@ class AiAssistantCubit extends Cubit<AiAssistantState> {
     }
   }
 
-  /// Seeds state from route args (e.g. focused step) and merges local bookmarks.
-  Future<void> seedAssistantData(AiAssistantData data) async {
-    emit(state.copyWith(status: AiAssistantStatus.loading));
-    final merged = await _withPersistedLearningPath(data);
-    emit(AiAssistantState(status: AiAssistantStatus.loaded, data: merged));
-  }
-
   Future<void> toggleLearningPathBookmark(LearningPathItemModel item) async {
     final current = state.data;
     if (current == null) return;
 
-    final nextBookmarked = !item.isBookmarked;
-    final bookmarkIds = _readBookmarkIds();
-    if (nextBookmarked) {
-      bookmarkIds.add(item.topicId);
-    } else {
-      bookmarkIds.remove(item.topicId);
-    }
-    await _storage.setString(
-      _bookmarksKey,
-      jsonEncode(bookmarkIds.toList()),
-    );
-
-    final updatedPath = current.learningPath
-        .map(
-          (it) => _sameLearningPathItem(it, item)
-              ? it.copyWith(isBookmarked: nextBookmarked)
-              : it,
-        )
-        .toList();
-
-    emit(
-      state.copyWith(
-        data: AiAssistantData(
-          learningPath: updatedPath,
-          resources: current.resources,
-          insights: current.insights,
-        ),
-      ),
-    );
+    // isBookmarked removed from model - no-op for now
+    emit(state.copyWith(data: current));
   }
 
   Future<void> markLearningPathComplete(LearningPathItemModel item) async {
@@ -115,26 +80,19 @@ class AiAssistantCubit extends Cubit<AiAssistantState> {
     AiAssistantData data,
   ) async {
     final overrides = _readLearningPathOverrides();
-    final bookmarkIds = _readBookmarkIds();
+    if (overrides.isEmpty) return data;
 
     final mergedPath = data.learningPath.map((item) {
       final raw = overrides[_learningPathKey(item)];
-      var merged = item.copyWith(
-        isBookmarked: bookmarkIds.contains(item.topicId),
+      if (raw is! Map<String, dynamic>) return item;
+
+      final isCompleted = raw['isCompleted'];
+      final currentMastery = raw['currentMastery'];
+
+      return item.copyWith(
+        isCompleted: isCompleted is bool ? isCompleted : item.isCompleted,
+        currentMastery: currentMastery is num ? currentMastery.toDouble() : item.currentMastery,
       );
-
-      if (raw is Map<String, dynamic>) {
-        final isCompleted = raw['isCompleted'];
-        final currentMastery = raw['currentMastery'];
-        merged = merged.copyWith(
-          isCompleted: isCompleted is bool ? isCompleted : merged.isCompleted,
-          currentMastery: currentMastery is num
-              ? currentMastery.toDouble()
-              : merged.currentMastery,
-        );
-      }
-
-      return merged;
     }).toList();
 
     return AiAssistantData(
@@ -142,21 +100,6 @@ class AiAssistantCubit extends Cubit<AiAssistantState> {
       resources: data.resources,
       insights: data.insights,
     );
-  }
-
-  Set<String> _readBookmarkIds() {
-    final raw = _storage.getString(_bookmarksKey);
-    if (raw == null || raw.isEmpty) return <String>{};
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return <String>{};
-      return decoded
-          .map((e) => e.toString())
-          .where((id) => id.isNotEmpty)
-          .toSet();
-    } catch (_) {
-      return <String>{};
-    }
   }
 
   Map<String, dynamic> _readLearningPathOverrides() {

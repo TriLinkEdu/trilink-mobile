@@ -55,6 +55,7 @@ class _AnnouncementDetailView extends StatelessWidget {
             appBar: AppBar(title: const Text('Announcement'), centerTitle: true),
             body: AppErrorWidget(
               message: state.errorMessage ?? 'Unable to load announcement.',
+              onRetry: () => context.read<AnnouncementDetailCubit>().loadAnnouncement(),
             ),
           );
         }
@@ -85,15 +86,18 @@ class _AnnouncementDetailView extends StatelessWidget {
             children: [
               ProfileAvatar(
                 radius: 16,
+                
                 fallbackText: a.authorName,
               ),
               AppSpacing.hGapSm,
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(a.authorName, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                  Text(a.authorRole, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                ],
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(a.authorName, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis),
+                    Text(a.authorRole, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant), overflow: TextOverflow.ellipsis),
+                  ],
+                ),
               ),
               const Spacer(),
               Text(

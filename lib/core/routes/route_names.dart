@@ -46,6 +46,7 @@ class RouteNames {
       '/student/ai-assistant/resources';
   static const String studentEvaluateMe = '/student/ai-assistant/evaluate';
   static const String studentWeeklySnapshot = '/student/weekly-snapshot';
+  static const String studentYearlyPlanner = '/student/yearly-planner';
   static const String studentActionPlan = '/student/action-plan';
   static const String studentGoals = '/student/goals';
   static const String studentPerformanceTrends = '/student/performance-trends';
@@ -56,16 +57,12 @@ class RouteNames {
   // Teacher
   static const String teacherDashboard = '/teacher/dashboard';
   static const String teacherAttendance = '/teacher/attendance';
+  static const String teacherMarkAttendance = '/teacher/attendance/mark';
   static const String teacherAttendanceAnalytics =
       '/teacher/attendance/analytics';
   static const String teacherAnnouncements = '/teacher/announcements';
   static const String teacherCreateAnnouncement =
       '/teacher/announcements/create';
-  static const String teacherExams = '/teacher/exams';
-  static const String teacherCreateExam = '/teacher/exams/create';
-  static const String teacherExamBank = '/teacher/exams/bank';
-  static const String teacherExamAnalytics = '/teacher/exams/analytics';
-  static const String teacherEvaluateSubmissions = '/teacher/exams/evaluate';
   static const String teacherNotifications = '/teacher/notifications';
   static const String teacherStudentList = '/teacher/students';
   static const String teacherStudentAnalytics = '/teacher/student/analytics';
@@ -75,7 +72,30 @@ class RouteNames {
       '/teacher/messages/conversation';
   static const String teacherCreateGroup = '/teacher/messages/create-group';
   static const String teacherClasses = '/teacher/classes';
+  static const String teacherClassDetail = '/teacher/classes/detail';
   static const String teacherSettings = '/teacher/settings';
+  static const String teacherAiAssistant = '/teacher/ai-assistant';
+  static const String teacherFeedback = '/teacher/feedback';
+  static const String teacherSchedule = '/teacher/schedule';
+  static const String teacherGradeAnalytics = '/teacher/grades/analytics';
+
+  // Teacher — §4 features
+  static const String teacherHomeroom = '/teacher/homeroom';
+  static const String teacherHomeroomRemark = '/teacher/homeroom/remark';
+
+  static const String teacherAssignments = '/teacher/assignments';
+  static const String teacherAssignmentForm = '/teacher/assignments/form';
+  static const String teacherAssignmentSubmissions =
+      '/teacher/assignments/submissions';
+  static const String teacherGradebook = '/teacher/gradebook';
+  static const String teacherGradebookEntry = '/teacher/gradebook/entry';
+  static const String teacherClassRanking = '/teacher/report-cards/ranking';
+  static const String teacherSessionsMine = '/teacher/attendance/all-sessions';
+
+  // Shared
+  static const String globalSearch = '/search';
+  static const String syncStatus = '/settings/sync-status';
+  static const String debug = '/debug';
 
   // Parent
   static const String parentHome = '/parent/home';
@@ -91,6 +111,16 @@ class RouteNames {
   static const String parentFeedback = '/parent/feedback';
   static const String parentWeeklyReport = '/parent/weekly-report';
   static const String parentReportComparison = '/parent/report-comparison';
+  static const String parentSubjectList = '/parent/subject-list';
+  static const String parentSubjectDetail = '/parent/subject-detail';
+  static const String parentChildChatHistory = '/parent/child-chat-history';
+  static const String parentChildConversationView =
+      '/parent/child-conversation-view';
+
+  // Parent — §4 features
+  static const String parentUpcoming = '/parent/upcoming';
+  static const String parentReportCard = '/parent/report-card';
+  static const String parentYearlyReportCard = '/parent/report-card/yearly';
 
   // Shared
   static const String themeCustomization = '/settings/theme-customization';

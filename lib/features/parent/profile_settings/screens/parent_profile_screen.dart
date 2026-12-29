@@ -3,14 +3,21 @@ import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
-import '../../../../core/services/storage_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/validation/validators.dart';
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../../features/auth/services/auth_service.dart';
 import '../../../../core/routes/route_names.dart';
 import '../../../shared/widgets/role_page_background.dart';
+import '../../student_info/screens/parent_student_info_screen.dart';
 
 class ParentProfileScreen extends StatefulWidget {
-  const ParentProfileScreen({super.key});
+  final bool isTabView;
+
+  const ParentProfileScreen({super.key, this.isTabView = false});
 
   @override
   State<ParentProfileScreen> createState() => _ParentProfileScreenState();
@@ -32,6 +39,8 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
   final _countryController = TextEditingController();
   final _cityStateController = TextEditingController();
   final _postalCodeController = TextEditingController();
+  final _childNameController = TextEditingController();
+  final _relationshipController = TextEditingController();
   final _currentPasswordController = TextEditingController();
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -63,6 +72,8 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     _countryController.dispose();
     _cityStateController.dispose();
     _postalCodeController.dispose();
+    _childNameController.dispose();
+    _relationshipController.dispose();
     _currentPasswordController.dispose();
     _newPasswordController.dispose();
     _confirmPasswordController.dispose();
@@ -72,12 +83,17 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
   void _initializeFormData() {
     final user = AuthService().currentUser;
     if (user != null) {
+
       _firstNameController.text = user.firstName;
       _lastNameController.text = user.lastName;
       _phoneController.text = user.phone ?? '';
       _countryController.text = user.country ?? '';
       _cityStateController.text = user.cityState ?? '';
       _postalCodeController.text = user.postalCode ?? '';
+      _childNameController.text = user.childName ?? '';
+      _relationshipController.text = user.relationship ?? '';
+
+    } else {
     }
   }
 
@@ -99,14 +115,21 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
               '${student?['firstName'] ?? ''} ${student?['lastName'] ?? ''}'
                   .trim();
           final grade = student?['grade'] as String? ?? '';
-          return _LinkedChild(name: name, grade: grade, school: '');
+          final studentId =
+              student?['id'] as String? ?? child['studentId'] as String? ?? '';
+          return _LinkedChild(
+            name: name,
+            grade: grade,
+            school: '',
+            studentId: studentId,
+          );
         }).toList();
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -119,14 +142,6 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     final l = user.lastName;
     return '${f.isNotEmpty ? f[0] : ''}${l.isNotEmpty ? l[0] : ''}'
         .toUpperCase();
-  }
-
-  Future<Map<String, String>?> _getAuthHeaders() async {
-    final token = await StorageService().accessToken;
-    if (token != null) {
-      return {'Authorization': 'Bearer $token'};
-    }
-    return null;
   }
 
   Future<void> _pickImage() async {
@@ -145,12 +160,7 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to pick image: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppToast.error(context, userMessage(e, fallback: 'Failed to pick image: '));
       }
     }
   }
@@ -195,6 +205,8 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
       // Add basic profile fields
       final user = AuthService().currentUser;
       if (user != null) {
+
+
         if (_firstNameController.text.trim() != user.firstName) {
           updateData['firstName'] = _firstNameController.text.trim();
         }
@@ -213,6 +225,7 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
         if (_postalCodeController.text.trim() != (user.postalCode ?? '')) {
           updateData['postalCode'] = _postalCodeController.text.trim();
         }
+        // childName and relationship are not part of /users/me update spec
       }
 
       // Profile image file id
@@ -225,7 +238,7 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
 
 
       if (updateData.isNotEmpty) {
-        await ApiService().updateProfile(updateData);
+        final response = await ApiService().updateProfile(updateData);
       }
 
       // Handle password change separately if needed
@@ -238,8 +251,15 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
 
       if (updateData.isNotEmpty || _newPasswordController.text.isNotEmpty) {
         // Refresh profile data after any profile updates
-        await AuthService().fetchMe();
-        setState(_initializeFormData);
+        if (updateData.isNotEmpty || _newPasswordController.text.isNotEmpty) {
+          await AuthService().fetchMe();
+
+          // Force UI rebuild with updated data
+          setState(() {
+            // Re-initialize form data with updated user data
+            _initializeFormData();
+          });
+        }
 
         setState(() {
           _successMessage = 'Profile updated successfully';
@@ -258,7 +278,7 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
       }
     } catch (e) {
       setState(() {
-        _error = 'Failed to update profile: $e';
+        _error = userMessage(e, fallback: 'Failed to update profile.');
       });
     } finally {
       setState(() {
@@ -282,140 +302,166 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     });
   }
 
+  Future<void> _onBackPressed() async {
+    if (_isEditing) {
+      _cancelEdit();
+      return;
+    }
+    if (!widget.isTabView && Navigator.of(context).canPop()) {
+      Navigator.pop(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        leading: _isEditing
-            ? IconButton(
-                onPressed: _cancelEdit,
-                icon: const Icon(Icons.arrow_back),
-              )
-            : null,
-        title: Text(
-          _isEditing ? 'Edit Profile' : 'My Profile',
-          style: TextStyle(
-            color: theme.colorScheme.onSurface,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          if (!_isEditing)
-            IconButton(
-              onPressed: () {
-                setState(() {
-                  _isEditing = true;
-                  _error = null;
-                  _successMessage = null;
-                });
-              },
-              icon: const Icon(Icons.edit),
+    final canPop = Navigator.of(context).canPop() && !widget.isTabView;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _onBackPressed();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          elevation: 0,
+          automaticallyImplyLeading: false,
+          leading: _isEditing
+              ? IconButton(
+                  onPressed: _cancelEdit,
+                  icon: const Icon(Icons.arrow_back),
+                )
+              : canPop
+              ? IconButton(
+                  onPressed: _onBackPressed,
+                  icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+                )
+              : null,
+          title: Text(
+            _isEditing ? 'Edit Profile' : 'My Profile',
+            style: TextStyle(
+              color: theme.colorScheme.onSurface,
+              fontWeight: FontWeight.bold,
             ),
-        ],
-      ),
-      body: RolePageBackground(
-        flavor: RoleThemeFlavor.parent,
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _error != null && !_isEditing
-            ? Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _error!,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton(
-                      onPressed: _loadData,
-                      child: const Text('Retry'),
-                    ),
-                  ],
-                ),
-              )
-            : Form(
-                key: _formKey,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
+          ),
+          centerTitle: true,
+          actions: [
+            if (!_isEditing)
+              IconButton(
+                onPressed: () {
+                  setState(() {
+                    _isEditing = true;
+                    _error = null;
+                    _successMessage = null;
+                  });
+                },
+                icon: const Icon(Icons.edit),
+              ),
+          ],
+        ),
+        body: RolePageBackground(
+          flavor: RoleThemeFlavor.parent,
+          child: _loading
+              ? const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: SkeletonProfileHeader(),
+                )
+              : _error != null && !_isEditing
+              ? Center(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Show messages
-                      if (_error != null) ...[
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.red.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: Colors.red.withValues(alpha: 0.3),
+                      Text(
+                        _error!,
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                      const SizedBox(height: 12),
+                      ElevatedButton(
+                        onPressed: _loadData,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                )
+              : Form(
+                  key: _formKey,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Show messages
+                        if (_error != null) ...[
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.red.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: Colors.red.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Text(
+                              _error!,
+                              style: const TextStyle(color: Colors.red),
                             ),
                           ),
-                          child: Text(
-                            _error!,
-                            style: const TextStyle(color: Colors.red),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                      if (_successMessage != null) ...[
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.green.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: Colors.green.withValues(alpha: 0.3),
+                          const SizedBox(height: 16),
+                        ],
+                        if (_successMessage != null) ...[
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.green.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: Colors.green.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Text(
+                              _successMessage!,
+                              style: const TextStyle(color: Colors.green),
                             ),
                           ),
-                          child: Text(
-                            _successMessage!,
-                            style: const TextStyle(color: Colors.green),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
+                          const SizedBox(height: 16),
+                        ],
 
-                      _buildAvatarSection(),
-                      const SizedBox(height: 24),
-
-                      if (_isEditing) ...[
-                        _buildEditForm(),
-                      ] else ...[
-                        _buildSectionTitle('Personal Information'),
-                        const SizedBox(height: 12),
-                        _buildPersonalInfoCard(),
+                        _buildAvatarSection(),
                         const SizedBox(height: 24),
-                        _buildSectionTitle('Linked Children'),
-                        const SizedBox(height: 12),
-                        if (_children.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            child: Center(
-                              child: Text(
-                                'No children linked',
-                                style: TextStyle(
-                                  color: theme.colorScheme.onSurfaceVariant,
+
+                        if (_isEditing) ...[
+                          _buildEditForm(),
+                        ] else ...[
+                          _buildSectionTitle('Personal Information'),
+                          const SizedBox(height: 12),
+                          _buildPersonalInfoCard(),
+                          const SizedBox(height: 24),
+                          _buildSectionTitle('Linked Children'),
+                          const SizedBox(height: 12),
+                          if (_children.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Center(
+                                child: Text(
+                                  'No children linked',
+                                  style: TextStyle(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ..._children.map(_buildChildCard),
-                        const SizedBox(height: 24),
-                        _buildActionButtons(),
+                          ..._children.map(_buildChildCard),
+                          const SizedBox(height: 24),
+                          _buildActionButtons(),
+                        ],
+                        const SizedBox(height: 20),
                       ],
-                      const SizedBox(height: 20),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+        ),
       ),
     );
   }
@@ -423,8 +469,16 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
   Widget _buildAvatarSection() {
     final theme = Theme.of(context);
     final user = AuthService().currentUser;
+    final fileId = user?.profileImageFileId;
 
-    if (user?.profileImagePath != null) {
+
+    // Construct download URL directly from fileId
+    // Note: fileBaseUrl doesn't include /api, so we need to add it
+    final imageUrl = fileId != null && fileId.isNotEmpty
+        ? '${ApiConstants.fileBaseUrl}/files/$fileId/download'
+        : null;
+
+    if (imageUrl != null) {
     }
 
     return Center(
@@ -432,38 +486,26 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
         children: [
           Stack(
             children: [
-              FutureBuilder<Map<String, String>?>(
-                future: _getAuthHeaders(),
-                builder: (context, snapshot) {
-                  final path = user?.profileImagePath;
-                  final ImageProvider? image = _selectedImage != null
-                      ? FileImage(_selectedImage!)
-                      : (path != null && path.isNotEmpty && snapshot.hasData)
-                      ? NetworkImage(
-                          '${ApiConstants.fileBaseUrl}$path',
-                          headers: snapshot.data,
-                        )
-                      : null;
-                  return CircleAvatar(
-                    radius: 48,
-                    backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                    backgroundImage: image,
-                    onBackgroundImageError: image == null ? null : (_, _) {},
-                    child:
-                        (_selectedImage == null &&
-                            (user?.profileImagePath == null ||
-                                user!.profileImagePath!.isEmpty))
-                        ? Text(
-                            _initials,
-                            style: const TextStyle(
-                              fontSize: 30,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
-                            ),
-                          )
-                        : null,
-                  );
-                },
+              CircleAvatar(
+                radius: 48,
+                backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                backgroundImage: _selectedImage != null
+                    ? FileImage(_selectedImage!)
+                    : (imageUrl != null ? NetworkImage(imageUrl) : null),
+                onBackgroundImageError: imageUrl != null
+                    ? (exception, stackTrace) {
+                      }
+                    : null,
+                child: (_selectedImage == null && imageUrl == null)
+                    ? Text(
+                        _initials,
+                        style: const TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      )
+                    : null,
               ),
               if (_isEditing)
                 Positioned(
@@ -481,9 +523,9 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
                           width: 2,
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.camera_alt,
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.surface,
                         size: 16,
                       ),
                     ),
@@ -517,10 +559,38 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionTitle('Account Settings'),
+        _buildSectionTitle('Personal Details'),
         const SizedBox(height: 12),
 
-        // Phone field
+        // First Name
+        TextFormField(
+          controller: _firstNameController,
+          decoration: const InputDecoration(
+            labelText: 'First Name',
+            border: OutlineInputBorder(),
+            prefixIcon: Icon(Icons.person_outline),
+          ),
+          textCapitalization: TextCapitalization.words,
+          maxLength: 60,
+          validator: Validators.text(label: 'First name', min: 1, max: 60),
+        ),
+        const SizedBox(height: 16),
+
+        // Last Name
+        TextFormField(
+          controller: _lastNameController,
+          decoration: const InputDecoration(
+            labelText: 'Last Name',
+            border: OutlineInputBorder(),
+            prefixIcon: Icon(Icons.person_outline),
+          ),
+          textCapitalization: TextCapitalization.words,
+          maxLength: 60,
+          validator: Validators.text(label: 'Last name', min: 1, max: 60),
+        ),
+        const SizedBox(height: 16),
+
+        // Phone
         TextFormField(
           controller: _phoneController,
           decoration: const InputDecoration(
@@ -529,6 +599,64 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
             prefixIcon: Icon(Icons.phone),
           ),
           keyboardType: TextInputType.phone,
+          validator: Validators.phone(),
+        ),
+        const SizedBox(height: 24),
+
+        _buildSectionTitle('Address'),
+        const SizedBox(height: 12),
+
+        // Country
+        TextFormField(
+          controller: _countryController,
+          decoration: const InputDecoration(
+            labelText: 'Country',
+            border: OutlineInputBorder(),
+            prefixIcon: Icon(Icons.public),
+          ),
+          textCapitalization: TextCapitalization.words,
+          maxLength: 60,
+          validator: Validators.text(
+            label: 'Country',
+            max: 60,
+            requiredField: false,
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // City / State
+        TextFormField(
+          controller: _cityStateController,
+          decoration: const InputDecoration(
+            labelText: 'City / State',
+            border: OutlineInputBorder(),
+            prefixIcon: Icon(Icons.location_city),
+          ),
+          textCapitalization: TextCapitalization.words,
+          maxLength: 80,
+          validator: Validators.text(
+            label: 'City / State',
+            max: 80,
+            requiredField: false,
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Postal Code
+        TextFormField(
+          controller: _postalCodeController,
+          decoration: const InputDecoration(
+            labelText: 'Postal Code',
+            border: OutlineInputBorder(),
+            prefixIcon: Icon(Icons.markunread_mailbox_outlined),
+          ),
+          keyboardType: TextInputType.number,
+          maxLength: 16,
+          validator: Validators.text(
+            label: 'Postal code',
+            max: 16,
+            requiredField: false,
+          ),
         ),
         const SizedBox(height: 24),
 
@@ -603,22 +731,18 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(
+              child: AppOutlinedButton(
+                label: 'Cancel',
                 onPressed: _saving ? null : _cancelEdit,
-                child: const Text('Cancel'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: ElevatedButton(
+              child: AppButton(
+                label: 'Save Changes',
+                icon: Icons.save,
+                loading: _saving,
                 onPressed: _saving ? null : _saveProfile,
-                child: _saving
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Save Changes'),
               ),
             ),
           ],
@@ -689,6 +813,18 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
           ),
           Divider(height: 1, color: theme.colorScheme.outlineVariant),
           _buildInfoRow(
+            icon: Icons.child_care_outlined,
+            label: 'Child Name',
+            value: user?.childName ?? 'Not provided',
+          ),
+          Divider(height: 1, color: theme.colorScheme.outlineVariant),
+          _buildInfoRow(
+            icon: Icons.family_restroom_outlined,
+            label: 'Relationship',
+            value: user?.relationship ?? 'Not provided',
+          ),
+          Divider(height: 1, color: theme.colorScheme.outlineVariant),
+          _buildInfoRow(
             icon: Icons.badge_outlined,
             label: 'Role',
             value: 'Parent',
@@ -740,57 +876,78 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
 
   Widget _buildChildCard(_LinkedChild child) {
     final theme = Theme.of(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: AppColors.secondary.withValues(alpha: 0.12),
-            child: Text(
-              child.name
-                  .split(' ')
-                  .map((p) => p.isNotEmpty ? p[0] : '')
-                  .take(2)
-                  .join(),
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: AppColors.secondary,
+    return GestureDetector(
+      onTap: child.studentId.isNotEmpty
+          ? () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ParentStudentInfoScreen(
+                    childName: child.name,
+                    studentUserId: child.studentId,
+                  ),
+                ),
+              );
+            }
+          : null,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+        ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 22,
+              backgroundColor: AppColors.secondary.withValues(alpha: 0.12),
+              child: Text(
+                child.name
+                    .split(' ')
+                    .map((p) => p.isNotEmpty ? p[0] : '')
+                    .take(2)
+                    .join(),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: AppColors.secondary,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  child.name,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                    color: theme.colorScheme.onSurface,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    child.name,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                      color: theme.colorScheme.onSurface,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  child.grade,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: theme.colorScheme.onSurfaceVariant,
+                  const SizedBox(height: 2),
+                  Text(
+                    child.grade,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+            if (child.studentId.isNotEmpty)
+              Icon(
+                Icons.arrow_forward_ios,
+                size: 14,
+                color: AppColors.secondary.withValues(alpha: 0.6),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -848,6 +1005,12 @@ class _LinkedChild {
   final String name;
   final String grade;
   final String school;
+  final String studentId;
 
-  _LinkedChild({required this.name, required this.grade, required this.school});
+  _LinkedChild({
+    required this.name,
+    required this.grade,
+    required this.school,
+    required this.studentId,
+  });
 }

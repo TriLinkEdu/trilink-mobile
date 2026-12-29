@@ -1,40 +1,32 @@
+class AiChatSource {
+  final String title;
+  final String? topicId;
+  final double? score;
+
+  const AiChatSource({required this.title, this.topicId, this.score});
+}
+
 class AiChatMessage {
   final String text;
   final bool isUser;
   final DateTime timestamp;
-  final List<String>? sources;
+  final List<AiChatSource>? sources;
+  final bool isError;
 
   const AiChatMessage({
     required this.text,
     required this.isUser,
     required this.timestamp,
     this.sources,
+    this.isError = false,
   });
 
   factory AiChatMessage.fromBackendResponse(Map<String, dynamic> json) {
     return AiChatMessage(
-      text: (json['answer'] ?? '').toString(),
+      text: json['answer'] as String,
       isUser: false,
       timestamp: DateTime.now(),
-      sources: parseSources(json['sources']),
     );
-  }
-
-  /// The engine returns `sources` as a list of objects
-  /// (`{title, topic_id, score}`), so a blind `.cast<String>()` throws. Pull
-  /// out the human-readable titles, tolerating either objects or plain strings.
-  static List<String>? parseSources(dynamic raw) {
-    if (raw is! List || raw.isEmpty) return null;
-    final titles = <String>[];
-    for (final s in raw) {
-      if (s is Map && s['title'] != null) {
-        final t = s['title'].toString().trim();
-        if (t.isNotEmpty) titles.add(t);
-      } else if (s is String && s.trim().isNotEmpty) {
-        titles.add(s.trim());
-      }
-    }
-    return titles.isEmpty ? null : titles;
   }
 }
 
@@ -46,7 +38,6 @@ class LearningPathItemModel {
   final int sequenceOrder;
   final bool isCompleted;
   final String? explanation;
-  final bool isBookmarked;
 
   const LearningPathItemModel({
     required this.topicId,
@@ -56,16 +47,31 @@ class LearningPathItemModel {
     required this.sequenceOrder,
     required this.isCompleted,
     this.explanation,
-    this.isBookmarked = false,
   });
 
-  // Legacy getters for backward compatibility
+  // Derived helpers used by widgets.
   int get step => sequenceOrder;
   String get title => topicName;
-  String get subject => '';
-  String get duration => '';
-  double get progress => currentMastery;
+  double get progress =>
+      targetMastery > 0 ? (currentMastery / targetMastery).clamp(0, 1) : 0;
   bool get isActive => !isCompleted;
+  bool get isBookmarked => false;
+  /// Subject is not part of the AI response — fall back to a readable placeholder.
+  String get subject => 'Topic';
+  /// Duration estimate derived from mastery gap (rough heuristic).
+  String get duration {
+    final gap = (targetMastery - currentMastery).clamp(0.0, 1.0);
+    final minutes = (gap * 60).round();
+    if (minutes < 10) return '~10 min';
+    return '~$minutes min';
+  }
+
+  /// Human-readable mastery summary, e.g. "62% mastery · target 80%".
+  String get masterySummary {
+    final current = (currentMastery * 100).round();
+    final target = (targetMastery * 100).round();
+    return '$current% mastery · target $target%';
+  }
 
   LearningPathItemModel copyWith({
     String? topicId,
@@ -75,7 +81,6 @@ class LearningPathItemModel {
     int? sequenceOrder,
     bool? isCompleted,
     String? explanation,
-    bool? isBookmarked,
   }) {
     return LearningPathItemModel(
       topicId: topicId ?? this.topicId,
@@ -85,7 +90,6 @@ class LearningPathItemModel {
       sequenceOrder: sequenceOrder ?? this.sequenceOrder,
       isCompleted: isCompleted ?? this.isCompleted,
       explanation: explanation ?? this.explanation,
-      isBookmarked: isBookmarked ?? this.isBookmarked,
     );
   }
 
@@ -98,7 +102,6 @@ class LearningPathItemModel {
       sequenceOrder: json['sequence_order'] as int,
       isCompleted: json['is_completed'] as bool,
       explanation: json['explanation'] as String?,
-      isBookmarked: json['is_bookmarked'] as bool? ?? false,
     );
   }
 
@@ -110,43 +113,44 @@ class LearningPathItemModel {
     'sequence_order': sequenceOrder,
     'is_completed': isCompleted,
     'explanation': explanation,
-    'is_bookmarked': isBookmarked,
   };
 }
 
 class ResourceRecommendationModel {
   final String type;
   final String title;
-  final String? url;
+  final String url;
   final String difficulty;
   final String? description;
-  final String? resourceId;
 
   const ResourceRecommendationModel({
     required this.type,
     required this.title,
-    this.url,
+    required this.url,
     required this.difficulty,
     this.description,
-    this.resourceId,
   });
 
-  // Legacy getters for backward compatibility
-  String get id => resourceId ?? url ?? title;
-  String get estimatedTime => '15 min';
+  // Derived helpers.
+  String get id => url;
   String get level => difficulty;
+  /// Estimated read/watch time based on resource type.
+  String get estimatedTime {
+    return switch (type.toLowerCase()) {
+      'video' => '~10 min',
+      'article' => '~5 min',
+      'worksheet' => '~15 min',
+      _ => '~10 min',
+    };
+  }
 
   factory ResourceRecommendationModel.fromJson(Map<String, dynamic> json) {
-    final rawUrl = json['url']?.toString().trim();
-    final rawId =
-        (json['id'] ?? json['resource_id'])?.toString().trim();
     return ResourceRecommendationModel(
       type: json['type'] as String,
       title: json['title'] as String,
-      url: (rawUrl == null || rawUrl.isEmpty) ? null : rawUrl,
+      url: json['url'] as String,
       difficulty: json['difficulty'] as String,
       description: json['description'] as String?,
-      resourceId: (rawId == null || rawId.isEmpty) ? null : rawId,
     );
   }
 
@@ -156,7 +160,6 @@ class ResourceRecommendationModel {
     'url': url,
     'difficulty': difficulty,
     'description': description,
-    'id': resourceId,
   };
 }
 

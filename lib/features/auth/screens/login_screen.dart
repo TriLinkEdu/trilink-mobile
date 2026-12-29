@@ -122,14 +122,15 @@ class _LoginScreenState extends State<LoginScreen>
                       width: 88,
                       height: 88,
                       decoration: BoxDecoration(
-                        gradient: AppGradients.primaryHero,
                         borderRadius: BorderRadius.circular(AppRadius.xl),
-                        boxShadow: AppShadows.glow(AppColors.primary),
+                        boxShadow: AppShadows.glow(AppColors.primary.withOpacity(0.3)),
                       ),
-                      child: const Icon(
-                        Icons.school_rounded,
-                        color: Colors.white,
-                        size: 44,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.xl),
+                        child: Image.asset(
+                          'assets/images/logo.png',
+                          fit: BoxFit.cover,
+                        ),
                       ),
                     ),
                   ),
@@ -151,18 +152,7 @@ class _LoginScreenState extends State<LoginScreen>
                   _buildEmail(theme),
                   AppSpacing.gapMd,
                   _buildPassword(theme),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const ForgotPasswordScreen(),
-                        ),
-                      ),
-                      child: const Text('Forgot password?'),
-                    ),
-                  ),
-                  AppSpacing.gapXs,
+                  AppSpacing.gapMd,
                   SizedBox(
                     width: double.infinity,
                     height: 52,
@@ -176,6 +166,15 @@ class _LoginScreenState extends State<LoginScreen>
                             )
                           : const Text('LOG IN'),
                     ),
+                  ),
+                  AppSpacing.gapLg,
+                  TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ForgotPasswordScreen(),
+                      ),
+                    ),
+                    child: const Text('Forgot password?'),
                   ),
                 ],
               ),

@@ -18,7 +18,6 @@ import '../../features/student/settings/screens/student_settings_screen.dart';
 import '../../features/student/ai_assistant/screens/ai_assistant_screen.dart';
 import '../../features/student/ai_assistant/screens/learning_path_screen.dart';
 import '../../features/student/ai_assistant/screens/resource_recommendation_screen.dart';
-import '../../features/student/ai_assistant/models/ai_assistant_models.dart';
 import '../../features/student/ai_assistant/screens/evaluate_me_screen.dart';
 import '../../features/student/gamification/screens/gamification_screen.dart';
 import '../../features/student/gamification/screens/leaderboard_screen.dart';
@@ -40,6 +39,7 @@ import '../../features/student/analytics/screens/student_action_plan_screen.dart
 import '../../features/student/analytics/screens/student_performance_trends_screen.dart';
 import '../../features/student/analytics/screens/student_attendance_insights_screen.dart';
 import '../../features/student/textbooks/screens/textbooks_screen.dart';
+import '../../features/student/analytics/screens/student_yearly_planner_screen.dart';
 
 /// Handles all student sub-page routing within the nested shell navigator.
 /// This keeps the bottom nav visible for every student screen.
@@ -84,6 +84,8 @@ class StudentShellRoutes {
           ChatConversationScreen(
             conversationId: safeArgs['conversationId']?.toString() ?? '',
             title: safeArgs['title']?.toString() ?? 'Chat',
+            isGroup: safeArgs['isGroup'] == true,
+            avatarPath: safeArgs['avatarPath']?.toString(),
           ),
           settings,
         );
@@ -105,18 +107,7 @@ class StudentShellRoutes {
       case RouteNames.studentAiAssistant:
         return _page(const AiAssistantScreen(), settings);
       case RouteNames.studentLearningPath:
-        final focusTopicId = safeArgs['focusTopicId']?.toString();
-        final rawItems = safeArgs['items'];
-        final seededItems = rawItems is List
-            ? rawItems.whereType<LearningPathItemModel>().toList()
-            : null;
-        return _page(
-          LearningPathScreen(
-            items: seededItems,
-            focusTopicId: focusTopicId,
-          ),
-          settings,
-        );
+        return _page(const LearningPathScreen(), settings);
       case RouteNames.studentResourceRecommendation:
         return _page(const ResourceRecommendationScreen(), settings);
       case RouteNames.studentEvaluateMe:
@@ -187,6 +178,8 @@ class StudentShellRoutes {
         return _page(const StudentSyncStatusScreen(), settings);
       case RouteNames.studentWeeklySnapshot:
         return _page(const StudentWeeklySnapshotScreen(), settings);
+      case RouteNames.studentYearlyPlanner:
+        return _page(const StudentYearlyPlannerScreen(), settings);
       case RouteNames.studentActionPlan:
         return _page(const StudentActionPlanScreen(), settings);
       case RouteNames.studentGoals:

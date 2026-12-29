@@ -1,19 +1,25 @@
 import 'package:flutter/foundation.dart';
 
-enum ApiEnvironment { local, production }
+enum ApiEnvironment { local, production, production2, production3 }
 
 class ApiConstants {
   ApiConstants._();
 
   static ApiEnvironment get environment {
-    const fromDefine = String.fromEnvironment('API_ENV', defaultValue: '');
-    if (fromDefine.toLowerCase() == 'production') {
-      return ApiEnvironment.production;
+    // API environment is selected at build time using:
+    // --dart-define=API_ENV=production
+    const env = String.fromEnvironment('API_ENV', defaultValue: '');
+    if (env.isEmpty && kReleaseMode) return ApiEnvironment.production;
+    switch (env.toLowerCase()) {
+      case 'production':
+        return ApiEnvironment.production;
+      case 'production3':
+        return ApiEnvironment.production3;
+      case 'production2':
+        return ApiEnvironment.production2;
+      default:
+        return ApiEnvironment.local;
     }
-    if (fromDefine.toLowerCase() == 'local') {
-      return ApiEnvironment.local;
-    }
-    return kReleaseMode ? ApiEnvironment.production : ApiEnvironment.local;
   }
 
   // Single switch point for data source mode.
@@ -32,7 +38,11 @@ class ApiConstants {
 
     if (kIsWeb) return 'http://localhost:4000/api';
     if (defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:4000/api';
+      // 10.0.2.2 only works on the Android EMULATOR.
+      // On a PHYSICAL device, use the LAN IP of the dev machine.
+      // Override at build time:  --dart-define=API_LOCAL_HOST=<your-LAN-IP>
+      // Default fallback for physical devices on the 192.168.100.x subnet:
+      return 'http://192.168.100.102:4000/api';
     }
     return 'http://localhost:4000/api';
   }
@@ -41,6 +51,12 @@ class ApiConstants {
       'https://trilink-backend-ms68.onrender.com/api';
   static const String productionDocsUrl =
       'https://trilink-backend-ms68.onrender.com/api-docs';
+  static const String production2BaseUrl =
+      'https://trilink-backend-442323680557.us-central1.run.app/api';
+  static const String production2DocsUrl =
+      'https://trilink-backend-442323680557.us-central1.run.app/api-docs';
+  static const String production3BaseUrl = 'https://api.trilink.live/api';
+  static const String production3DocsUrl = 'https://api.trilink.live/api-docs';
 
   // Optional override for special cases:
   // --dart-define=API_BASE_URL=...
@@ -51,30 +67,38 @@ class ApiConstants {
     );
     if (overrideUrl.isNotEmpty) return overrideUrl;
 
-    return environment == ApiEnvironment.production
-        ? productionBaseUrl
-        : localBaseUrl;
+    switch (environment) {
+      case ApiEnvironment.production:
+        return productionBaseUrl;
+      case ApiEnvironment.production3:
+        return production3BaseUrl;
+      case ApiEnvironment.production2:
+        return production2BaseUrl;
+      case ApiEnvironment.local:
+        return localBaseUrl;
+    }
+  }
+
+  static String get docsUrl {
+    switch (environment) {
+      case ApiEnvironment.production:
+        return productionDocsUrl;
+      case ApiEnvironment.production3:
+        return production3DocsUrl;
+      case ApiEnvironment.production2:
+        return production2DocsUrl;
+      case ApiEnvironment.local:
+        return '$localBaseUrl/api-docs';
+    }
   }
 
   // Base URL without /api suffix for file downloads
   static String get fileBaseUrl {
-    const overrideUrl = String.fromEnvironment(
-      'API_BASE_URL',
-      defaultValue: '',
-    );
-    if (overrideUrl.isNotEmpty) {
-      // Remove /api suffix if present
-      return overrideUrl.endsWith('/api')
-          ? overrideUrl.substring(0, overrideUrl.length - 4)
-          : overrideUrl;
-    }
-
-    if (environment == ApiEnvironment.production) {
-      return 'https://trilink-backend-ms68.onrender.com';
-    }
-    return localBaseUrl.endsWith('/api')
-        ? localBaseUrl.substring(0, localBaseUrl.length - 4)
-        : localBaseUrl;
+    // Return the canonical API base URL (includes '/api').
+    // Many call-sites build download URLs like
+    //   '${ApiConstants.fileBaseUrl}/files/<id>/download'
+    // which expect the '/api' prefix to be present.
+    return baseUrl;
   }
 
   // Auth
@@ -93,14 +117,14 @@ class ApiConstants {
   static const String dashboardStudent = '/dashboard/student';
   static String childSummary(String studentId) =>
       '/dashboard/children/$studentId/summary';
+  static String childDashboard(String studentId) =>
+      '/dashboard/children/$studentId';
 
   // Academic years
   static const String activeAcademicYear = '/academic-years/active';
 
   // Class offerings
   static const String classOfferingsMine = '/class-offerings/mine';
-  static String classRoster(String id) => '/enrollments/class/$id/students';
-  static String academicYearTerms(String id) => '/academic-years/$id/terms';
   static String classOffering(String id) => '/class-offerings/$id';
 
   // Attendance
@@ -109,11 +133,14 @@ class ApiConstants {
       '/attendance-sessions/$sessionId/marks';
   static String attendanceStudentReport(String studentId) =>
       '/reports/attendance/student/$studentId';
+  static String attendanceStudentByDay(String studentId, String date) =>
+      '/reports/attendance/student/$studentId/by-day?date=$date';
   static String attendanceClassReport(String classOfferingId) =>
       '/reports/attendance/class/$classOfferingId';
 
   // Calendar
   static const String calendarEvents = '/calendar-events';
+  static String calendarEvent(String id) => '/calendar-events/$id';
 
   // Announcements
   static const String announcements = '/announcements';
@@ -132,14 +159,12 @@ class ApiConstants {
   static const String questions = '/questions';
 
   // Assignments
-  static const String assignmentsMe = '/assignments/me';
+  static String studentAssignments(String studentId) =>
+      '/assignments/student/$studentId';
   static String assignmentById(String id) => '/assignments/$id';
-  static String assignmentSubmission(String id) =>
-      '/assignments/$id/submissions';
+  static String assignmentSubmit(String id) => '/assignments/$id/submit';
 
   // Attempts
-  static String examStudents(String id) => '/exams/$id/students';
-  static String attemptControl(String id) => '/attempts/$id/control';
   static String attemptGrade(String id) => '/attempts/$id/grade';
   static String attemptRelease(String id) => '/attempts/$id/release';
   static String attemptForGrader(String id) => '/attempts/$id/for-grader';
@@ -153,14 +178,25 @@ class ApiConstants {
   static String notificationUnread(String id) => '/notifications/$id/unread';
   static const String notificationsReadAll = '/notifications/read-all';
 
+  // Users - blocking and presence
+  static const String usersBlocked = '/users/blocked';
+  static String blockUser(String userId) => '/users/$userId/block';
+  static const String usersPresence = '/users/presence';
+
   // Chat
   static const String chatWsInfo = '/chat/ws-info';
+  static const String chatUpload = '/chat/upload';
   static const String conversations = '/conversations';
+  static String conversationMembers(String id) => '/conversations/$id/members';
+  static String conversationMedia(String id) => '/conversations/$id/media';
+  static const String conversationsInitiate = '/conversations/initiate';
   static String conversation(String id) => '/conversations/$id';
   static String conversationMessages(String id) =>
       '/conversations/$id/messages';
   static String messageReadReceipts(String id) => '/messages/$id/read-receipts';
   static const String usersSearch = '/users/search';
+  static String chatInteractionProfile(String userId) =>
+      '/users/$userId/interaction-profile';
 
   // Settings
   static const String userSettings = '/me/settings';
@@ -169,9 +205,15 @@ class ApiConstants {
   static const String studentSyncTrigger = '/sync/student/trigger';
   static const String integrationsSyncHints = '/integrations/sync-hints';
 
+  // Files
+  static const String filesUpload = '/files/upload';
+  static String fileDownload(String id) => '/api/files/$id/download';
+
   // Feedback
   static const String feedback = '/feedback';
   static const String feedbackMe = '/feedback/me';
+  static const String feedbackMine = '/feedback/mine';
+  static const String feedbackForTeacher = '/feedback/for-teacher';
 
   // Reports
   static String studentPerformance(String studentId) =>
@@ -180,10 +222,13 @@ class ApiConstants {
       '/reports/students/$studentId/compare';
   static String studentMastery(String studentId) =>
       '/reports/students/$studentId/mastery';
+  static String studentReport(String studentId) =>
+      '/reports/students/$studentId/report';
+  static String studentTeachers(String studentId) =>
+      '/reports/students/$studentId/teachers';
   static const String parentWeeklySummary = '/reports/parent/weekly-summary';
 
   // Files
-  static const String filesUpload = '/files/upload';
   static String file(String id) => '/files/$id';
   static String fileAccess(String id) => '/files/$id/access';
 
@@ -192,6 +237,12 @@ class ApiConstants {
   static const String gamificationMyBadges = '/gamification/me/badges';
   static const String gamificationMyPoints = '/gamification/me/badge-points';
   static const String gamificationMyProgress = '/gamification/me/progress';
+  static const String gamificationMyStreak = '/gamification/me/streak';
+  static const String gamificationAchievements = '/gamification/achievements';
+  static const String gamificationMyAchievements =
+      '/gamification/my-achievements';
+  static const String gamificationMyAchievementsProgress =
+      '/gamification/my-achievements/progress';
   static const String gamificationMissions = '/gamification/me/missions';
   static String gamificationMissionComplete(String missionId) =>
       '/gamification/me/missions/$missionId/complete';
@@ -201,6 +252,8 @@ class ApiConstants {
   static String gamificationQuizById(String id) => '/gamification/quizzes/$id';
   static String gamificationQuizSubmit(String id) =>
       '/gamification/quizzes/$id/submit';
+  static const String gamificationLeaderboardXp =
+      '/gamification/leaderboard/xp';
   static const String gamificationLeaderboard =
       '/gamification/leaderboard/exam-average';
   static const String gamificationStreakLeaderboard =
@@ -211,6 +264,8 @@ class ApiConstants {
   // Student profiles
   static const String myProfile = '/student-profiles/me';
   static String studentProfile(String userId) => '/student-profiles/$userId';
+  static String studentDetail(String userId) =>
+      '/student-profiles/$userId/detail';
 
   // AI
   static String aiRecommendations(String studentId) =>
@@ -249,8 +304,14 @@ class ApiConstants {
       '/ai/content/next-question/$studentId/$topicId';
   static String aiWeeklySummary(String studentId) =>
       '/ai/analytics/student/$studentId/weekly-summary';
+  static String aiEngagement(String studentId) =>
+      '/ai/analytics/engagement/$studentId';
   static String aiEvaluate(String studentId) =>
       '/ai/students/$studentId/evaluate';
+  static String aiAtRiskStudents(String subjectId) =>
+      '/ai/analytics/subject/$subjectId/at-risk';
+  static String aiClassPerformance(String subjectId) =>
+      '/ai/analytics/subject/$subjectId/class-performance';
 
   // ═══════════════════════════════════════════════════════
   // ─── PARENT-SPECIFIC ENDPOINTS ─────────────────────────
@@ -266,7 +327,28 @@ class ApiConstants {
   static const String myGoals = '/goals/me';
   static String goalById(String goalId) => '/goals/$goalId';
 
-  // Student reports
-  static String studentReport(String studentId) =>
-      '/reports/students/$studentId/report';
+  // Enrollments (teacher)
+  static const String enrollments = '/enrollments';
+  static String classStudents(String classOfferingId) =>
+      '/enrollments/class/$classOfferingId/students';
+  static const String mySubjects = '/enrollments/mine/subjects';
+  static String childSubjects(String studentId) =>
+      '/enrollments/children/$studentId/subjects';
+
+  // Grades by Subject
+  static String gradesBySubject(String studentId, String subjectId) =>
+      '/grades/student/$studentId/by-subject/$subjectId';
+
+  // Attendance by Subject
+  static String attendanceBySubject(String studentId, String subjectId) =>
+      '/reports/attendance/student/$studentId/by-subject/$subjectId';
+
+  // Chat - Parent reads child's history
+  static String childConversations(String studentId) =>
+      '/chat/children/$studentId/conversations';
+  static String childConversationMessages(String studentId, String convId) =>
+      '/chat/children/$studentId/conversations/$convId/messages';
+  // Parent-students relations (teacher -> fetch parents of a student)
+  static String parentsForStudent(String studentId) =>
+      '/parent-students/student/$studentId/parents';
 }

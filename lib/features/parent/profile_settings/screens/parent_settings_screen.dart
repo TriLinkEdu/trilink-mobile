@@ -7,7 +7,14 @@ import '../../../../features/auth/services/auth_service.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
 class ParentSettingsScreen extends StatefulWidget {
-  const ParentSettingsScreen({super.key});
+  final bool isTabView;
+  final VoidCallback? onBackToHome;
+
+  const ParentSettingsScreen({
+    super.key,
+    this.isTabView = false,
+    this.onBackToHome,
+  });
 
   @override
   State<ParentSettingsScreen> createState() => _ParentSettingsScreenState();
@@ -16,7 +23,6 @@ class ParentSettingsScreen extends StatefulWidget {
 class _ParentSettingsScreenState extends State<ParentSettingsScreen> {
   bool _pushNotifications = true;
   bool _darkMode = ThemeNotifier.instance.isDark;
-  bool _soundEffects = false;
 
   String _textSize = ThemeNotifier.instance.textScaleLabel;
   String _fontFamily = ThemeNotifier.instance.fontFamily;
@@ -44,8 +50,6 @@ class _ParentSettingsScreenState extends State<ParentSettingsScreen> {
         return RoleThemeFlavor.parent;
     }
   }
-
-  bool get _showSoundEffects => _role != 'teacher';
 
   @override
   void initState() {
@@ -166,6 +170,16 @@ class _ParentSettingsScreenState extends State<ParentSettingsScreen> {
     ).pushNamedAndRemoveUntil(RouteNames.login, (_) => false);
   }
 
+  void _handleBack() {
+    if (widget.isTabView) {
+      widget.onBackToHome?.call();
+      return;
+    }
+    if (Navigator.of(context).canPop()) {
+      Navigator.pop(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -179,6 +193,12 @@ class _ParentSettingsScreenState extends State<ParentSettingsScreen> {
         title: const Text('Settings'),
         centerTitle: true,
         automaticallyImplyLeading: false,
+        leading: widget.isTabView || Navigator.of(context).canPop()
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+                onPressed: _handleBack,
+              )
+            : null,
       ),
       body: RolePageBackground(
         flavor: _roleFlavor,
@@ -235,17 +255,6 @@ class _ParentSettingsScreenState extends State<ParentSettingsScreen> {
                   valueText: _fontFamily,
                   onTap: _showFontFamilyPicker,
                 ),
-                if (_showSoundEffects) ...[
-                  Divider(height: 1, color: dividerColor),
-                  _AdaptiveToggleTile(
-                    icon: Icons.graphic_eq_outlined,
-                    title: 'Sound Effects',
-                    value: _soundEffects,
-                    onChanged: (value) {
-                      setState(() => _soundEffects = value);
-                    },
-                  ),
-                ],
               ],
             ),
             AppSpacing.gapLg,

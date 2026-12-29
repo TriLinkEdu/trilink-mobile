@@ -5,34 +5,37 @@ class MockStudentAiAssistantRepository implements StudentAiAssistantRepository {
   static const Duration _latency = Duration(milliseconds: 320);
 
   @override
-  Future<AiChatMessage> getAiReply(String message) async {
+  Future<AiChatMessage> getAiResponse(String message) async {
     await Future<void>.delayed(const Duration(milliseconds: 800));
     final lower = message.toLowerCase();
 
-    String text;
+    String responseText;
     if (lower.contains('grade') || lower.contains('score')) {
-      text = 'Based on your recent performance, I recommend focusing on '
+      responseText = 'Based on your recent performance, I recommend focusing on '
           'spaced repetition for weak topics. Try reviewing your lowest-scoring '
           'areas 15 minutes daily   consistency beats cramming every time!';
     } else if (lower.contains('assignment') || lower.contains('homework')) {
-      text = 'Great question! Break your assignment into smaller chunks and '
+      responseText = 'Great question! Break your assignment into smaller chunks and '
           'tackle the hardest part first when your energy is highest. Set a '
           'timer for 25-minute focused sessions with 5-minute breaks.';
     } else if (lower.contains('exam') || lower.contains('test')) {
-      text = 'Exam prep tip: Start with a practice test to identify gaps, '
+      responseText = 'Exam prep tip: Start with a practice test to identify gaps, '
           'then focus your study on those areas. Mix in active recall   '
           'close your notes and try to explain concepts out loud.';
     } else {
-      text = 'I\'m here to help with your studies! You can ask me about your '
+      responseText = 'I\'m here to help with your studies! You can ask me about your '
           'grades, assignments, exam preparation, or any topic you\'re '
           'working on. What would you like to explore?';
     }
 
-    return AiChatMessage(text: text, isUser: false, timestamp: DateTime.now());
+    return AiChatMessage(
+      text: responseText,
+      isUser: false,
+      timestamp: DateTime.now(),
+      sources: null,
+      isError: false,
+    );
   }
-
-  @override
-  Future<List<AiChatMessage>> getChatHistory({int limit = 20}) async => const [];
 
   @override
   Future<AiAssistantData> fetchAssistantData() async {
@@ -107,4 +110,31 @@ class MockStudentAiAssistantRepository implements StudentAiAssistantRepository {
       ],
     );
   }
+
+  @override
+  Future<List<AiChatMessage>> fetchChatHistory({int limit = 20}) async {
+    await Future<void>.delayed(_latency);
+
+    return [
+      AiChatMessage(
+        text: 'Hi! I\'m your AI study assistant. How can I help you today?',
+        isUser: false,
+        timestamp: DateTime.now().subtract(const Duration(minutes: 10)),
+      ),
+      AiChatMessage(
+        text: 'Can you help me understand Newton\'s laws?',
+        isUser: true,
+        timestamp: DateTime.now().subtract(const Duration(minutes: 9)),
+      ),
+      AiChatMessage(
+        text:
+            'Of course! Newton\'s laws describe how objects move and interact. '
+            'The first law states that an object at rest stays at rest unless acted upon by a force. '
+            'Would you like me to go deeper into the first law or move to the second law?',
+        isUser: false,
+        timestamp: DateTime.now().subtract(const Duration(minutes: 8)),
+      ),
+    ];
+  }
 }
+

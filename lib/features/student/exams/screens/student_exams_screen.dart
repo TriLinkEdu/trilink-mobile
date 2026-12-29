@@ -30,8 +30,33 @@ class StudentExamsScreen extends StatelessWidget {
   }
 }
 
-class _StudentExamsView extends StatelessWidget {
+class _StudentExamsView extends StatefulWidget {
   const _StudentExamsView();
+
+  @override
+  State<_StudentExamsView> createState() => _StudentExamsViewState();
+}
+
+class _StudentExamsViewState extends State<_StudentExamsView> {
+  int _selectedFilter = 0;
+  final List<String> _filters = ['All', 'Upcoming', 'Active', 'Completed'];
+
+  List<ExamModel> _filteredExams(List<ExamModel> exams) {
+    if (_selectedFilter == 0) return exams;
+    final selectedFilter = _filters[_selectedFilter];
+    return exams.where((e) {
+      switch (selectedFilter) {
+        case 'Upcoming':
+          return e.lifecycleState == ExamLifecycleState.published;
+        case 'Active':
+          return e.lifecycleState == ExamLifecycleState.active;
+        case 'Completed':
+          return e.lifecycleState == ExamLifecycleState.completed;
+        default:
+          return true;
+      }
+    }).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +69,40 @@ class _StudentExamsView extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(title: const Text('Exams')),
           body: StudentPageBackground(
-            child: loading
+            child: Column(
+              children: [
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Row(
+                    children: List.generate(_filters.length, (index) {
+                      final isSelected = _selectedFilter == index;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilterChip(
+                          label: Text(_filters[index]),
+                          selected: isSelected,
+                          onSelected: (selected) {
+                            setState(() {
+                              _selectedFilter = index;
+                            });
+                          },
+                          selectedColor: AppColors.primary.withAlpha(22),
+                          checkmarkColor: AppColors.primary,
+                          labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: isSelected ? AppColors.primary : null,
+                            fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                          ),
+                          side: BorderSide(
+                            color: isSelected ? AppColors.primary : AppColors.outline,
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+                Expanded(
+                  child: loading
                 ? const Padding(
                     padding: EdgeInsets.all(16),
                     child: ShimmerList(itemHeight: 120),
@@ -81,12 +139,40 @@ class _StudentExamsView extends StatelessWidget {
                                   constraints: BoxConstraints(
                                     minHeight: constraints.maxHeight,
                                   ),
-                                  child: const EmptyStateWidget(
+                                  child: EmptyStateWidget(
                                     illustration: GraduationCapIllustration(),
                                     icon: Icons.quiz_rounded,
                                     title: 'No exams available',
                                     subtitle:
                                         'Scheduled exams will appear here.',
+                                    actionLabel: 'Refresh',
+                                    onAction: () => context.read<ExamListCubit>().loadExams(),
+                                  ),
+                                ),
+                              );
+                            },
+                          )
+                        : _filteredExams(state.exams).isEmpty
+                        ? LayoutBuilder(
+                            builder: (context, constraints) {
+                              return SingleChildScrollView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: constraints.maxHeight,
+                                  ),
+                                  child: EmptyStateWidget(
+                                    illustration: GraduationCapIllustration(),
+                                    icon: Icons.quiz_rounded,
+                                    title: 'No ${_filters[_selectedFilter].toLowerCase()} exams',
+                                    subtitle:
+                                        'No exams match the selected filter.',
+                                    actionLabel: 'Clear Filter',
+                                    onAction: () {
+                                      setState(() {
+                                        _selectedFilter = 0;
+                                      });
+                                    },
                                   ),
                                 ),
                               );
@@ -95,23 +181,25 @@ class _StudentExamsView extends StatelessWidget {
                         : ListView.separated(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: const EdgeInsets.all(16),
-                            itemCount: state.exams.length,
+                            itemCount: _filteredExams(state.exams).length,
                             separatorBuilder: (_, _) => AppSpacing.gapMd,
                             itemBuilder: (context, index) {
                               return StaggeredFadeSlide(
                                 index: index,
-                                child: _ExamCard(exam: state.exams[index]),
+                                child: _ExamCard(exam: _filteredExams(state.exams)[index]),
                               );
                             },
                           ),
+                        ),
+                      ),
+                    ],
                   ),
-          ),
-        );
+                ),
+              );
       },
-    );
+      );
+    }
   }
-}
-
 // ── Exam Card ──
 
 class _ExamCard extends StatelessWidget {
@@ -295,19 +383,25 @@ class _ExamCard extends StatelessWidget {
               AppSpacing.gapMd,
               Row(
                 children: [
-                  _InfoTag(
-                    icon: Icons.access_time_rounded,
-                    label: '${exam.durationMinutes} min',
+                  Flexible(
+                    child: _InfoTag(
+                      icon: Icons.access_time_rounded,
+                      label: '${exam.durationMinutes} min',
+                    ),
                   ),
                   AppSpacing.hGapMd,
-                  _InfoTag(
-                    icon: Icons.help_outline_rounded,
-                    label: '${exam.questions.length} questions',
+                  Flexible(
+                    child: _InfoTag(
+                      icon: Icons.help_outline_rounded,
+                      label: '${exam.questions.length} questions',
+                    ),
                   ),
                   AppSpacing.hGapMd,
-                  _InfoTag(
-                    icon: Icons.calendar_today_rounded,
-                    label: _formatDate(exam.scheduledAt),
+                  Flexible(
+                    child: _InfoTag(
+                      icon: Icons.calendar_today_rounded,
+                      label: _formatDate(exam.scheduledAt),
+                    ),
                   ),
                 ],
               ),

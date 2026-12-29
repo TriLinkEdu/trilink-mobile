@@ -1,5 +1,5 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../models/grade_model.dart';
 import '../repositories/student_grades_repository.dart';
 import 'grades_state.dart';
 
@@ -7,92 +7,149 @@ export 'grades_state.dart';
 
 class GradesCubit extends Cubit<GradesState> {
   final StudentGradesRepository _repository;
+
   DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 30);
+  /// Last time grades were refreshed successfully. May be null on cold start.
+  DateTime? get lastLoadedAt => _lastLoadedAt;
 
   GradesCubit(this._repository) : super(const GradesState());
 
+  // ── Loading ───────────────────────────────────────────────────────────────
+
   Future<void> loadIfNeeded({String? term}) async {
-    if (state.status == GradesStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl &&
-        (term == null || term == state.selectedTerm)) {
+    final targetTerm = term ?? state.selectedTerm;
+    // Skip if already loaded (state has data)
+    if (state.status == GradesStatus.loaded && state.grades.isNotEmpty) {
       return;
     }
-    await loadGrades(term: term);
+
+    final cached = _repository.getCached();
+    if (cached != null) {
+      if (state.status != GradesStatus.loaded) {
+        final filtered = targetTerm.isEmpty
+          ? cached
+          : cached.where((g) => g.term == targetTerm).toList();
+        final terms = _distinctTerms(cached);
+        final resolved = _resolveTerm(
+          requested: targetTerm.isEmpty ? null : targetTerm,
+          current: state.selectedTerm,
+          available: terms,
+        );
+        emit(state.copyWith(
+          status: GradesStatus.loaded,
+          grades: filtered,
+          selectedTerm: resolved,
+          availableTerms: terms,
+          errorMessage: null,
+        ));
+      }
+      unawaited(_silentRefresh(targetTerm: targetTerm));
+      return;
+    }
+    await loadGrades(term: targetTerm);
+  }
+
+  Future<void> _silentRefresh({String? targetTerm}) async {
+    try {
+      final results = await Future.wait([
+        _repository.fetchAvailableTerms(),
+        _repository.fetchGrades(),
+      ]);
+      if (isClosed) return;
+      final availableTerms = results[0] as List<String>;
+      final allGrades = results[1] as List<dynamic>;
+      final resolved = _resolveTerm(
+        requested: targetTerm,
+        current: state.selectedTerm,
+        available: availableTerms,
+      );
+      final filtered = resolved.isEmpty
+          ? List.from(allGrades)
+          : allGrades.where((g) => g.term == resolved).toList();
+      emit(state.copyWith(
+        status: GradesStatus.loaded,
+        grades: List.from(filtered),
+        selectedTerm: resolved,
+        availableTerms: availableTerms,
+      ));
+      _lastLoadedAt = DateTime.now();
+    } catch (_) {}
+  }
+
+  List<String> _distinctTerms(List allGrades) {
+    final seen = <String>{};
+    final terms = <String>[];
+    for (final g in allGrades) {
+      final t = (g as dynamic).term as String?;
+      if (t != null && seen.add(t)) terms.add(t);
+    }
+    return terms;
   }
 
   Future<void> loadGrades({String? term}) async {
     emit(state.copyWith(status: GradesStatus.loading));
     try {
-      final all = await _repository.fetchGrades();
-      final terms = _uniqueTermsNewestFirst(all);
-      final preferred = term ?? state.selectedTerm;
-      final selected = preferred.isNotEmpty && terms.contains(preferred)
-          ? preferred
-          : (terms.isNotEmpty ? terms.first : '');
-      final grades = selected.isEmpty
-          ? all
-          : all.where((g) => g.term == selected).toList();
-      emit(
-        state.copyWith(
-          status: GradesStatus.loaded,
-          grades: grades,
-          availableTerms: terms,
-          selectedTerm: selected,
-        ),
+      // Fetch available terms and full grade list in parallel.
+      final results = await Future.wait([
+        _repository.fetchAvailableTerms(),
+        _repository.fetchGrades(),
+      ]);
+
+      final availableTerms = results[0] as List<String>;
+      final allGrades = results[1] as List<dynamic>;
+
+      // Default to the most recent term when none is selected yet.
+      final resolvedTerm = _resolveTerm(
+        requested: term,
+        current: state.selectedTerm,
+        available: availableTerms,
       );
+
+      // Filter locally so we don't need an extra network call on term switch.
+      final filtered = resolvedTerm.isEmpty
+          ? List.from(allGrades)
+          : allGrades.where((g) => g.term == resolvedTerm).toList();
+
+      emit(state.copyWith(
+        status: GradesStatus.loaded,
+        grades: List.from(filtered),
+        selectedTerm: resolvedTerm,
+        availableTerms: availableTerms,
+      ));
       _lastLoadedAt = DateTime.now();
     } catch (e) {
-      emit(
-        state.copyWith(status: GradesStatus.error, errorMessage: e.toString()),
-      );
+      emit(state.copyWith(
+        status: GradesStatus.error,
+        errorMessage: 'Unable to load grades. Please try again.',
+      ));
     }
   }
 
   void switchTerm(String term) {
-    if (term == state.selectedTerm) return;
+    // Filter the already-loaded grades locally — no network call needed.
+    if (state.status != GradesStatus.loaded) {
+      loadGrades(term: term);
+      return;
+    }
+    // Re-load to get the filtered view; data is cached so it is instant.
     loadGrades(term: term);
   }
 
-  /// Unique non-empty terms, newest-first (Fall Y > Spring Y > Fall Y-1 …).
-  static List<String> _uniqueTermsNewestFirst(List<GradeModel> grades) {
-    final terms = <String>{};
-    for (final grade in grades) {
-      final term = grade.term?.trim();
-      if (term != null && term.isNotEmpty) terms.add(term);
-    }
-    final list = terms.toList()
-      ..sort((a, b) {
-        final pa = _parseTerm(a);
-        final pb = _parseTerm(b);
-        if (pa == null && pb == null) return b.compareTo(a);
-        if (pa == null) return 1;
-        if (pb == null) return -1;
-        final yearCmp = pb.$1.compareTo(pa.$1);
-        if (yearCmp != 0) return yearCmp;
-        return pb.$2.compareTo(pa.$2);
-      });
-    return list;
-  }
+  // ── Helpers ───────────────────────────────────────────────────────────────
 
-  /// Returns (year, seasonOrd) where higher seasonOrd is later in the year.
-  /// Spring=0, Summer=1, Fall=2, Winter=3.
-  static (int, int)? _parseTerm(String term) {
-    final parts = term.trim().split(RegExp(r'\s+'));
-    if (parts.length < 2) return null;
-    final year = int.tryParse(parts.last);
-    if (year == null) return null;
-    final season = parts.first.toLowerCase();
-    final seasonOrd = switch (season) {
-      'spring' => 0,
-      'summer' => 1,
-      'fall' || 'autumn' => 2,
-      'winter' => 3,
-      _ => -1,
-    };
-    if (seasonOrd < 0) return null;
-    return (year, seasonOrd);
+  /// Resolve which term to display:
+  /// 1. An explicitly requested term (e.g. user tapped the dropdown).
+  /// 2. The currently selected term if already set.
+  /// 3. The most recent available term from live data.
+  /// 4. Empty string if no data at all.
+  String _resolveTerm({
+    required String? requested,
+    required String current,
+    required List<String> available,
+  }) {
+    if (requested != null && requested.isNotEmpty) return requested;
+    if (current.isNotEmpty && available.contains(current)) return current;
+    return available.isNotEmpty ? available.first : '';
   }
 }

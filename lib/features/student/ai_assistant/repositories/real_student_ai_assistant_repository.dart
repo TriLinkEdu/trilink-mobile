@@ -1,35 +1,25 @@
 import '../../../../core/network/api_client.dart';
 import '../../../../core/constants/api_constants.dart';
-import '../../../../core/services/storage_service.dart';
+import '../../../../core/services/local_cache_service.dart';
 import '../models/ai_assistant_models.dart';
 import 'student_ai_assistant_repository.dart';
 
 class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
   final ApiClient _api;
-  final StorageService _storage;
+  final String Function() _getStudentId;
+  final LocalCacheService _cacheService;
 
   RealStudentAiAssistantRepository({
     ApiClient? apiClient,
-    required StorageService storage,
+    required String Function() getStudentId,
+    required LocalCacheService cacheService,
   })  : _api = apiClient ?? ApiClient(),
-        _storage = storage;
-
-  // Resolve identity at call time (not construction). This repo is a lazy
-  // singleton, so a captured id would go stale after logout/login and post the
-  // previous user's id.
-  String get _studentId => _storage.currentUserId;
-
-  /// The signed-in student's actual grade, parsed from the stored profile.
-  /// Falls back to 9 only when grade is missing/unparseable.
-  int get _gradeLevel {
-    final raw = (_storage.getUserSync()?['grade'] ?? '').toString();
-    final digits = RegExp(r'\d+').firstMatch(raw)?.group(0);
-    final parsed = digits == null ? null : int.tryParse(digits);
-    return (parsed != null && parsed >= 1 && parsed <= 12) ? parsed : 9;
-  }
+        _getStudentId = getStudentId,
+        _cacheService = cacheService;
 
   @override
   Future<AiAssistantData> fetchAssistantData() async {
+    final cached = _restoreCache();
     try {
       // Fetch all three in parallel
       final results = await Future.wait([
@@ -38,13 +28,15 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
         _fetchEvaluate(),
       ]);
 
-      return AiAssistantData(
+      final data = AiAssistantData(
         learningPath: results[0] as List<LearningPathItemModel>,
         resources: results[1] as List<ResourceRecommendationModel>,
         insights: results[2] as List<EvaluateInsightModel>,
       );
+      await _cacheService.write(_cacheKey, data.toJson());
+      return data;
     } catch (e) {
-      // Return empty data on error
+      if (cached != null) return cached;
       return const AiAssistantData(
         learningPath: [],
         resources: [],
@@ -54,46 +46,57 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
   }
 
   @override
-  Future<AiChatMessage> getAiReply(String message) async {
-    final response = await _api.post(
-      ApiConstants.aiChat,
-      data: {
-        'student_id': _studentId,
-        'message': message,
-        'grade_level': _gradeLevel,
-      },
-    );
+  Future<AiChatMessage> getAiResponse(String message) async {
+    try {
+      final response = await _api.post(
+        ApiConstants.aiChat,
+        data: {
+          'student_id': _getStudentId(),
+          'message': message,
+          'grade_level': 9,
+        },
+      );
 
-    final answer = response['answer'] as String?;
-    if (answer == null || answer.contains('not configured')) {
-      throw Exception('The AI assistant is unavailable right now.');
+      // Safety guard: if the offline sync queue interceptor resolves with a
+      // fake 202 instead of forwarding the real error, catch it here.
+      if (response['status'] == 'queued_offline') {
+        throw Exception('Network error: cannot reach the AI assistant right now.');
+      }
+
+      final answer = response['answer'] as String?;
+
+      // Check if it's an error message
+      if (answer != null && answer.contains('not configured')) {
+        throw Exception('AI service is not available. Please contact support.');
+      }
+
+      return AiChatMessage(
+        text: answer ?? 'Sorry, I could not generate a response.',
+        isUser: false,
+        timestamp: DateTime.now(),
+      );
+    } catch (e) {
+      if (e.toString().contains('not configured')) {
+        rethrow;
+      }
+      throw Exception('Failed to get AI response: ${e.toString()}');
     }
-
-    return AiChatMessage(
-      text: answer,
-      isUser: false,
-      timestamp: DateTime.now(),
-      sources: AiChatMessage.parseSources(response['sources']),
-    );
   }
 
   @override
-  Future<List<AiChatMessage>> getChatHistory({int limit = 20}) async {
+  Future<List<AiChatMessage>> fetchChatHistory({int limit = 20}) async {
     final response = await _api.get(
-      ApiConstants.aiChatHistory(_studentId),
+      ApiConstants.aiChatHistory(_getStudentId()),
       queryParameters: {'limit': limit.toString()},
     );
-
-    // Backend shape: { student_id, history: [ { role, content, timestamp } ] }
-    // ordered oldest-first.
-    final history = (response['history'] as List?) ?? const [];
-    return history.whereType<Map<String, dynamic>>().map((msg) {
+    
+    final messages = response['messages'] as List? ?? [];
+    return messages.map((m) {
+      final msg = m as Map<String, dynamic>;
       return AiChatMessage(
-        text: (msg['content'] ?? '').toString(),
+        text: msg['message'] as String,
         isUser: msg['role'] == 'user',
-        timestamp:
-            DateTime.tryParse((msg['timestamp'] ?? '').toString()) ??
-            DateTime.now(),
+        timestamp: DateTime.parse(msg['timestamp'] as String),
       );
     }).toList();
   }
@@ -101,7 +104,7 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
   Future<List<LearningPathItemModel>> _fetchLearningPath() async {
     try {
       final response = await _api.get(
-        ApiConstants.aiLearningPath(_studentId),
+        ApiConstants.aiLearningPath(_getStudentId()),
       );
       
       // Check if it's stub data
@@ -121,7 +124,7 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
   Future<List<ResourceRecommendationModel>> _fetchRecommendations() async {
     try {
       final response = await _api.get(
-        ApiConstants.aiRecommendations(_studentId),
+        ApiConstants.aiRecommendations(_getStudentId()),
         queryParameters: {'limit': '5'},
       );
       
@@ -142,7 +145,7 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
   Future<List<EvaluateInsightModel>> _fetchEvaluate() async {
     try {
       final response = await _api.get(
-        ApiConstants.aiEvaluate(_studentId),
+        ApiConstants.aiEvaluate(_getStudentId()),
       );
       
       // Convert backend response to insights
@@ -192,7 +195,7 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
     await _api.post(
       ApiConstants.aiMasteryUpdate,
       data: {
-        'student_id': _studentId,
+        'student_id': _getStudentId(),
         'topic_id': topicId,
         'is_correct': isCorrect,
       },
@@ -201,26 +204,36 @@ class RealStudentAiAssistantRepository implements StudentAiAssistantRepository {
 
   Future<Map<String, dynamic>> getMastery(String topicId) async {
     return await _api.get(
-      ApiConstants.aiMastery(_studentId, topicId),
+      ApiConstants.aiMastery(_getStudentId(), topicId),
     );
   }
 
   Future<List<Map<String, dynamic>>> getWeakTopics(String subjectId) async {
     final response = await _api.get(
-      ApiConstants.aiWeakTopics(_studentId, subjectId),
+      ApiConstants.aiWeakTopics(_getStudentId(), subjectId),
     );
     return (response['weak_topics'] as List).cast<Map<String, dynamic>>();
   }
 
   Future<Map<String, dynamic>> getNextQuestion(String topicId) async {
     return await _api.get(
-      ApiConstants.aiNextQuestion(_studentId, topicId),
+      ApiConstants.aiNextQuestion(_getStudentId(), topicId),
     );
   }
 
   Future<Map<String, dynamic>> getWeeklySummary() async {
     return await _api.get(
-      ApiConstants.aiWeeklySummary(_studentId),
+      ApiConstants.aiWeeklySummary(_getStudentId()),
+    );
+  }
+
+  String get _cacheKey => 'student_ai_assistant_v1_${_getStudentId()}';
+
+  AiAssistantData? _restoreCache() {
+    final entry = _cacheService.read(_cacheKey);
+    if (entry == null || entry.data is! Map<String, dynamic>) return null;
+    return AiAssistantData.fromJson(
+      Map<String, dynamic>.from(entry.data as Map),
     );
   }
 }

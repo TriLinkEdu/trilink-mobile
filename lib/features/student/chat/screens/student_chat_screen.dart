@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection_container.dart';
-import '../../../../core/network/chat_realtime_service.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../../core/services/chat_socket_service.dart';
 import '../../../../core/routes/route_names.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -20,6 +20,9 @@ import '../../shared/widgets/student_page_background.dart';
 import '../cubit/chat_cubit.dart';
 import '../models/chat_models.dart';
 import '../repositories/student_chat_repository.dart';
+import 'connections_screen.dart';
+import 'blocked_users_screen.dart';
+import '../widgets/connection_request_dialog.dart';
 
 class StudentChatScreen extends StatelessWidget {
   const StudentChatScreen({super.key});
@@ -29,7 +32,7 @@ class StudentChatScreen extends StatelessWidget {
     return BlocProvider(
       create: (_) => ChatCubit(
         sl<StudentChatRepository>(),
-        realtime: sl<ChatRealtimeService>(),
+        sl<ChatSocketService>(),
       )..loadIfNeeded(),
       child: const _ChatView(),
     );
@@ -49,7 +52,15 @@ class _ChatViewState extends State<_ChatView> {
   @override
   void initState() {
     super.initState();
-    _currentUserId = sl<StorageService>().currentUserId;
+    _loadCurrentUserId();
+  }
+
+  Future<void> _loadCurrentUserId() async {
+    final user = await sl<StorageService>().getUser();
+    if (!mounted) return;
+    setState(() {
+      _currentUserId = (user?['id'] ?? '').toString();
+    });
   }
 
   void _openConversation(ChatConversationModel conversation) {
@@ -60,38 +71,16 @@ class _ChatViewState extends State<_ChatView> {
           arguments: {
             'conversationId': conversation.id,
             'title': conversation.title,
+            'isGroup': conversation.isGroup,
+            'avatarPath': conversation.avatarPath,
           },
         )
         .then((_) => cubit.loadConversations());
   }
 
   void _showComposeOptions() {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.group_add_outlined),
-              title: const Text('New Group Conversation'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _showNewGroupDialog();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.person_add_alt_rounded),
-              title: const Text('New Direct Message'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _showNewDmDialog();
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+    // Students can only create DMs, not groups
+    _showNewDmDialog();
   }
 
   void _showNewGroupDialog() async {
@@ -205,59 +194,144 @@ class _ChatViewState extends State<_ChatView> {
   }
 
   void _showNewDmDialog() async {
-    // Pull real, authorized contacts from the backend (same source the group
-    // dialog uses) instead of hardcoded demo ids that don't exist server-side.
+    // Fetch real contacts from API
     List<ChatContactModel> contacts = [];
     try {
       contacts = await sl<StudentChatRepository>().searchUsers('');
-    } catch (_) {
-      contacts = [];
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to load contacts')),
+      );
+      return;
     }
 
     if (!mounted) return;
 
+    // Categorize by role
+    final teachers = contacts.where((c) => c.role == 'teacher').toList();
+    final students = contacts.where((c) => c.role == 'student').toList();
+
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => SimpleDialog(
-        title: const Text('Start Direct Message'),
-        children: contacts.isEmpty
-            ? [
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('No contacts available'),
-                ),
-              ]
-            : contacts.map((contact) {
-                return SimpleDialogOption(
-                  onPressed: () async {
-                    Navigator.pop(dialogContext);
-                    final conversation = await context
-                        .read<ChatCubit>()
-                        .createConversation(
-                          title: contact.fullName,
-                          participantIds: [
-                            if (_currentUserId.isNotEmpty) _currentUserId,
-                            contact.id,
-                          ],
-                          isGroup: false,
-                        );
-                    if (!mounted || conversation == null) return;
-                    _openConversation(conversation);
-                  },
-                  child: Row(
-                    children: [
-                      ProfileAvatar(
-                        radius: 16,
-                        fallbackText: contact.fullName,
-                      ),
-                      AppSpacing.hGapMd,
-                      Expanded(child: Text(contact.displayName)),
-                    ],
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('New Message'),
+        contentPadding: EdgeInsets.zero,
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              if (teachers.isNotEmpty) ...[
+                Padding(
+                  padding: EdgeInsets.fromLTRB(24, 16, 24, 8),
+                  child: Text(
+                    'TEACHERS',
+                    style: Theme.of(dialogContext).textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(dialogContext).colorScheme.primary,
+                    ),
                   ),
-                );
-              }).toList(),
+                ),
+                ...teachers.map((contact) => ListTile(
+                  leading: CircleAvatar(
+                    child: Text(contact.firstName[0]),
+                  ),
+                  title: Text(contact.displayName),
+                  subtitle: contact.subject != null ? Text(contact.subject!) : null,
+                  onTap: () async {
+                    Navigator.pop(dialogContext);
+                    await _initiateDirectMessage(contact);
+                  },
+                )),
+              ],
+              if (students.isNotEmpty) ...[
+                Padding(
+                  padding: EdgeInsets.fromLTRB(24, 16, 24, 8),
+                  child: Text(
+                    'CLASSMATES',
+                    style: Theme.of(dialogContext).textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(dialogContext).colorScheme.primary,
+                    ),
+                  ),
+                ),
+                ...students.map((contact) => ListTile(
+                  leading: CircleAvatar(
+                    child: Text(contact.firstName[0]),
+                  ),
+                  title: Text(contact.fullName),
+                  trailing: Icon(Icons.person_add_outlined, size: 20),
+                  onTap: () async {
+                    Navigator.pop(dialogContext);
+                    // Show connection request dialog for students
+                    if (contact.id == _currentUserId) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('You cannot connect with yourself.')),
+                      );
+                      return;
+                    }
+                    final result = await showDialog<bool>(
+                      context: context,
+                      builder: (_) => ConnectionRequestDialog(
+                        contact: contact,
+                        repository: sl<StudentChatRepository>(),
+                      ),
+                    );
+                    if (result == true && mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Connection request sent to ${contact.fullName}')),
+                      );
+                    }
+                  },
+                )),
+              ],
+              if (teachers.isEmpty && students.isEmpty)
+                Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(
+                    child: Text('No contacts available'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text('Cancel'),
+          ),
+        ],
       ),
     );
+  }
+
+  Future<void> _initiateDirectMessage(ChatContactModel contact) async {
+    try {
+      if (contact.id == _currentUserId && _currentUserId.isNotEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('You cannot message yourself.')),
+        );
+        return;
+      }
+      final conversation = await context.read<ChatCubit>().createConversation(
+        title: contact.displayName,
+        participantIds: [
+          if (_currentUserId.isNotEmpty) _currentUserId,
+          contact.id,
+        ],
+        isGroup: false,
+      );
+      if (!mounted || conversation == null) return;
+      _openConversation(conversation);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Cannot message this user: ${e.toString()}')),
+      );
+    }
   }
 
   @override
@@ -266,12 +340,61 @@ class _ChatViewState extends State<_ChatView> {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          toolbarHeight: 0,
           automaticallyImplyLeading: false,
-          bottom: const TabBar(
-            tabs: [
-              Tab(text: 'Groups'),
-              Tab(text: 'Inbox'),
+          title: Row(
+            children: [
+              Expanded(
+                child: TabBar(
+                  isScrollable: false,
+                  indicatorSize: TabBarIndicatorSize.label,
+                  tabs: [
+                    Tab(text: 'Groups'),
+                    Tab(text: 'Inbox'),
+                  ],
+                ),
+              ),
+              PopupMenuButton<String>(
+                icon: Icon(Icons.more_vert),
+                onSelected: (value) {
+                  if (value == 'connections') {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ConnectionsScreen(),
+                      ),
+                    );
+                  } else if (value == 'blocked') {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const BlockedUsersScreen(),
+                      ),
+                    );
+                  }
+                },
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'connections',
+                    child: Row(
+                      children: [
+                        Icon(Icons.people_outline),
+                        SizedBox(width: 12),
+                        Text('Connections'),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'blocked',
+                    child: Row(
+                      children: [
+                        Icon(Icons.block),
+                        SizedBox(width: 12),
+                        Text('Blocked Users'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -323,9 +446,9 @@ class _ChatViewState extends State<_ChatView> {
           ),
         ),
         floatingActionButton: FloatingActionButton(
-          tooltip: 'Start conversation',
+          tooltip: 'New message',
           onPressed: _showComposeOptions,
-          child: const Icon(Icons.edit),
+          child: const Icon(Icons.message),
         ),
       ),
     );
@@ -341,6 +464,8 @@ class _ChatList extends StatelessWidget {
   String _previewText(ChatConversationModel conversation) {
     final msg = conversation.lastMessage;
     if (msg == null) return 'No messages yet';
+    if (msg.type == MessageType.image) return 'Image';
+    if (msg.type == MessageType.file) return 'File';
     return msg.content;
   }
 
@@ -399,6 +524,7 @@ class _ChatList extends StatelessWidget {
                 child: Material(
                   type: MaterialType.transparency,
                   child: ProfileAvatar(
+                    profileImagePath: item.avatarPath,
                     fallbackText: item.title,
                   ),
                 ),

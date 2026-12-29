@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -11,16 +13,19 @@ class AiChatCubit extends Cubit<AiChatState> {
 
   AiChatCubit(this._repository) : super(const AiChatState());
 
-  /// Load prior tutor messages so the transcript survives leaving the tab.
-  /// Best-effort: a failure just leaves the conversation empty.
+  /// Load persisted chat history from the backend (called once on screen init).
   Future<void> loadHistory() async {
-    if (state.messages.isNotEmpty) return;
+    if (state.historyLoaded || state.isLoadingHistory) return;
+    emit(state.copyWith(isLoadingHistory: true));
     try {
-      final history = await _repository.getChatHistory(limit: 20);
-      if (history.isEmpty || state.messages.isNotEmpty) return;
-      emit(state.copyWith(messages: history));
+      final history = await _repository.fetchChatHistory();
+      emit(state.copyWith(
+        messages: [...history, ...state.messages],
+        isLoadingHistory: false,
+        historyLoaded: true,
+      ));
     } catch (_) {
-      // Start with an empty conversation.
+      emit(state.copyWith(isLoadingHistory: false, historyLoaded: true));
     }
   }
 
@@ -35,31 +40,73 @@ class AiChatCubit extends Cubit<AiChatState> {
       state.copyWith(
         messages: [...state.messages, userMessage],
         isResponding: true,
+        chatStage: 'Checking your question…',
       ),
     );
 
+    // Simulate visible pipeline stages so the wait feels active.
+    final stage2 = Timer(const Duration(seconds: 2), () {
+      if (state.isResponding) emit(state.copyWith(chatStage: 'Searching textbooks…'));
+    });
+    final stage3 = Timer(const Duration(seconds: 5), () {
+      if (state.isResponding) emit(state.copyWith(chatStage: 'Writing your answer…'));
+    });
+
     try {
-      final aiMessage = await _repository.getAiReply(text);
+      final aiMessage = await _repository.getAiResponse(text);
+      stage2.cancel();
+      stage3.cancel();
       emit(
         state.copyWith(
           messages: [...state.messages, aiMessage],
           isResponding: false,
+          clearChatStage: true,
         ),
       );
-    } catch (_) {
-      // Never surface raw exception strings to students.
+    } catch (e) {
+      stage2.cancel();
+      stage3.cancel();
+      // --- DEBUGGING ---
+      // Show the raw error in the chat so we can see exactly what's failing
+      // since the physical device has no console attached.
       final errorMessage = AiChatMessage(
-        text: "Sorry, I couldn't process that. Please try again.",
+        text: 'ERROR DETAILS: ${e.toString()}',
         isUser: false,
         timestamp: DateTime.now(),
+        isError: true,
       );
 
       emit(
         state.copyWith(
           messages: [...state.messages, errorMessage],
           isResponding: false,
+          clearChatStage: true,
         ),
       );
     }
+  }
+
+  /// Retry the last user message after an error. Removes the trailing error
+  /// bubble (and its preceding user message) before re-sending.
+  Future<void> retryLast() async {
+    if (state.isResponding) return;
+    final messages = [...state.messages];
+    if (messages.isEmpty || !messages.last.isError) return;
+
+    // Drop the error bubble.
+    messages.removeLast();
+    // Find and drop the most recent user message to re-send it.
+    String? lastUserText;
+    for (var i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].isUser) {
+        lastUserText = messages[i].text;
+        messages.removeAt(i);
+        break;
+      }
+    }
+    if (lastUserText == null) return;
+
+    emit(state.copyWith(messages: messages));
+    await sendMessage(lastUserText);
   }
 }

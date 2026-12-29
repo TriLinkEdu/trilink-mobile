@@ -10,7 +10,7 @@ class FeatureFlags {
   /// Source of truth lives in [ApiConstants.useRealApi]
   static const bool useRealApi = ApiConstants.useRealApi;
 
-  /// Set to true to show debug info in UI (like data source indicator)
+  /// Set to true to show debug  info in UI (like data source indicator)
   static const bool showDebugInfo = true;
 
   /// Set to true to enable verbose logging

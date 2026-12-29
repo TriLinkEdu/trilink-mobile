@@ -168,6 +168,7 @@ class _CourseResourceDetailViewState extends State<_CourseResourceDetailView> {
             appBar: AppBar(title: const Text('Resource'), centerTitle: true),
             body: AppErrorWidget(
               message: state.errorMessage ?? 'Unable to load resource details.',
+              onRetry: () => context.read<CourseResourceDetailCubit>().loadResource(),
             ),
           );
         }
@@ -290,8 +291,19 @@ class _InfoRow extends StatelessWidget {
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           AppSpacing.hGapMd,
-          Text('$label: ', style: const TextStyle(fontWeight: FontWeight.w500)),
-          Text(value),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '$label: ',
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                  TextSpan(text: value),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );

@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/connectivity_service.dart';
+import '../../../../core/database/app_database.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../shared/widgets/role_page_background.dart';
 
 class ParentFeedbackScreen extends StatefulWidget {
   const ParentFeedbackScreen({super.key});
@@ -9,73 +15,172 @@ class ParentFeedbackScreen extends StatefulWidget {
   State<ParentFeedbackScreen> createState() => _ParentFeedbackScreenState();
 }
 
-class _ParentFeedbackScreenState extends State<ParentFeedbackScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
-  final _feedbackController = TextEditingController();
-  final _subjectController = TextEditingController();
-  String _selectedType = 'general';
+class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
+  final _messageController = TextEditingController();
+  // Backend only accepts 'general' | 'teacher' | 'school'
+  String _selectedCategory = 'general';
+  bool _isAnonymous = true;
   bool _sending = false;
 
-  final List<String> _feedbackTypes = [
-    'general',
-    'academic',
-    'behavior',
-    'suggestion',
-  ];
+  bool _loadingHistory = false;
+  List<Map<String, dynamic>> _feedbackHistory = [];
+
+  // Teacher selection
+  bool _loadingTeachers = false;
+  List<Map<String, dynamic>> _teachers = [];
+  String? _selectedTeacherId;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _loadHistory();
+    _loadTeachers();
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
-    _feedbackController.dispose();
-    _subjectController.dispose();
+    _messageController.dispose();
     super.dispose();
   }
 
+  Future<void> _loadHistory() async {
+    setState(() => _loadingHistory = true);
+    try {
+      final history = await ApiService().getMyFeedback();
+      if (!mounted) return;
+      setState(() {
+        _feedbackHistory = history.cast<Map<String, dynamic>>();
+        _loadingHistory = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadingHistory = false);
+      // Silently fail on offline (don't show error toast)
+      if (e is! ApiException || e.statusCode != 0) {
+        AppToast.error(
+          context,
+          userMessage(e, fallback: 'Failed to load feedback history.'),
+        );
+      }
+    }
+  }
+
+  Future<void> _loadTeachers() async {
+    setState(() => _loadingTeachers = true);
+    try {
+      final teachers = await ApiService().searchUsers(role: 'teacher');
+      if (!mounted) return;
+      setState(() {
+        _teachers = teachers.cast<Map<String, dynamic>>();
+        _loadingTeachers = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadingTeachers = false);
+      // Silently fail on offline (don't show error toast)
+      if (e is! ApiException || e.statusCode != 0) {
+        AppToast.error(
+          context,
+          userMessage(e, fallback: 'Failed to load teachers.'),
+        );
+      }
+    }
+  }
+
+  static const int _maxFeedbackLength = 2000;
+
   Future<void> _sendFeedback() async {
-    if (_feedbackController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a message'),
-          behavior: SnackBarBehavior.floating,
-        ),
+    final msg = _messageController.text.trim();
+    if (msg.isEmpty) {
+      AppToast.warning(context, 'Please enter a message.');
+      return;
+    }
+    if (msg.length > _maxFeedbackLength) {
+      AppToast.warning(
+        context,
+        'Message is too long (max $_maxFeedbackLength characters).',
       );
       return;
     }
 
+    // Validate teacher selection if category is 'teacher'
+    if (_selectedCategory == 'teacher' && _selectedTeacherId == null) {
+      AppToast.warning(context, 'Please select a teacher.');
+      return;
+    }
+
     setState(() => _sending = true);
+
+    // Check connectivity
+    final online = await ConnectivityService.instance.isOnline;
+
+    final feedbackBody = {
+      'category': _selectedCategory,
+      'message': msg,
+      'isAnonymous': _isAnonymous,
+      if (_selectedCategory == 'teacher' && _selectedTeacherId != null)
+        'teacherId': _selectedTeacherId,
+    };
+
+    if (!online) {
+      // Offline: queue for later
+      try {
+        await AppDatabase.instance.enqueueMutation(
+          path: '/feedback',
+          method: 'POST',
+          body: feedbackBody,
+          feature: 'feedback',
+        );
+        if (!mounted) return;
+        _messageController.clear();
+        setState(() {
+          _sending = false;
+          _selectedTeacherId = null;
+        });
+        AppToast.success(
+          context,
+          'Feedback saved offline — will send when connected',
+        );
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _sending = false);
+        AppToast.error(context, 'Failed to save feedback: $e');
+      }
+      return;
+    }
+
+    // Online: send immediately
     try {
-      final subject = _subjectController.text.trim();
-      final topic = _selectedType[0].toUpperCase() + _selectedType.substring(1);
-      await ApiService().submitFeedback(
-        category: 'general',
-        message:
-            '[$topic] ${subject.isEmpty ? '' : '$subject\n'}${_feedbackController.text.trim()}',
-      );
+      await ApiService().submitFeedback(feedbackBody);
       if (!mounted) return;
-      _feedbackController.clear();
-      _subjectController.clear();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Feedback sent successfully'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      _messageController.clear();
+      setState(() => _selectedTeacherId = null);
+      _loadHistory();
+      AppToast.success(context, 'Feedback sent successfully.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to send feedback: $e'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      // If send failed, queue it for retry
+      try {
+        await AppDatabase.instance.enqueueMutation(
+          path: '/feedback',
+          method: 'POST',
+          body: feedbackBody,
+          feature: 'feedback',
+        );
+        if (!mounted) return;
+        _messageController.clear();
+        setState(() => _selectedTeacherId = null);
+        AppToast.warning(
+          context,
+          'Connection lost — feedback queued for retry',
+        );
+      } catch (queueError) {
+        if (!mounted) return;
+        AppToast.error(
+          context,
+          userMessage(e, fallback: 'Failed to send feedback: '),
+        );
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -85,88 +190,378 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: theme.colorScheme.surface,
         elevation: 0,
+        leading: IconButton(
+          icon: Icon(
+            Icons.arrow_back_ios_new,
+            color: theme.colorScheme.onSurface,
+            size: 20,
+          ),
+          onPressed: () => Navigator.pop(context),
+        ),
         title: Text(
-          'Feedback & Comments',
+          'Send Feedback',
           style: TextStyle(
             color: theme.colorScheme.onSurface,
             fontWeight: FontWeight.bold,
+            fontSize: 17,
           ),
         ),
         centerTitle: true,
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: theme.colorScheme.primary,
-          unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
-          indicatorColor: theme.colorScheme.primary,
-          indicatorWeight: 3,
-          labelStyle: const TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 14,
+      ),
+      body: RolePageBackground(
+        flavor: RoleThemeFlavor.parent,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Info banner
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.07),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.15),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.info_outline,
+                      color: AppColors.primary,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Your feedback helps us improve the school experience. '
+                        'Anonymous submissions hide your identity.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // Category
+              _buildLabel('Category'),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _buildCategoryChip(
+                    'general',
+                    'General',
+                    Icons.feedback_outlined,
+                  ),
+                  const SizedBox(width: 10),
+                  _buildCategoryChip(
+                    'teacher',
+                    'Teacher',
+                    Icons.school_outlined,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+
+              // Teacher selection (only show when category is 'teacher')
+              if (_selectedCategory == 'teacher') ...[
+                _buildLabel('Select Teacher'),
+                const SizedBox(height: 8),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Theme.of(
+                          context,
+                        ).shadowColor.withValues(alpha: 0.03),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: _loadingTeachers
+                      ? const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Center(
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      : DropdownButtonFormField<String>(
+                          value: _selectedTeacherId,
+                          decoration: InputDecoration(
+                            hintText: 'Choose a teacher...',
+                            hintStyle: TextStyle(
+                              fontSize: 14,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide.none,
+                            ),
+                            filled: true,
+                            fillColor: Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerLow,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
+                          ),
+                          items: _teachers.map((teacher) {
+                            final firstName =
+                                teacher['firstName'] as String? ?? '';
+                            final lastName =
+                                teacher['lastName'] as String? ?? '';
+                            final name = '$firstName $lastName'.trim();
+                            final id = teacher['id'] as String? ?? '';
+                            return DropdownMenuItem(
+                              value: id,
+                              child: Text(
+                                name.isNotEmpty ? name : 'Unknown Teacher',
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (value) {
+                            setState(() => _selectedTeacherId = value);
+                          },
+                        ),
+                ),
+                const SizedBox(height: 20),
+              ],
+
+              // Message
+              _buildLabel('Message'),
+              const SizedBox(height: 8),
+              Container(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Theme.of(
+                        context,
+                      ).shadowColor.withValues(alpha: 0.03),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: TextField(
+                  controller: _messageController,
+                  maxLines: 6,
+                  maxLength: _maxFeedbackLength,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Write your feedback or question here...',
+                    hintStyle: TextStyle(
+                      fontSize: 13,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                    filled: true,
+                    fillColor: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerLow,
+                    contentPadding: const EdgeInsets.all(16),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Anonymous toggle
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Theme.of(
+                        context,
+                      ).shadowColor.withValues(alpha: 0.03),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.08),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.shield_outlined,
+                        color: AppColors.primary,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Send Anonymously',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                              color: Theme.of(context).colorScheme.onSurface,
+                            ),
+                          ),
+                          Text(
+                            'Your name will not be attached to this feedback',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: _isAnonymous,
+                      onChanged: (v) => setState(() => _isAnonymous = v),
+                      activeColor: AppColors.primary,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // Submit button
+              AppButton(
+                label: 'Send Feedback',
+                icon: Icons.send_rounded,
+                loading: _sending,
+                onPressed: _sending ? null : _sendFeedback,
+              ),
+              const SizedBox(height: 32),
+
+              // Feedback History
+              _buildFeedbackHistory(),
+            ],
           ),
-          tabs: const [
-            Tab(text: 'Send Feedback'),
-            Tab(text: 'Info'),
-          ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [_buildSendFeedbackTab(), _buildInfoTab()],
-      ),
     );
   }
 
-  Widget _buildSendFeedbackTab() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: _buildNewFeedbackSection(),
-    );
-  }
-
-  Widget _buildInfoTab() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+  Widget _buildFeedbackHistory() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Icon(
-              Icons.feedback_outlined,
-              size: 48,
-              color: Colors.grey.shade400,
-            ),
-            const SizedBox(height: 16),
             Text(
-              'Your feedback helps us improve',
-              style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
+              'My Feedback History',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Use the Send Feedback tab to share your thoughts, suggestions, or concerns.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: Colors.grey.shade500),
-            ),
+            if (_loadingHistory)
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
           ],
         ),
-      ),
+        const SizedBox(height: 12),
+        if (_feedbackHistory.isEmpty && !_loadingHistory)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              children: [
+                Icon(
+                  Icons.feedback_outlined,
+                  size: 36,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'No feedback submitted yet',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          ...(_feedbackHistory.map((feedback) => _buildFeedbackCard(feedback))),
+      ],
     );
   }
 
-  Widget _buildNewFeedbackSection() {
+  Widget _buildFeedbackCard(Map<String, dynamic> feedback) {
+    final category = feedback['category'] as String? ?? 'general';
+    final message = feedback['message'] as String? ?? '';
+    final status = feedback['status'] as String? ?? 'open';
+    final createdAt = feedback['createdAt'] as String? ?? '';
+
+    Color statusColor;
+    IconData statusIcon;
+    switch (status.toLowerCase()) {
+      case 'resolved':
+        statusColor = AppColors.success;
+        statusIcon = Icons.check_circle_outline;
+        break;
+      case 'in_progress':
+        statusColor = AppColors.warning;
+        statusIcon = Icons.pending_outlined;
+        break;
+      default:
+        statusColor = Theme.of(context).colorScheme.onSurfaceVariant;
+        statusIcon = Icons.circle_outlined;
+    }
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
+            color: Theme.of(context).shadowColor.withValues(alpha: 0.03),
+            blurRadius: 4,
             offset: const Offset(0, 2),
           ),
         ],
@@ -174,122 +569,156 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'New Feedback',
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  category[0].toUpperCase() + category.substring(1),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Icon(statusIcon, color: statusColor, size: 16),
+              const SizedBox(width: 4),
+              Text(
+                status[0].toUpperCase() +
+                    status.substring(1).replaceAll('_', ' '),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: statusColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            message,
             style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+              fontSize: 13,
+              color: Theme.of(context).colorScheme.onSurface,
+              height: 1.4,
             ),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 14),
-          DropdownButtonFormField<String>(
-            initialValue: _selectedType,
-            decoration: InputDecoration(
-              labelText: 'Feedback Type',
-              labelStyle: TextStyle(fontSize: 13, color: Colors.grey.shade600),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: Colors.grey.shade300),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: Colors.grey.shade300),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 12,
+          if (createdAt.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              _formatDate(createdAt),
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
-            style: const TextStyle(fontSize: 13, color: AppColors.textPrimary),
-            items: _feedbackTypes.map((t) {
-              return DropdownMenuItem(
-                value: t,
-                child: Text(t[0].toUpperCase() + t.substring(1)),
-              );
-            }).toList(),
-            onChanged: (value) {
-              if (value != null) setState(() => _selectedType = value);
-            },
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _subjectController,
-            style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
-            decoration: InputDecoration(
-              hintText: 'Subject (optional)',
-              hintStyle: TextStyle(fontSize: 13, color: Colors.grey.shade500),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: Colors.grey.shade300),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: Colors.grey.shade300),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: AppColors.primary),
-              ),
-              contentPadding: const EdgeInsets.all(14),
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _feedbackController,
-            maxLines: 4,
-            style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
-            decoration: InputDecoration(
-              hintText: 'Write your feedback or question...',
-              hintStyle: TextStyle(fontSize: 13, color: Colors.grey.shade500),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: Colors.grey.shade300),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: Colors.grey.shade300),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: AppColors.primary),
-              ),
-              contentPadding: const EdgeInsets.all(14),
-            ),
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _sending ? null : _sendFeedback,
-              icon: _sending
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.send, size: 18),
-              label: Text(
-                _sending ? 'Sending...' : 'Send Feedback',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-          ),
+          ],
         ],
+      ),
+    );
+  }
+
+  String _formatDate(String iso) {
+    try {
+      final d = DateTime.parse(iso);
+      const months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+      return '${months[d.month - 1]} ${d.day}, ${d.year}';
+    } catch (_) {
+      return iso;
+    }
+  }
+
+  Widget _buildLabel(String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+
+  Widget _buildCategoryChip(String value, String label, IconData icon) {
+    final selected = _selectedCategory == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _selectedCategory = value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.primary
+                : Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected
+                  ? AppColors.primary
+                  : Theme.of(context).colorScheme.outlineVariant,
+            ),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.25),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : [
+                    BoxShadow(
+                      color: Theme.of(
+                        context,
+                      ).shadowColor.withValues(alpha: 0.03),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+          ),
+          child: Column(
+            children: [
+              Icon(
+                icon,
+                color: selected
+                    ? Colors.white
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
+                size: 20,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: selected
+                      ? Colors.white
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

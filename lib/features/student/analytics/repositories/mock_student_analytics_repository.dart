@@ -6,6 +6,18 @@ class MockStudentAnalyticsRepository implements StudentAnalyticsRepository {
   static const Duration _latency = Duration(milliseconds: 260);
 
   @override
+  StudentWeeklySnapshot? getCachedSnapshot() => null;
+
+  @override
+  StudentPerformanceTrends? getCachedTrends() => null;
+
+  @override
+  StudentAttendanceInsight? getCachedInsight() => null;
+
+  @override
+  List<StudentActionItem>? getCachedActionPlan() => null;
+
+  @override
   Future<StudentWeeklySnapshot> fetchWeeklySnapshot() async {
     await Future<void>.delayed(_latency);
     return const StudentWeeklySnapshot(
@@ -113,4 +125,7 @@ class MockStudentAnalyticsRepository implements StudentAnalyticsRepository {
       ),
     ];
   }
+
+  @override
+  void clearCache() {}
 }

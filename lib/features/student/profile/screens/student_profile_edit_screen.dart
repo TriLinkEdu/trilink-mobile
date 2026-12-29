@@ -25,7 +25,6 @@ class _StudentProfileEditScreenState extends State<StudentProfileEditScreen> {
   late final StudentProfileRepository _repo;
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
-  late final TextEditingController _emailController;
   late final TextEditingController _phoneController;
   bool _isLoading = false;
   bool _isSaving = false;
@@ -40,7 +39,6 @@ class _StudentProfileEditScreenState extends State<StudentProfileEditScreen> {
     super.initState();
     _repo = sl<StudentProfileRepository>();
     _nameController = TextEditingController();
-    _emailController = TextEditingController();
     _phoneController = TextEditingController();
     _loadProfile();
   }
@@ -51,7 +49,6 @@ class _StudentProfileEditScreenState extends State<StudentProfileEditScreen> {
       final user = await _repo.fetchProfile();
       if (mounted) {
         _nameController.text = user.name;
-        _emailController.text = user.email;
         _phoneController.text = user.phone ?? '';
         final imgPath = user.profileImagePath;
         setState(() {
@@ -89,7 +86,6 @@ class _StudentProfileEditScreenState extends State<StudentProfileEditScreen> {
 
       final updated = await _repo.updateProfile(
         name: _nameController.text.trim(),
-        email: _emailController.text.trim(),
         phone: _phoneController.text.trim(),
         avatarUrl: profileImageFileId,
       );
@@ -118,7 +114,6 @@ class _StudentProfileEditScreenState extends State<StudentProfileEditScreen> {
   @override
   void dispose() {
     _nameController.dispose();
-    _emailController.dispose();
     _phoneController.dispose();
     super.dispose();
   }
@@ -229,23 +224,6 @@ class _StudentProfileEditScreenState extends State<StudentProfileEditScreen> {
                         validator: (v) => v == null || v.trim().isEmpty
                             ? 'Name is required'
                             : null,
-                      ),
-                      AppSpacing.gapLg,
-                      TextFormField(
-                        controller: _emailController,
-                        keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(
-                          labelText: 'Email',
-                          prefixIcon: Icon(Icons.email_outlined),
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty) {
-                            return 'Email is required';
-                          }
-                          if (!v.contains('@')) return 'Enter a valid email';
-                          return null;
-                        },
                       ),
                       AppSpacing.gapLg,
                       TextFormField(

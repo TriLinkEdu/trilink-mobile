@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
-import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
 class StudentAnalyticsScreen extends StatefulWidget {
@@ -25,6 +26,8 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
   Map<String, dynamic> _performance = {};
   Map<String, dynamic> _profile = {};
 
+  double _gpa = 0.0;
+  String _gpaRank = '';
   int _absences = 0;
   double _attendancePercent = 0.0;
   List<double> _gradeTrends = [];
@@ -53,6 +56,14 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
       _performance = results[0];
       _profile = results[1];
 
+      final gpaVal = _performance['gpa'];
+      _gpa = gpaVal is num
+          ? gpaVal.toDouble()
+          : double.tryParse(gpaVal?.toString() ?? '') ?? 0.0;
+      _gpaRank =
+          _performance['gpaRank'] as String? ??
+          _performance['classRank'] as String? ??
+          '';
       final absVal = _performance['absences'] ?? _performance['totalAbsences'];
       _absences = absVal is num
           ? absVal.toInt()
@@ -89,7 +100,7 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -129,14 +140,20 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: SkeletonScreen(showStats: true, listCount: 4),
+      );
     }
     if (_error != null) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(_error!, style: const TextStyle(color: AppColors.error)),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
             const SizedBox(height: 12),
             ElevatedButton(onPressed: _loadData, child: const Text('Retry')),
           ],
@@ -181,7 +198,10 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
       children: [
         Stack(
           children: [
-            const CircleAvatar(radius: 48, child: Icon(Icons.person, size: 48)),
+            const CircleAvatar(
+              radius: 48,
+              backgroundImage: NetworkImage('https://i.pravatar.cc/200?img=47'),
+            ),
             Positioned(
               bottom: 4,
               right: 4,
@@ -189,9 +209,12 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
                 width: 14,
                 height: 14,
                 decoration: BoxDecoration(
-                  color: AppColors.secondary,
+                  color: theme.colorScheme.secondary,
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
+                  border: Border.all(
+                    color: theme.colorScheme.surface,
+                    width: 2,
+                  ),
                 ),
               ),
             ),
@@ -259,7 +282,7 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'EXAM AVERAGE',
+                        'CURRENT GPA',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
@@ -274,15 +297,27 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        _gradeTrends.isEmpty
-                            ? '--'
-                            : '${(_gradeTrends.reduce((a, b) => a + b) / _gradeTrends.length).round()}%',
+                        _gpa.toStringAsFixed(1),
                         style: TextStyle(
                           fontSize: 30,
                           fontWeight: FontWeight.bold,
                           color: theme.colorScheme.onSurface,
                         ),
                       ),
+                      if (_gpaRank.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            _gpaRank,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ],
@@ -391,8 +426,9 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: (isDown ? AppColors.error : AppColors.secondary)
-                      .withValues(alpha: 0.1),
+                  color: isDown
+                      ? theme.colorScheme.errorContainer
+                      : theme.colorScheme.secondaryContainer,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Row(
@@ -400,7 +436,9 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
                     Icon(
                       isDown ? Icons.trending_down : Icons.trending_up,
                       size: 14,
-                      color: isDown ? AppColors.error : AppColors.secondary,
+                      color: isDown
+                          ? theme.colorScheme.error
+                          : theme.colorScheme.secondary,
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -408,7 +446,9 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: isDown ? AppColors.error : AppColors.secondary,
+                        color: isDown
+                            ? theme.colorScheme.error
+                            : theme.colorScheme.secondary,
                       ),
                     ),
                   ],
@@ -502,16 +542,19 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF8E1),
+        color: theme.colorScheme.tertiaryContainer,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.orange.shade200),
+        border: Border.all(color: theme.colorScheme.tertiary.withOpacity(0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.orange.shade700),
+              Icon(
+                Icons.warning_amber_rounded,
+                color: theme.colorScheme.tertiary,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -527,13 +570,13 @@ class _StudentAnalyticsScreenState extends State<StudentAnalyticsScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
-                  color: AppColors.error,
+                  color: theme.colorScheme.error,
                   borderRadius: BorderRadius.circular(4),
                 ),
-                child: const Text(
+                child: Text(
                   'INSIGHT',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: theme.colorScheme.onError,
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 0.5,
@@ -583,19 +626,20 @@ class _Tag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.08),
+        color: theme.colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+        border: Border.all(color: theme.colorScheme.primary.withOpacity(0.35)),
       ),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: AppColors.primary,
+          color: theme.colorScheme.onPrimaryContainer,
         ),
       ),
     );
@@ -626,7 +670,7 @@ class _GradeTrendPainter extends CustomPainter {
     final months = labels.isNotEmpty
         ? labels
         : List.generate(grades.length, (i) => '${i + 1}');
-    final yLabels = ['25', '50', '75', '100'];
+    final yLabels = ['1.0', '2.0', '3.0', '4.0'];
 
     const leftPad = 32.0;
     const bottomPad = 24.0;
@@ -666,7 +710,7 @@ class _GradeTrendPainter extends CustomPainter {
     final points = <Offset>[];
     for (int i = 0; i < grades.length; i++) {
       final x = leftPad + stepX * i;
-      final y = topPad + chartH - (chartH * grades[i] / 100);
+      final y = topPad + chartH - (chartH * grades[i] / 4);
       points.add(Offset(x, y));
     }
 
@@ -680,10 +724,7 @@ class _GradeTrendPainter extends CustomPainter {
     final gradient = LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      colors: [
-        accentColor.withValues(alpha: 0.15),
-        accentColor.withValues(alpha: 0.0),
-      ],
+      colors: [accentColor.withOpacity(0.15), accentColor.withOpacity(0.0)],
     );
     final fillPaint = Paint()
       ..shader = gradient.createShader(

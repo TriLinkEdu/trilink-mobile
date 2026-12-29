@@ -1,8 +1,6 @@
 import 'dart:async';
-
 import 'package:flutter_bloc/flutter_bloc.dart';
-
-import '../../../../core/network/chat_realtime_service.dart';
+import '../../../../core/services/chat_socket_service.dart';
 import '../models/chat_models.dart';
 import '../repositories/student_chat_repository.dart';
 import 'chat_conversation_state.dart';
@@ -11,171 +9,268 @@ export 'chat_conversation_state.dart';
 
 class ChatConversationCubit extends Cubit<ChatConversationState> {
   final StudentChatRepository _repository;
-  final ChatRealtimeService _realtime;
+  final ChatSocketService _socket;
   final String conversationId;
-  final String _myUserId;
-  DateTime? _lastLoadedAt;
+  bool _socketJoined = false;
 
-  static const Duration _ttl = Duration(seconds: 10);
-  static const int _pageSize = 50;
-
-  StreamSubscription<Map<String, dynamic>>? _msgSub;
-  StreamSubscription<TypingEvent>? _typingSub;
-  final Map<String, Timer> _typingTimers = {};
-
-  ChatConversationCubit(
-    this._repository,
-    this.conversationId, {
-    required ChatRealtimeService realtime,
-    required String myUserId,
-  })  : _realtime = realtime,
-        _myUserId = myUserId,
-        super(const ChatConversationState()) {
-    _realtime.ensureConnected();
-    _realtime.joinConversation(conversationId);
-    _msgSub = _realtime.onMessage.listen(_onRealtimeMessage);
-    _typingSub = _realtime.onTyping.listen(_onTyping);
-  }
+  ChatConversationCubit(this._repository, this._socket, this.conversationId)
+      : super(const ChatConversationState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == ConversationStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    if (state.status == ConversationStatus.loaded && state.messages.isNotEmpty) return;
+
+    final cached = _repository.getCachedMessages(conversationId);
+    if (cached != null && cached.isNotEmpty) {
+      if (state.status != ConversationStatus.loaded) {
+        emit(ChatConversationState(
+          status: ConversationStatus.loaded,
+          messages: cached,
+          members: state.members,
+          hasReachedMax: cached.length < 50,
+        ));
+        _joinSocket();
+        _socket.markRead(conversationId, cached.last.id);
+      }
+      _silentRefreshMessages();
+      if (state.members.isEmpty) unawaited(loadMembers());
       return;
     }
-    await loadMessages();
+
+    await Future.wait([loadMessages(), loadMembers()]);
   }
 
   Future<void> loadMessages({bool showLoading = true}) async {
-    if (showLoading) {
+    final cached = _repository.getCachedMessages(conversationId);
+    if (cached != null && cached.isNotEmpty) {
+      emit(ChatConversationState(
+        status: ConversationStatus.loaded,
+        messages: cached,
+        members: state.members,
+        hasReachedMax: cached.length < 50,
+      ));
+      _joinSocket();
+      _socket.markRead(conversationId, cached.last.id);
+    } else if (showLoading) {
       emit(state.copyWith(status: ConversationStatus.loading));
     }
+
     try {
-      final page = await _repository.fetchMessagePage(
-        conversationId,
-        limit: _pageSize,
-      );
-      emit(state.copyWith(
-        status: ConversationStatus.loaded,
-        messages: page.messages,
-        hasMore: page.hasMore,
-      ));
-      _lastLoadedAt = DateTime.now();
-      _markLatestRead();
-    } catch (e) {
-      if (showLoading) {
-        emit(state.copyWith(
-          status: ConversationStatus.error,
-          errorMessage: 'Unable to load messages.',
+      final networkMessages = await _repository.fetchMessages(conversationId, offset: 0, limit: 50);
+      if (!isClosed) {
+        final mergedMap = <String, ChatMessageModel>{};
+        for (final msg in state.messages) mergedMap[msg.id] = msg;
+        for (final msg in networkMessages) mergedMap[msg.id] = msg;
+        final merged = mergedMap.values.toList()
+          ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+        emit(ChatConversationState(
+          status: ConversationStatus.loaded,
+          messages: merged,
+          members: state.members,
+          hasReachedMax: merged.length < 50,
         ));
+        _joinSocket();
+        if (merged.isNotEmpty) _socket.markRead(conversationId, merged.last.id);
+      }
+    } catch (e) {
+      if (!isClosed && state.status != ConversationStatus.loaded) {
+        emit(state.copyWith(status: ConversationStatus.error, errorMessage: 'Unable to load messages.'));
       }
     }
   }
 
-  /// Load an older page (messages before the earliest one currently shown).
-  Future<void> loadOlder() async {
-    if (state.isLoadingMore || !state.hasMore || state.messages.isEmpty) return;
-    emit(state.copyWith(isLoadingMore: true));
+  Future<void> loadMoreMessages() async {
+    if (state.hasReachedMax || state.status == ConversationStatus.loading) return;
     try {
-      final oldestId = state.messages.first.id;
-      final page = await _repository.fetchMessagePage(
+      final newMessages = await _repository.fetchMessages(
         conversationId,
-        before: oldestId,
-        limit: _pageSize,
+        offset: state.messages.length,
+        limit: 50,
       );
-      // Drop any ids we already have, then prepend (page is oldest-first).
-      final existingIds = state.messages.map((m) => m.id).toSet();
-      final fresh =
-          page.messages.where((m) => !existingIds.contains(m.id)).toList();
       emit(state.copyWith(
-        messages: [...fresh, ...state.messages],
-        hasMore: page.hasMore,
-        isLoadingMore: false,
+        status: ConversationStatus.loaded,
+        messages: [...newMessages, ...state.messages],
+        hasReachedMax: newMessages.length < 50,
       ));
-    } catch (_) {
-      emit(state.copyWith(isLoadingMore: false));
+    } catch (_) {}
+  }
+
+  Future<void> loadMembers() async {
+    if (state.membersLoading) return;
+    emit(state.copyWith(membersLoading: true));
+    try {
+      final members = await _repository.fetchConversationMembers(conversationId);
+      emit(state.copyWith(members: members, membersLoading: false));
+    } catch (e) {
+      emit(state.copyWith(membersLoading: false));
     }
   }
 
-  Future<void> sendMessage(
-    String text, {
-    MessageType type = MessageType.text,
-  }) async {
+  Future<void> sendMessage(String text, {String? replyToId}) async {
+    final tempId = 'temp_${DateTime.now().millisecondsSinceEpoch}';
+    final tempMessage = ChatMessageModel(
+      id: tempId,
+      senderId: 'temp',
+      senderName: 'You',
+      content: text,
+      timestamp: DateTime.now(),
+      isRead: false,
+      type: MessageType.text,
+    );
+
+    emit(state.copyWith(
+      status: ConversationStatus.loaded,
+      messages: [...state.messages, tempMessage],
+    ));
+
     try {
-      final sentMessage = await _repository.sendMessage(
-        conversationId,
-        text,
-        type: type,
-      );
-      // Dedupe in case the realtime echo already appended it.
-      if (state.messages.any((m) => m.id == sentMessage.id)) return;
+      final sentMessage = await _repository.sendMessage(conversationId, text, replyToId: replyToId);
+      final realAlreadyInState = state.messages.any((m) => m.id == sentMessage.id);
+      if (realAlreadyInState) {
+        emit(state.copyWith(messages: state.messages.where((m) => m.id != tempId).toList()));
+      } else {
+        emit(state.copyWith(
+          status: ConversationStatus.loaded,
+          messages: state.messages.map((m) => m.id == tempId ? sentMessage : m).toList(),
+        ));
+      }
+      if (replyToId != null) emit(state.copyWith(replyingTo: null));
+    } catch (e) {
       emit(state.copyWith(
         status: ConversationStatus.loaded,
-        messages: [...state.messages, sentMessage],
+        messages: state.messages.where((m) => m.id != tempId).toList(),
+        errorMessage: 'Unable to send message.',
       ));
-      _lastLoadedAt = DateTime.now();
-    } catch (e) {
-      emit(state.copyWith(errorMessage: 'Unable to send message.'));
       rethrow;
     }
   }
 
-  void notifyTyping(bool isTyping) =>
-      _realtime.sendTyping(conversationId, isTyping);
+  Future<void> sendImageMessage(String imagePath) async {
+    try {
+      final sentMessage = await _repository.sendImageMessage(conversationId, imagePath);
+      emit(state.copyWith(
+        status: ConversationStatus.loaded,
+        messages: [...state.messages, sentMessage],
+      ));
+    } catch (e) {
+      emit(state.copyWith(errorMessage: 'Unable to send image.'));
+      rethrow;
+    }
+  }
 
-  void _onRealtimeMessage(Map<String, dynamic> raw) {
-    if ((raw['conversationId'] ?? '').toString() != conversationId) return;
-    final msg = ChatMessageModel.fromBackend(raw, me: _myUserId);
-    if (msg.id.isEmpty) return;
+  Future<void> sendFileMessage(String filePath) async {
+    try {
+      final sentMessage = await _repository.sendFileMessage(conversationId, filePath);
+      emit(state.copyWith(
+        status: ConversationStatus.loaded,
+        messages: [...state.messages, sentMessage],
+      ));
+    } catch (e) {
+      emit(state.copyWith(errorMessage: 'Unable to send file.'));
+      rethrow;
+    }
+  }
 
-    final idx = state.messages.indexWhere((m) => m.id == msg.id);
+  Future<void> editMessage(String messageId, String newContent) async {
+    try {
+      final updated = await _repository.editMessage(conversationId, messageId, newContent);
+      final messages = List<ChatMessageModel>.from(state.messages);
+      final idx = messages.indexWhere((m) => m.id == messageId);
+      if (idx >= 0) {
+        messages[idx] = updated;
+        emit(state.copyWith(messages: messages));
+      }
+    } catch (e) {
+      emit(state.copyWith(errorMessage: 'Failed to edit message'));
+    }
+  }
+
+  Future<void> deleteMessage(String messageId) async {
+    try {
+      await _repository.deleteMessage(conversationId, messageId);
+      emit(state.copyWith(messages: state.messages.where((m) => m.id != messageId).toList()));
+    } catch (e) {
+      emit(state.copyWith(errorMessage: 'Failed to delete message'));
+    }
+  }
+
+  Future<void> toggleReaction(String messageId, String emoji) async {
+    if (state.status != ConversationStatus.loaded) return;
+    try {
+      await _repository.toggleReaction(conversationId, messageId, emoji);
+    } catch (e) {
+      emit(state.copyWith(errorMessage: 'Failed to add reaction'));
+    }
+  }
+
+  void setReplyingTo(ChatMessageModel? message) => emit(state.copyWith(replyingTo: message));
+
+  void cancelReply() => emit(state.copyWith(replyingTo: null));
+
+  void setSearchQuery(String query) => emit(state.copyWith(searchQuery: query));
+
+  void clearSearch() => emit(state.copyWith(searchQuery: ''));
+
+  List<ChatMessageModel> get filteredMessages {
+    if (state.searchQuery.isEmpty) return state.messages;
+    final query = state.searchQuery.toLowerCase();
+    return state.messages.where((m) => 
+      m.content.toLowerCase().contains(query) ||
+      m.senderName.toLowerCase().contains(query)
+    ).toList();
+  }
+
+  void _joinSocket() {
+    if (_socketJoined) return;
+    _socketJoined = true;
+    _socket.joinConversation(conversationId);
+    _socket.onMessage(conversationId, _onSocketMessage);
+  }
+
+  void _onSocketMessage(ChatMessageModel incoming) {
+    if (isClosed) return;
+    final messages = state.messages;
+    final idx = messages.indexWhere((m) => m.id == incoming.id);
     if (idx >= 0) {
-      // message:update (edit/reaction/delete) — replace in place.
-      final updated = [...state.messages]..[idx] = msg;
+      // Update existing message (e.g., reactions, edits)
+      final updated = List<ChatMessageModel>.from(messages);
+      updated[idx] = incoming;
       emit(state.copyWith(messages: updated));
+      _repository.updateMessageInCache(conversationId, incoming);
       return;
     }
-    emit(state.copyWith(
-      status: ConversationStatus.loaded,
-      messages: [...state.messages, msg],
-    ));
-    if (msg.senderId != _myUserId) _realtime.sendRead(conversationId, msg.id);
+    // New message
+    emit(state.copyWith(messages: [...messages, incoming]));
+    _repository.appendMessageToCache(conversationId, incoming);
+    _socket.markRead(conversationId, incoming.id);
   }
 
-  void _onTyping(TypingEvent e) {
-    if (e.conversationId != conversationId || e.userId == _myUserId) return;
-    final set = state.typingUserIds.toSet();
-    _typingTimers.remove(e.userId)?.cancel();
-    if (e.isTyping) {
-      set.add(e.userId);
-      // Auto-clear if we never receive the matching "stopped" event.
-      _typingTimers[e.userId] = Timer(const Duration(seconds: 5), () {
-        if (isClosed) return;
-        emit(state.copyWith(
-          typingUserIds:
-              state.typingUserIds.where((id) => id != e.userId).toList(),
+  Future<void> _silentRefreshMessages() async {
+    try {
+      final networkMessages = await _repository.fetchMessages(conversationId, offset: 0, limit: 50);
+      if (!isClosed) {
+        final mergedMap = <String, ChatMessageModel>{};
+        for (final msg in state.messages) mergedMap[msg.id] = msg;
+        for (final msg in networkMessages) mergedMap[msg.id] = msg;
+        final merged = mergedMap.values.toList()
+          ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+        emit(ChatConversationState(
+          status: ConversationStatus.loaded,
+          messages: merged,
+          members: state.members,
+          hasReachedMax: merged.length < 50,
         ));
-      });
-    } else {
-      set.remove(e.userId);
-    }
-    emit(state.copyWith(typingUserIds: set.toList()));
-  }
-
-  void _markLatestRead() {
-    final incoming = state.messages.where((m) => m.senderId != _myUserId);
-    if (incoming.isEmpty) return;
-    _realtime.sendRead(conversationId, incoming.last.id);
+        _joinSocket();
+        if (merged.isNotEmpty) _socket.markRead(conversationId, merged.last.id);
+      }
+    } catch (_) {}
   }
 
   @override
   Future<void> close() {
-    _msgSub?.cancel();
-    _typingSub?.cancel();
-    for (final t in _typingTimers.values) {
-      t.cancel();
+    if (_socketJoined) {
+      _socket.offMessage(conversationId, _onSocketMessage);
+      _socket.leaveConversation(conversationId);
     }
-    _realtime.leaveConversation(conversationId);
     return super.close();
   }
 }

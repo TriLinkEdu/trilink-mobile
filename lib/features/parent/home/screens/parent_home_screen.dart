@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/constants/api_constants.dart';
+import '../../../../core/utils/app_exit_helper.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../../features/auth/services/auth_service.dart';
 import '../../../shared/widgets/role_page_background.dart';
 import '../../dashboard/screens/parent_dashboard_screen.dart';
@@ -18,11 +23,13 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
   bool _loading = true;
   List<Map<String, dynamic>> _linkedChildren = [];
   int _currentIndex = 0;
+  int _unreadCount = 0;
 
   @override
   void initState() {
     super.initState();
     _loadData();
+    _loadUnreadCount();
   }
 
   Future<void> _loadData() async {
@@ -38,6 +45,21 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
+      AppToast.error(
+        context,
+        userMessage(e, fallback: 'Failed to load your children.'),
+      );
+    }
+  }
+
+  Future<void> _loadUnreadCount() async {
+    try {
+      final notifications = await ApiService().getNotifications();
+      if (!mounted) return;
+      final unread = notifications.where((n) => n['readAt'] == null).length;
+      setState(() => _unreadCount = unread);
+    } catch (e) {
+      // Silently fail
     }
   }
 
@@ -48,6 +70,28 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
     return 'Good Evening';
   }
 
+  Future<bool> _onWillPop() async {
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Exit App'),
+        content: const Text('Are you sure you want to exit?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Exit'),
+          ),
+        ],
+      ),
+    );
+    return shouldExit ?? false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = AuthService().currentUser;
@@ -55,23 +99,43 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
 
     final screens = <Widget>[
       _buildHomeBody(firstName),
-      const ParentProfileScreen(),
-      const ParentSettingsScreen(),
+      const ParentProfileScreen(isTabView: true),
+      ParentSettingsScreen(
+        isTabView: true,
+        onBackToHome: () => setState(() => _currentIndex = 0),
+      ),
     ];
 
-    return Scaffold(
-      body: RolePageBackground(
-        flavor: RoleThemeFlavor.parent,
-        child: IndexedStack(index: _currentIndex, children: screens),
+    return PopScope(
+      canPop: _currentIndex != 0,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (_currentIndex != 0) {
+          setState(() => _currentIndex = 0);
+        } else {
+          final shouldExit = await _onWillPop();
+          if (shouldExit && context.mounted) {
+            await AppExitHelper.exitApp();
+          }
+        }
+      },
+      child: Scaffold(
+        body: RolePageBackground(
+          flavor: RoleThemeFlavor.parent,
+          child: IndexedStack(index: _currentIndex, children: screens),
+        ),
+        bottomNavigationBar: _buildBottomNav(),
       ),
-      bottomNavigationBar: _buildBottomNav(),
     );
   }
 
   Widget _buildHomeBody(String firstName) {
     return SafeArea(
       child: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.all(20),
+              child: SkeletonScreen(showStats: false, listCount: 4),
+            )
           : Column(
               children: [
                 _buildHeader(),
@@ -87,11 +151,30 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
 
   Widget _buildHeader() {
     final theme = Theme.of(context);
+    final user = AuthService().currentUser;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          // Profile image
+          CircleAvatar(
+            radius: 20,
+            backgroundColor: theme.colorScheme.primaryContainer,
+            backgroundImage:
+                (user?.profileImageFileId != null &&
+                    user!.profileImageFileId!.isNotEmpty)
+                ? NetworkImage(
+                    '${ApiConstants.fileBaseUrl}/files/${user.profileImageFileId}/download',
+                  )
+                : null,
+            child:
+                (user?.profileImageFileId == null ||
+                    user!.profileImageFileId!.isEmpty)
+                ? Icon(Icons.person, size: 24, color: theme.colorScheme.primary)
+                : null,
+          ),
           Text(
             'TriLink',
             style: TextStyle(
@@ -100,8 +183,49 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
               color: theme.colorScheme.onSurface,
             ),
           ),
+          _buildNotificationIcon(),
         ],
       ),
+    );
+  }
+
+  Widget _buildNotificationIcon() {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        IconButton(
+          icon: const Icon(Icons.notifications_outlined),
+          iconSize: 26,
+          onPressed: () {
+            Navigator.pushNamed(context, '/parent/notifications').then((_) {
+              // Refresh unread count when returning
+              _loadUnreadCount();
+            });
+          },
+        ),
+        if (_unreadCount > 0)
+          Positioned(
+            right: 8,
+            top: 8,
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: const BoxDecoration(
+                color: AppColors.error,
+                shape: BoxShape.circle,
+              ),
+              constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+              child: Text(
+                _unreadCount > 99 ? '99+' : '$_unreadCount',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.surface,
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+      ],
     );
   }
 

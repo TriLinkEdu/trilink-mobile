@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/role_page_background.dart';
 
 class AnnouncementDetailScreen extends StatelessWidget {
   final Map<String, dynamic> announcement;
@@ -12,7 +13,8 @@ class AnnouncementDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final title = announcement['title'] as String? ?? 'Announcement';
-    final message = announcement['message'] as String? ?? '';
+    // Backend uses 'body' field, not 'message'
+    final body = announcement['body'] as String? ?? announcement['message'] as String? ?? '';
     final createdAt = announcement['createdAt'] as String? ?? '';
     final author = announcement['author'] as Map<String, dynamic>?;
     final authorName = author != null
@@ -30,7 +32,6 @@ class AnnouncementDetailScreen extends StatelessWidget {
         : '';
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: theme.colorScheme.surface,
         elevation: 0,
@@ -47,8 +48,10 @@ class AnnouncementDetailScreen extends StatelessWidget {
         ),
         centerTitle: true,
       ),
-      body: SingleChildScrollView(
-        child: Column(
+      body: RolePageBackground(
+        flavor: RoleThemeFlavor.parent,
+        child: SingleChildScrollView(
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Header with icon
@@ -142,7 +145,7 @@ class AnnouncementDetailScreen extends StatelessWidget {
 
                   // Message content
                   Text(
-                    message,
+                    body,
                     style: TextStyle(
                       fontSize: 16,
                       height: 1.6,
@@ -154,6 +157,7 @@ class AnnouncementDetailScreen extends StatelessWidget {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

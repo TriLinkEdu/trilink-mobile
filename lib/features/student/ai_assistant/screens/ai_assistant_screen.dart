@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/services/storage_service.dart';
 import '../../../../core/routes/route_names.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_shadows.dart';
@@ -21,135 +22,6 @@ import '../models/ai_assistant_models.dart';
 import '../repositories/student_ai_assistant_repository.dart';
 import 'ai_chat_screen.dart';
 
-Future<void> _openRecommendedResource(
-  BuildContext context,
-  ResourceRecommendationModel resource,
-) async {
-  final urlValue = resource.url?.trim();
-  if (urlValue != null && urlValue.isNotEmpty) {
-    final uri = Uri.tryParse(urlValue);
-    if (uri == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Unable to open "${resource.title}".',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onInverseSurface,
-            ),
-          ),
-          backgroundColor: Theme.of(context).colorScheme.inverseSurface,
-        ),
-      );
-      return;
-    }
-
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Could not open "${resource.title}" right now.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onInverseSurface,
-            ),
-          ),
-          backgroundColor: Theme.of(context).colorScheme.inverseSurface,
-        ),
-      );
-    }
-    return;
-  }
-
-  final resourceId = resource.resourceId?.trim();
-  if (resourceId != null && resourceId.isNotEmpty) {
-    await Navigator.of(context).pushNamed(
-      RouteNames.studentCourseResourceDetail,
-      arguments: {'resourceId': resourceId},
-    );
-    return;
-  }
-
-  if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(
-        resource.title,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: Theme.of(context).colorScheme.onInverseSurface,
-        ),
-      ),
-      backgroundColor: Theme.of(context).colorScheme.inverseSurface,
-    ),
-  );
-}
-
-void _continueLearningPathStep(
-  BuildContext context,
-  LearningPathItemModel item, {
-  List<ResourceRecommendationModel> relatedResources = const [],
-}) {
-  final topicKey = item.topicName.toLowerCase();
-  final matchingResources = relatedResources
-      .where(
-        (r) =>
-            r.title.toLowerCase().contains(topicKey) ||
-            topicKey
-                .split(RegExp(r'\W+'))
-                .where((part) => part.length > 3)
-                .any((part) => r.title.toLowerCase().contains(part)),
-      )
-      .toList();
-
-  Navigator.of(context).pushNamed(
-    RouteNames.studentLearningPath,
-    arguments: {'focusTopicId': item.topicId},
-  );
-
-  final messenger = ScaffoldMessenger.of(context);
-  final theme = Theme.of(context);
-  if (matchingResources.isNotEmpty) {
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          'Next: review related resources for ${item.title}.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onInverseSurface,
-          ),
-        ),
-        backgroundColor: theme.colorScheme.inverseSurface,
-        action: SnackBarAction(
-          label: 'Open',
-          textColor: theme.colorScheme.inversePrimary,
-          onPressed: () {
-            _openRecommendedResource(context, matchingResources.first);
-          },
-        ),
-      ),
-    );
-  } else {
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          'Focus: ${item.title}. Browse Resources for related practice.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onInverseSurface,
-          ),
-        ),
-        backgroundColor: theme.colorScheme.inverseSurface,
-        action: SnackBarAction(
-          label: 'Resources',
-          textColor: theme.colorScheme.inversePrimary,
-          onPressed: () {
-            Navigator.of(
-              context,
-            ).pushNamed(RouteNames.studentResourceRecommendation);
-          },
-        ),
-      ),
-    );
-  }
-}
-
 /// AI Assistant with Ask AI, Learning Path, Resources, and Evaluate Me tabs.
 class AiAssistantScreen extends StatelessWidget {
   const AiAssistantScreen({super.key});
@@ -160,12 +32,11 @@ class AiAssistantScreen extends StatelessWidget {
       providers: [
         BlocProvider(
           create: (_) =>
-              AiAssistantCubit(sl<StudentAiAssistantRepository>(), sl())
+              AiAssistantCubit(sl<StudentAiAssistantRepository>(), sl<StorageService>())
                 ..loadAssistantData(),
         ),
         BlocProvider(
-          create: (_) =>
-              AiChatCubit(sl<StudentAiAssistantRepository>())..loadHistory(),
+          create: (_) => AiChatCubit(sl<StudentAiAssistantRepository>()),
         ),
       ],
       child: const _AiAssistantView(),
@@ -243,7 +114,6 @@ class _AiAssistantViewState extends State<_AiAssistantView> {
           children: [
             _LearningPathTab(
               pathItems: data.learningPath,
-              resources: data.resources,
               onNavigateToPath: () => _openDetailedPage(1),
             ),
             _ResourcesTab(
@@ -363,7 +233,7 @@ class _AiAssistantViewState extends State<_AiAssistantView> {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton.small(
+      floatingActionButton: _selectedTab == 0 ? null : FloatingActionButton.small(
         tooltip: 'Refresh AI suggestions',
         onPressed: () => context.read<AiAssistantCubit>().loadAssistantData(),
         backgroundColor: theme.colorScheme.primary,
@@ -381,12 +251,10 @@ class _AiAssistantViewState extends State<_AiAssistantView> {
 
 class _LearningPathTab extends StatelessWidget {
   final List<LearningPathItemModel> pathItems;
-  final List<ResourceRecommendationModel> resources;
   final VoidCallback onNavigateToPath;
 
   const _LearningPathTab({
     required this.pathItems,
-    required this.resources,
     required this.onNavigateToPath,
   });
 
@@ -428,7 +296,9 @@ class _LearningPathTab extends StatelessWidget {
                     AppSpacing.hGapSm,
                     Expanded(
                       child: Text(
-                        'Curated specifically for you based on your recent quiz results in Physics and Mathematics.',
+                        items.isEmpty
+                            ? 'Your path will be generated from your recent activity and mastery levels.'
+                            : 'Sequenced from your weakest topics first, so you build mastery in the right order.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                           height: 1.4,
@@ -468,19 +338,18 @@ class _LearningPathTab extends StatelessWidget {
                     index: item.step,
                     icon: icon,
                     title: item.title,
-                    subject: item.subject,
-                    duration: item.duration,
+                    subtitle: item.masterySummary,
                     progress: item.progress,
                     isActive: item.isActive,
                     isBookmarked: item.isBookmarked,
                     onBookmarkToggle: () => context
                         .read<AiAssistantCubit>()
                         .toggleLearningPathBookmark(item),
-                    onAction: () => _continueLearningPathStep(
-                      context,
-                      item,
-                      relatedResources: resources,
-                    ),
+                    onAction: () {
+                      Navigator.of(
+                        context,
+                      ).pushNamed(RouteNames.studentLearningPath);
+                    },
                   ),
                 ),
               );
@@ -544,8 +413,7 @@ class _PathItem extends StatelessWidget {
   final int index;
   final IconData icon;
   final String title;
-  final String subject;
-  final String duration;
+  final String subtitle;
   final double progress;
   final bool isActive;
   final bool isBookmarked;
@@ -556,8 +424,7 @@ class _PathItem extends StatelessWidget {
     required this.index,
     required this.icon,
     required this.title,
-    required this.subject,
-    required this.duration,
+    required this.subtitle,
     required this.progress,
     required this.isActive,
     required this.isBookmarked,
@@ -608,7 +475,7 @@ class _PathItem extends StatelessWidget {
                     ),
                     AppSpacing.gapXxs,
                     Text(
-                      '$subject • $duration',
+                      subtitle,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -769,16 +636,30 @@ class _ResourcesTab extends StatelessWidget {
                       ),
                       AppSpacing.gapXs,
                       Text(
-                        '${resource.type} • ${resource.estimatedTime} • ${resource.level}',
+                        [resource.type, resource.level]
+                            .where((s) => s.isNotEmpty)
+                            .join(' • '),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
+                      if ((resource.description ?? '').isNotEmpty) ...[
+                        AppSpacing.gapXxs,
+                        Text(
+                          resource.description!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant
+                                .withAlpha(180),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
                 TextButton(
-                  onPressed: () => _openRecommendedResource(context, resource),
+                  onPressed: () => _openResource(context, resource),
                   child: const Text('Open'),
                 ),
               ],
@@ -789,6 +670,26 @@ class _ResourcesTab extends StatelessWidget {
       separatorBuilder: (_, _) => AppSpacing.gapMd,
       itemCount: resources.length,
     );
+  }
+
+  Future<void> _openResource(
+    BuildContext context,
+    ResourceRecommendationModel resource,
+  ) async {
+    final url = resource.url.trim();
+    if (url.isNotEmpty) {
+      final uri = Uri.tryParse(url);
+      if (uri != null && (uri.hasScheme || url.startsWith('//'))) {
+        final launched = await launchUrl(
+          uri,
+          mode: LaunchMode.externalApplication,
+        );
+        if (launched) return;
+      }
+    }
+    // No usable URL → fall back to the in-app recommendations list.
+    if (!context.mounted) return;
+    Navigator.of(context).pushNamed(RouteNames.studentResourceRecommendation);
   }
 }
 
@@ -838,11 +739,13 @@ class _EvaluateTab extends StatelessWidget {
                       size: 18,
                     ),
                     AppSpacing.hGapSm,
-                    Text(
-                      insight.title,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.onSurface,
+                    Expanded(
+                      child: Text(
+                        insight.title,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface,
+                        ),
                       ),
                     ),
                   ],

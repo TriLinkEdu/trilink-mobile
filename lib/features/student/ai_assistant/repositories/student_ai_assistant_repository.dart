@@ -3,10 +3,11 @@ import '../models/ai_assistant_models.dart';
 abstract class StudentAiAssistantRepository {
   Future<AiAssistantData> fetchAssistantData();
 
-  /// Send a tutor message and get the assistant's reply, including any RAG
-  /// source citations the engine returned.
-  Future<AiChatMessage> getAiReply(String message);
+  /// Send a student message and receive a fully-built reply that includes
+  /// any source citations returned by the AI engine.
+  Future<AiChatMessage> getAiResponse(String message);
 
-  /// Previously-exchanged tutor messages, oldest-first.
-  Future<List<AiChatMessage>> getChatHistory({int limit});
+  /// Recent conversation history for the current student (most recent last).
+  /// Returns an empty list if the backend has none or the call fails.
+  Future<List<AiChatMessage>> fetchChatHistory({int limit = 20});
 }

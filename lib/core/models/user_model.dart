@@ -30,6 +30,10 @@ class UserModel {
   final String? country;
   final String? cityState;
   final String? postalCode;
+  // Teacher-specific fields
+  final String? experience;
+  final String? homeroomClass;
+  final String? officeRoom;
 
   const UserModel({
     required this.id,
@@ -54,6 +58,9 @@ class UserModel {
     this.country,
     this.cityState,
     this.postalCode,
+    this.experience,
+    this.homeroomClass,
+    this.officeRoom,
     String? name,
   }) : legacyName = name;
 
@@ -92,6 +99,9 @@ class UserModel {
     String? country,
     String? cityState,
     String? postalCode,
+    String? experience,
+    String? homeroomClass,
+    String? officeRoom,
     String? name,
   }) {
     var nextFirst = firstName ?? this.firstName;
@@ -130,6 +140,9 @@ class UserModel {
       country: country ?? this.country,
       cityState: cityState ?? this.cityState,
       postalCode: postalCode ?? this.postalCode,
+      experience: experience ?? this.experience,
+      homeroomClass: homeroomClass ?? this.homeroomClass,
+      officeRoom: officeRoom ?? this.officeRoom,
       name: name ?? legacyName,
     );
   }
@@ -145,65 +158,90 @@ class UserModel {
       last = parts.length > 1 ? parts.sublist(1).join(' ') : '';
     }
 
-    // Helper function to handle "null" strings from API
-    String? parseNullableString(dynamic value) {
-      if (value == null || value == 'null') return null;
-      final str = value as String?;
-      return str?.trim().isEmpty == true ? null : str?.trim();
-    }
-
     return UserModel(
       id: json['id'] as String? ?? '',
       email: json['email'] as String? ?? '',
       role: _parseRole(json['role']),
-      avatarUrl: parseNullableString(json['avatarUrl']),
-      school: parseNullableString(json['school']),
+      avatarUrl: _parseNullableString(json['avatarUrl']),
+      school: _parseNullableString(json['school']),
       firstName: first,
       lastName: last,
-      phone: parseNullableString(json['phone']),
-      grade: parseNullableString(json['grade']),
-      section: parseNullableString(json['section']),
-      subject: parseNullableString(json['subject']),
-      department: parseNullableString(json['department']),
-      childName: parseNullableString(json['childName']),
-      relationship: parseNullableString(json['relationship']),
+      phone: _parseNullableString(json['phone']),
+      grade: _parseNullableString(json['grade']),
+      section: _parseNullableString(json['section']),
+      subject: _parseNullableString(json['subject']),
+      department: _parseNullableString(json['department']),
+      childName: _parseNullableString(json['childName']),
+      relationship: _parseNullableString(json['relationship']),
       mustChangePassword: json['mustChangePassword'] as bool? ?? false,
-      createdAt: parseNullableString(json['createdAt']),
-      updatedAt: parseNullableString(json['updatedAt']),
-      profileImageFileId: parseNullableString(json['profileImageFileId']),
-      profileImagePath: parseNullableString(json['profileImagePath']),
-      country: parseNullableString(json['country']),
-      cityState: parseNullableString(json['cityState']),
-      postalCode: parseNullableString(json['postalCode']),
+      createdAt: _parseNullableString(json['createdAt']),
+      updatedAt: _parseNullableString(json['updatedAt']),
+      profileImageFileId: _parseNullableString(json['profileImageFileId']),
+      profileImagePath: _buildProfileImagePath(json),
+      country: _parseNullableString(json['country']),
+      cityState: _parseNullableString(json['cityState']),
+      postalCode: _parseNullableString(json['postalCode']),
+      experience: _parseNullableString(json['experience']),
+      homeroomClass: _parseNullableString(json['homeroomClass']),
+      officeRoom: _parseNullableString(json['officeRoom']),
       name: legacyName,
     );
   }
 
+  /// Build profileImagePath from either explicit path or from profileImageFileId
+  static String? _buildProfileImagePath(Map<String, dynamic> json) {
+    // First check if profileImagePath is explicitly provided
+    final explicitPath = _parseNullableString(json['profileImagePath']);
+    if (explicitPath != null && explicitPath.isNotEmpty) {
+      if (explicitPath.startsWith('/files/')) {
+        return '/api$explicitPath';
+      }
+      return explicitPath;
+    }
+
+    // Otherwise, construct download endpoint path from profileImageFileId
+    final fileId = _parseNullableString(json['profileImageFileId']);
+    if (fileId != null && fileId.isNotEmpty) {
+      return '/api/files/$fileId/download';
+    }
+
+    return null;
+  }
+
+  static String? _parseNullableString(dynamic value) {
+    if (value == null || value == 'null') return null;
+    final str = value as String?;
+    return str?.trim().isEmpty == true ? null : str?.trim();
+  }
+
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'email': email,
-        'role': role.name,
-        'name': fullName, // backward compatibility
-        'firstName': firstName,
-        'lastName': lastName,
-        'avatarUrl': avatarUrl,
-        'school': school,
-        'phone': phone,
-        'grade': grade,
-        'section': section,
-        'subject': subject,
-        'department': department,
-        'childName': childName,
-        'relationship': relationship,
-        'mustChangePassword': mustChangePassword,
-        'createdAt': createdAt,
-        'updatedAt': updatedAt,
-        'profileImageFileId': profileImageFileId,
-        'profileImagePath': profileImagePath,
-        'country': country,
-        'cityState': cityState,
-        'postalCode': postalCode,
-      };
+    'id': id,
+    'email': email,
+    'role': role.name,
+    'name': fullName, // backward compatibility
+    'firstName': firstName,
+    'lastName': lastName,
+    'avatarUrl': avatarUrl,
+    'school': school,
+    'phone': phone,
+    'grade': grade,
+    'section': section,
+    'subject': subject,
+    'department': department,
+    'childName': childName,
+    'relationship': relationship,
+    'mustChangePassword': mustChangePassword,
+    'createdAt': createdAt,
+    'updatedAt': updatedAt,
+    'profileImageFileId': profileImageFileId,
+    'profileImagePath': profileImagePath,
+    'country': country,
+    'cityState': cityState,
+    'postalCode': postalCode,
+    'experience': experience,
+    'homeroomClass': homeroomClass,
+    'officeRoom': officeRoom,
+  };
 
   static UserRole _parseRole(dynamic role) {
     if (role is String) {

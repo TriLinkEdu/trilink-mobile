@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:pdfx/pdfx.dart';
 import '../models/textbook_reading_models.dart';
 import '../services/textbook_reading_service.dart';
+import '../services/pdf_toc_extractor.dart';
 import '../widgets/thumbnail_navigator.dart';
 import '../widgets/table_of_contents.dart';
 
@@ -27,33 +28,31 @@ class EnhancedTextbookViewer extends StatefulWidget {
 
 class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
     with TickerProviderStateMixin {
-  PdfControllerPinch? _pdfController;
+  PdfController? _pdfController;
   late TextbookReadingState _readingState;
   late AnimationController _overlayController;
   late Timer _readingTimer;
-
+  
   bool _showOverlay = true;
 
   @override
   void initState() {
     super.initState();
-
-    _readingState =
-        widget.initialState ??
-        TextbookReadingState(
-          textbookId: widget.textbookId,
-          lastReadAt: DateTime.now(),
-        );
-
+    
+    _readingState = widget.initialState ?? TextbookReadingState(
+      textbookId: widget.textbookId,
+      lastReadAt: DateTime.now(),
+    );
+    
     _initializePdfController();
-
+    
     _overlayController = AnimationController(
       duration: const Duration(milliseconds: 300),
       vsync: this,
     );
-
+    
     _startReadingTimer();
-
+    
     // Show overlay initially and hide after 5 seconds
     Future.delayed(const Duration(seconds: 5), () {
       if (mounted && _showOverlay) {
@@ -64,25 +63,29 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
 
   Future<void> _initializePdfController() async {
     try {
-      _pdfController = PdfControllerPinch(
+      _pdfController = PdfController(
         document: PdfDocument.openFile(widget.localPath),
         initialPage: _readingState.currentPage,
       );
-
+      
       // Wait for document to load to get total pages
       final document = await _pdfController!.document;
-      if (mounted) {
+      if (document != null && mounted) {
         setState(() {
           _readingState = _readingState.copyWith(
             totalPages: document.pagesCount,
           );
         });
+        
+        // Analyze PDF for bounding box issues
+        _analyzePdfIssues();
       }
-
-      _setupPdfListener();
-
+      
+      _preloadAdjacentPages();
+      
       // Show overlay initially
       _overlayController.forward();
+      
     } catch (e) {
       // Handle PDF loading error
       if (mounted) {
@@ -109,13 +112,25 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
     super.dispose();
   }
 
-  void _setupPdfListener() {
-    _pdfController?.addListener(() {
-      final currentPage = _pdfController?.page ?? 1;
-      if (currentPage != _readingState.currentPage) {
-        _updateReadingProgress(currentPage);
+  Future<void> _analyzePdfIssues() async {
+    try {
+      final document = await _pdfController?.document;
+      if (document == null) return;
+      
+      // Check first page for dimension issues
+      final page = await document.getPage(1);
+      final aspectRatio = page.width / page.height;
+      
+      // Log if there are bounding box issues
+      if (aspectRatio > 2.0 || aspectRatio < 0.3) {
+        print('⚠️ PDF has bounding box issues: aspect ratio = $aspectRatio');
+        print('   Page dimensions: ${page.width}x${page.height}');
       }
-    });
+      
+      await page.close();
+    } catch (e) {
+      print('Error analyzing PDF: $e');
+    }
   }
 
   void _startReadingTimer() {
@@ -142,11 +157,24 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
     );
   }
 
+  Future<void> _preloadAdjacentPages() async {
+    if (_pdfController == null) return;
+    
+    final document = await _pdfController!.document;
+    if (document != null) {
+      TextbookReadingService.pageCache.preCacheAdjacent(
+        widget.textbookId,
+        _readingState.currentPage,
+        document,
+      );
+    }
+  }
+
   void _toggleOverlay() {
     setState(() {
       _showOverlay = !_showOverlay;
     });
-
+    
     if (_showOverlay) {
       _overlayController.forward();
     } else {
@@ -166,31 +194,27 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
   void _toggleBookmark() async {
     final currentPage = _readingState.currentPage;
     final bookmarks = Set<int>.from(_readingState.bookmarkedPages);
-
+    
     if (bookmarks.contains(currentPage)) {
       bookmarks.remove(currentPage);
     } else {
       bookmarks.add(currentPage);
     }
-
+    
     setState(() {
       _readingState = _readingState.copyWith(bookmarkedPages: bookmarks);
     });
-
+    
     // Save to storage
-    await TextbookReadingService.saveReadingState(
-      widget.textbookId,
-      _readingState,
-    );
-
+    await TextbookReadingService.saveReadingState(widget.textbookId, _readingState);
+    
     HapticFeedback.lightImpact();
-    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          bookmarks.contains(currentPage)
-              ? 'Bookmark added to page $currentPage'
-              : 'Bookmark removed from page $currentPage',
+          bookmarks.contains(currentPage) 
+              ? 'Bookmark added to page $currentPage' 
+              : 'Bookmark removed from page $currentPage'
         ),
         duration: const Duration(seconds: 1),
       ),
@@ -199,16 +223,14 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
 
   void _toggleNightMode() {
     setState(() {
-      _readingState = _readingState.copyWith(
-        nightMode: !_readingState.nightMode,
-      );
+      _readingState = _readingState.copyWith(nightMode: !_readingState.nightMode);
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
+    
     return Scaffold(
       backgroundColor: _readingState.nightMode ? Colors.black : null,
       body: Stack(
@@ -216,56 +238,56 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
           // PDF Viewer
           GestureDetector(
             onTap: _toggleOverlay,
-            child: _pdfController != null
+            child: _pdfController != null 
                 ? ColorFiltered(
                     colorFilter: _readingState.nightMode
                         ? const ColorFilter.matrix([
-                            -1,
-                            0,
-                            0,
-                            0,
-                            255,
-                            0,
-                            -1,
-                            0,
-                            0,
-                            255,
-                            0,
-                            0,
-                            -1,
-                            0,
-                            255,
-                            0,
-                            0,
-                            0,
-                            1,
-                            0,
+                            -1, 0, 0, 0, 255,
+                            0, -1, 0, 0, 255,
+                            0, 0, -1, 0, 255,
+                            0, 0, 0, 1, 0,
                           ])
                         : const ColorFilter.matrix([
-                            1,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            1,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            1,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            1,
-                            0,
+                            1, 0, 0, 0, 0,
+                            0, 1, 0, 0, 0,
+                            0, 0, 1, 0, 0,
+                            0, 0, 0, 1, 0,
                           ]),
                     child: Opacity(
                       opacity: _readingState.brightness,
-                      child: PdfViewPinch(controller: _pdfController!),
+                      child: PdfView(
+                        controller: _pdfController!,
+                        scrollDirection: Axis.vertical,
+                        renderer: _renderPage,
+                        builders: PdfViewBuilders<DefaultBuilderOptions>(
+                          options: const DefaultBuilderOptions(),
+                          documentLoaderBuilder: (_) => const Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                CircularProgressIndicator(),
+                                SizedBox(height: 16),
+                                Text('Loading document...'),
+                              ],
+                            ),
+                          ),
+                          pageLoaderBuilder: (_) => const Center(
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ),
+                        onPageChanged: (page) {
+                          setState(() {
+                            _readingState = _readingState.copyWith(
+                              currentPage: page,
+                            );
+                          });
+                          TextbookReadingService.saveReadingState(
+                            widget.textbookId,
+                            _readingState,
+                          );
+                          _preloadAdjacentPages();
+                        },
+                      ),
                     ),
                   )
                 : const Center(
@@ -279,7 +301,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                     ),
                   ),
           ),
-
+          
           // Top Overlay
           AnimatedBuilder(
             animation: _overlayController,
@@ -302,7 +324,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Colors.black.withValues(alpha: 0.7),
+                          Colors.black.withOpacity(0.7),
                           Colors.transparent,
                         ],
                       ),
@@ -311,10 +333,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                       children: [
                         IconButton(
                           onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(
-                            Icons.arrow_back,
-                            color: Colors.white,
-                          ),
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
                         ),
                         Expanded(
                           child: Text(
@@ -329,9 +348,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                         IconButton(
                           onPressed: _toggleBookmark,
                           icon: Icon(
-                            _readingState.bookmarkedPages.contains(
-                                  _readingState.currentPage,
-                                )
+                            _readingState.bookmarkedPages.contains(_readingState.currentPage)
                                 ? Icons.bookmark
                                 : Icons.bookmark_border,
                             color: Colors.white,
@@ -344,7 +361,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
               );
             },
           ),
-
+          
           // Bottom Overlay
           AnimatedBuilder(
             animation: _overlayController,
@@ -367,7 +384,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                         begin: Alignment.bottomCenter,
                         end: Alignment.topCenter,
                         colors: [
-                          Colors.black.withValues(alpha: 0.7),
+                          Colors.black.withOpacity(0.7),
                           Colors.transparent,
                         ],
                       ),
@@ -380,30 +397,20 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                           children: [
                             Text(
                               '${_readingState.currentPage}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                              ),
+                              style: const TextStyle(color: Colors.white, fontSize: 12),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: LinearProgressIndicator(
                                 value: _readingState.progressPercent,
-                                backgroundColor: Colors.white.withValues(
-                                  alpha: 0.3,
-                                ),
-                                valueColor: const AlwaysStoppedAnimation<Color>(
-                                  Colors.white,
-                                ),
+                                backgroundColor: Colors.white.withOpacity(0.3),
+                                valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
                               ),
                             ),
                             const SizedBox(width: 8),
                             Text(
                               '${_readingState.totalPages}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                              ),
+                              style: const TextStyle(color: Colors.white, fontSize: 12),
                             ),
                           ],
                         ),
@@ -415,18 +422,29 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                             IconButton(
                               onPressed: _toggleNightMode,
                               icon: Icon(
-                                _readingState.nightMode
-                                    ? Icons.light_mode
+                                _readingState.nightMode 
+                                    ? Icons.light_mode 
                                     : Icons.dark_mode,
                                 color: Colors.white,
                               ),
                             ),
                             IconButton(
-                              onPressed: () {
-                                // Generate mock TOC for now
-                                final toc = MockTocGenerator.generateMockToc(
-                                  _readingState.totalPages,
-                                );
+                              onPressed: () async {
+                                // Extract real TOC from PDF
+                                final toc = await PdfTocExtractor.extractToc(widget.localPath);
+                                
+                                if (toc.isEmpty) {
+                                  if (!mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('This PDF has no table of contents'),
+                                      duration: Duration(seconds: 2),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                
+                                if (!mounted) return;
                                 showModalBottomSheet(
                                   context: context,
                                   isScrollControlled: true,
@@ -459,10 +477,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                                   );
                                 }
                               },
-                              icon: const Icon(
-                                Icons.view_module,
-                                color: Colors.white,
-                              ),
+                              icon: const Icon(Icons.view_module, color: Colors.white),
                             ),
                             IconButton(
                               onPressed: () {
@@ -473,60 +488,40 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        const Text(
-                                          'Settings',
-                                          style: TextStyle(
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
+                                        const Text('Settings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                                         const SizedBox(height: 16),
                                         ListTile(
-                                          leading: const Icon(
-                                            Icons.screen_rotation,
-                                          ),
+                                          leading: const Icon(Icons.screen_rotation),
                                           title: const Text('Portrait Mode'),
                                           onTap: () {
-                                            SystemChrome.setPreferredOrientations(
-                                              [
-                                                DeviceOrientation.portraitUp,
-                                                DeviceOrientation.portraitDown,
-                                              ],
-                                            );
+                                            SystemChrome.setPreferredOrientations([
+                                              DeviceOrientation.portraitUp,
+                                              DeviceOrientation.portraitDown,
+                                            ]);
                                             Navigator.pop(context);
                                           },
                                         ),
                                         ListTile(
-                                          leading: const Icon(
-                                            Icons.stay_current_landscape,
-                                          ),
+                                          leading: const Icon(Icons.stay_current_landscape),
                                           title: const Text('Landscape Mode'),
                                           onTap: () {
-                                            SystemChrome.setPreferredOrientations(
-                                              [
-                                                DeviceOrientation.landscapeLeft,
-                                                DeviceOrientation
-                                                    .landscapeRight,
-                                              ],
-                                            );
+                                            SystemChrome.setPreferredOrientations([
+                                              DeviceOrientation.landscapeLeft,
+                                              DeviceOrientation.landscapeRight,
+                                            ]);
                                             Navigator.pop(context);
                                           },
                                         ),
                                         ListTile(
-                                          leading: const Icon(
-                                            Icons.screen_lock_rotation,
-                                          ),
+                                          leading: const Icon(Icons.screen_lock_rotation),
                                           title: const Text('Auto Rotate'),
                                           onTap: () {
-                                            SystemChrome.setPreferredOrientations(
-                                              [
-                                                DeviceOrientation.portraitUp,
-                                                DeviceOrientation.portraitDown,
-                                                DeviceOrientation.landscapeLeft,
-                                                DeviceOrientation
-                                                    .landscapeRight,
-                                              ],
-                                            );
+                                            SystemChrome.setPreferredOrientations([
+                                              DeviceOrientation.portraitUp,
+                                              DeviceOrientation.portraitDown,
+                                              DeviceOrientation.landscapeLeft,
+                                              DeviceOrientation.landscapeRight,
+                                            ]);
                                             Navigator.pop(context);
                                           },
                                         ),
@@ -535,10 +530,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
                                   ),
                                 );
                               },
-                              icon: const Icon(
-                                Icons.settings,
-                                color: Colors.white,
-                              ),
+                              icon: const Icon(Icons.settings, color: Colors.white),
                             ),
                           ],
                         ),
@@ -552,5 +544,61 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
         ],
       ),
     );
+  }
+
+  Future<PdfPageImage?> _renderPage(PdfPage page) {
+    return _renderPageSafe(page);
+  }
+
+  Future<PdfPageImage?> _renderPageSafe(PdfPage page) async {
+    try {
+      // Check for bounding box issues
+      final aspectRatio = page.width / page.height;
+      final isProblematic = aspectRatio > 2.0 || aspectRatio < 0.3 || 
+                           page.width > 2000 || page.height > 2000;
+      
+      double targetWidth, targetHeight;
+      
+      if (isProblematic) {
+        // Use standard A4 aspect ratio for problematic pages
+        const standardAspectRatio = 0.707; // 210/297
+        const maxDim = 2000.0;
+        targetWidth = maxDim;
+        targetHeight = maxDim / standardAspectRatio;
+        
+        print('⚠️ Fixing problematic page: ${page.width}x${page.height} (ratio: ${aspectRatio.toStringAsFixed(2)})');
+        print('   Using fixed dimensions: ${targetWidth}x${targetHeight}');
+      } else {
+        // Normal page - use scaled dimensions
+        const maxDim = 2000.0;
+        targetWidth = page.width * 2;
+        targetHeight = page.height * 2;
+        final maxTarget = targetWidth > targetHeight ? targetWidth : targetHeight;
+        final scale = maxTarget > maxDim ? maxDim / maxTarget : 1.0;
+        targetWidth = targetWidth * scale;
+        targetHeight = targetHeight * scale;
+      }
+      
+      return await page.render(
+        width: targetWidth,
+        height: targetHeight,
+        format: PdfPageImageFormat.png,
+        backgroundColor: '#FFFFFF',
+      );
+    } catch (e) {
+      print('Error rendering page: $e');
+      // Fallback to basic rendering
+      try {
+        return await page.render(
+          width: 800,
+          height: 1131, // A4 aspect ratio
+          format: PdfPageImageFormat.png,
+          backgroundColor: '#FFFFFF',
+        );
+      } catch (e2) {
+        print('Fallback rendering also failed: $e2');
+        return null;
+      }
+    }
   }
 }

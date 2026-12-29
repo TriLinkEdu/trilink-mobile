@@ -1,15 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/offline_banner.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/routes/route_names.dart';
 import '../../../auth/services/auth_service.dart';
-import '../../attendance/screens/teacher_attendance_screen.dart';
-import '../../exams/screens/create_exam_screen.dart';
-import '../../announcements/screens/create_announcement_screen.dart';
+import '../../notifications/screens/teacher_notifications_screen.dart';
 
 class TeacherDashboardScreen extends StatefulWidget {
-  const TeacherDashboardScreen({super.key});
+  final VoidCallback? onSwitchToAttendance;
+  final VoidCallback? onSwitchToClasses;
+
+  const TeacherDashboardScreen({
+    super.key,
+    this.onSwitchToAttendance,
+    this.onSwitchToClasses,
+  });
 
   @override
   State<TeacherDashboardScreen> createState() => _TeacherDashboardScreenState();
@@ -19,10 +30,11 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
   bool _loading = true;
   String? _error;
 
-  int _myClasses = 0;
+  int _totalClasses = 0;
+  int _classesToday = 0;
   int _pendingGrading = 0;
   int _unreadNotifications = 0;
-  List<Map<String, dynamic>> _recent = const [];
+  List<Map<String, dynamic>> _notifications = [];
 
   @override
   void initState() {
@@ -36,21 +48,60 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
         _loading = true;
         _error = null;
       });
-      final data = await ApiService().getTeacherDashboard();
-      final notifications = await ApiService().getNotifications();
+
+      final today = DateTime.now();
+      final todayStr =
+          '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+
+      final results = await Future.wait([
+        ApiService().getTeacherDashboard(),
+        ApiService().getNotifications(),
+        ApiService().getCalendarEvents(from: todayStr, to: todayStr),
+        ApiService().getTeacherAssignments(),
+      ]);
       if (!mounted) return;
+      final data = results[0] as Map<String, dynamic>;
+      final notifs = results[1] as List<dynamic>;
+      final todaysEvents = results[2] as List<dynamic>;
+      final assignments = results[3] as List<dynamic>;
+
+      // Count today's class-related events (class sessions)
+      final todaysClassEvents = todaysEvents.where((e) {
+        final m = e as Map<String, dynamic>;
+        final type = (m['type'] as String? ?? '').toLowerCase();
+        return type == 'class' ||
+            type == 'lecture' ||
+            type == 'session' ||
+            m['classOfferingId'] != null;
+      }).length;
+
+      // Pending grades = backend approx + ungraded assignment submissions
+      final backendPending =
+          (data['pendingGradingApprox'] as num?)?.toInt() ?? 0;
+      int pendingFromAssignments = 0;
+      for (final a in assignments) {
+        final m = a as Map<String, dynamic>;
+        final submitted =
+            (m['submissionCount'] as num? ?? m['totalSubmissions'] as num? ?? 0)
+                .toInt();
+        final graded =
+            (m['gradedCount'] as num? ?? m['totalGraded'] as num? ?? 0).toInt();
+        if (submitted > graded) pendingFromAssignments += (submitted - graded);
+      }
+
       setState(() {
-        _myClasses = (data['myClasses'] as num?)?.toInt() ?? 0;
-        _pendingGrading = (data['pendingGradingApprox'] as num?)?.toInt() ?? 0;
+        _totalClasses = (data['myClasses'] as num?)?.toInt() ?? 0;
+        _classesToday = todaysClassEvents;
+        _pendingGrading = backendPending + pendingFromAssignments;
         _unreadNotifications =
             (data['unreadNotifications'] as num?)?.toInt() ?? 0;
-        _recent = notifications.take(3).toList();
+        _notifications = notifs.cast<Map<String, dynamic>>();
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -72,31 +123,34 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      body: OfflineBanner(
-        child: SafeArea(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : _error != null
-              ? _buildErrorState(theme)
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildGreetingHeader(),
-                      const SizedBox(height: 24),
-                      _buildUpNextCard(context),
-                      const SizedBox(height: 20),
-                      _buildStatsRow(),
-                      const SizedBox(height: 28),
-                      _buildQuickActions(context),
-                      const SizedBox(height: 28),
-                      _buildRecentActivity(),
-                    ],
-                  ),
+    // Note: This screen is embedded in TeacherMainScreen which provides the AppBar
+    // So we don't need our own Scaffold here
+    return OfflineBanner(
+      child: SafeArea(
+        child: _loading
+            ? const SingleChildScrollView(
+                padding: EdgeInsets.all(20),
+                child: SkeletonScreen(showStats: true, listCount: 5),
+              )
+            : _error != null
+            ? _buildErrorState(theme)
+            : SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildGreetingHeader(),
+                    const SizedBox(height: 24),
+                    _buildUpNextCard(context),
+                    const SizedBox(height: 20),
+                    _buildStatsRow(),
+                    const SizedBox(height: 28),
+                    _buildQuickActions(context),
+                    const SizedBox(height: 28),
+                    _buildRecentActivity(),
+                  ],
                 ),
-        ),
+              ),
       ),
     );
   }
@@ -108,7 +162,11 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.error_outline, size: 48, color: Colors.grey.shade400),
+            Icon(
+              Icons.error_outline,
+              size: 48,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
             const SizedBox(height: 16),
             Text(
               'Failed to load dashboard',
@@ -122,20 +180,18 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
             Text(
               _error ?? '',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
+              style: TextStyle(
+                fontSize: 13,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 20),
-            ElevatedButton.icon(
+            AppButton(
+              label: 'Retry',
+              icon: Icons.refresh,
               onPressed: _loadData,
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Retry'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: theme.colorScheme.primary,
-                foregroundColor: theme.colorScheme.onPrimary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
+              width: 140,
+              size: ButtonSize.small,
             ),
           ],
         ),
@@ -150,22 +206,6 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
 
     return Row(
       children: [
-        GestureDetector(
-          onTap: () => Scaffold.of(context).openDrawer(),
-          child: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.menu,
-              color: theme.colorScheme.onSurfaceVariant,
-              size: 22,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,25 +228,39 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
             ],
           ),
         ),
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 8,
+        GestureDetector(
+          onTap: () async {
+            await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const TeacherNotificationsScreen(),
               ),
-            ],
-          ),
-          child: Badge(
-            isLabelVisible: _unreadNotifications > 0,
-            label: Text('$_unreadNotifications'),
-            child: Icon(
-              Icons.notifications_outlined,
-              color: theme.colorScheme.onSurfaceVariant,
-              size: 22,
+            );
+            // Refresh unread count on return
+            _loadData();
+          },
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(
+                  color: theme.shadowColor.withOpacity(0.16),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+            child: Badge(
+              isLabelVisible: _unreadNotifications > 0,
+              label: Text(
+                _unreadNotifications > 99 ? '99+' : '$_unreadNotifications',
+              ),
+              child: Icon(
+                Icons.notifications_outlined,
+                color: theme.colorScheme.onSurfaceVariant,
+                size: 22,
+              ),
             ),
           ),
         ),
@@ -220,7 +274,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'TEACHING',
+          'UP NEXT',
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -233,11 +287,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
           width: double.infinity,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF1A73E8), Color(0xFF4A9AF5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
+            gradient: theme.ext.heroGradient,
             borderRadius: BorderRadius.circular(16),
           ),
           child: Column(
@@ -252,23 +302,26 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
+                      color: theme.colorScheme.onPrimary.withOpacity(0.18),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      '$_myClasses ${_myClasses == 1 ? 'class' : 'classes'}',
-                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                      '$_classesToday classes today',
+                      style: TextStyle(
+                        color: theme.colorScheme.onPrimary,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
+                      color: theme.colorScheme.onPrimary.withOpacity(0.18),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.school,
-                      color: Colors.white,
+                      color: theme.colorScheme.onPrimary,
                       size: 20,
                     ),
                   ),
@@ -276,9 +329,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                AuthService().currentUser?.subject ?? 'My Classes',
-                style: const TextStyle(
-                  color: Colors.white,
+                AuthService().currentUser?.subject ?? 'My Subject',
+                style: TextStyle(
+                  color: theme.colorScheme.onPrimary,
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                 ),
@@ -286,15 +339,17 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  const Icon(Icons.person, color: Colors.white70, size: 16),
+                  Icon(
+                    Icons.person,
+                    color: theme.colorScheme.onPrimary.withOpacity(0.8),
+                    size: 16,
+                  ),
                   const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      AuthService().currentUser?.fullName ?? '',
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                      ),
+                  Text(
+                    AuthService().currentUser?.fullName ?? '',
+                    style: TextStyle(
+                      color: theme.colorScheme.onPrimary.withOpacity(0.8),
+                      fontSize: 13,
                     ),
                   ),
                 ],
@@ -308,28 +363,33 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
 
   Widget _buildStatsRow() {
     final theme = Theme.of(context);
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: _StatCard(
-            icon: Icons.class_outlined,
-            iconColor: AppColors.secondary,
-            label: 'My Classes',
-            value: '$_myClasses',
-            subtitle: 'active',
-            subtitleColor: AppColors.secondary,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _StatCard(
-            icon: Icons.assignment_outlined,
-            iconColor: Colors.purple.shade400,
-            label: 'Pending Grades',
-            value: '$_pendingGrading',
-            subtitle: 'papers',
-            subtitleColor: theme.colorScheme.onSurfaceVariant,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: _StatCard(
+                icon: Icons.class_outlined,
+                iconColor: theme.colorScheme.secondary,
+                label: 'Total Classes',
+                value: '$_totalClasses',
+                subtitle: 'assigned',
+                subtitleColor: theme.colorScheme.secondary,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _StatCard(
+                icon: Icons.assignment_outlined,
+                iconColor: Colors.purple.shade400,
+                label: 'Pending Grades',
+                value: '$_pendingGrading',
+                subtitle: 'to grade',
+                subtitleColor: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -337,6 +397,8 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
 
   Widget _buildQuickActions(BuildContext context) {
     final theme = Theme.of(context);
+    final onSwitchToAttendance = widget.onSwitchToAttendance ?? () {};
+    final onSwitchToClasses = widget.onSwitchToClasses ?? () {};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -349,45 +411,47 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
           ),
         ),
         const SizedBox(height: 16),
+        // 2×2 grid of quick actions
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _QuickActionButton(
-              icon: Icons.fact_check_outlined,
-              label: 'Take\nAttendance',
-              color: AppColors.primary,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const TeacherAttendanceScreen(),
-                  ),
-                );
-              },
+            Expanded(
+              child: _QuickActionButton(
+                icon: Icons.fact_check_outlined,
+                label: 'Take\nAttendance',
+                color: theme.colorScheme.primary,
+                onTap: onSwitchToAttendance,
+              ),
             ),
-            _QuickActionButton(
-              icon: Icons.quiz_outlined,
-              label: 'Create\nExam',
-              color: AppColors.secondary,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const CreateExamScreen()),
-                );
-              },
+            const SizedBox(width: 12),
+            Expanded(
+              child: _QuickActionButton(
+                icon: Icons.class_outlined,
+                label: 'My\nClasses',
+                color: theme.colorScheme.secondary,
+                onTap: onSwitchToClasses,
+              ),
             ),
-            _QuickActionButton(
-              icon: Icons.campaign_outlined,
-              label: 'New\nPost',
-              color: Colors.purple,
-              onTap: () {
-                Navigator.push(
+            const SizedBox(width: 12),
+            Expanded(
+              child: _QuickActionButton(
+                icon: Icons.campaign_outlined,
+                label: 'New\nPost',
+                color: Colors.purple,
+                onTap: () => Navigator.pushNamed(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => const CreateAnnouncementScreen(),
-                  ),
-                );
-              },
+                  RouteNames.teacherAnnouncements,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _QuickActionButton(
+                icon: Icons.feedback_outlined,
+                label: 'My\nFeedback',
+                color: AppColors.subjectOrange,
+                onTap: () =>
+                    Navigator.pushNamed(context, RouteNames.teacherFeedback),
+              ),
             ),
           ],
         ),
@@ -397,36 +461,164 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
 
   Widget _buildRecentActivity() {
     final theme = Theme.of(context);
+    final top3 = _notifications.take(3).toList();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Recent Notifications',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: theme.colorScheme.onSurface,
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Recent Activity',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            TextButton(
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const TeacherNotificationsScreen(),
+                  ),
+                );
+                _loadData();
+              },
+              child: Text(
+                'View All',
+                style: TextStyle(color: theme.colorScheme.primary),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
-        if (_recent.isEmpty)
-          Text(
-            'Nothing new.',
-            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-          ),
-        for (final item in _recent) ...[
-          _ActivityTile(
-            icon: Icons.notifications_outlined,
-            iconBgColor: AppColors.primary.withValues(alpha: 0.1),
-            iconColor: AppColors.primary,
-            title: '${item['title'] ?? ''}',
-            subtitle: '${item['body'] ?? ''}',
-            time: '${item['time'] ?? ''}',
-          ),
-          const SizedBox(height: 12),
-        ],
+        const SizedBox(height: 8),
+        if (top3.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 28),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              children: [
+                Icon(
+                  Icons.notifications_none,
+                  size: 36,
+                  color: theme.colorScheme.outlineVariant,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'No recent activity',
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          ...top3.asMap().entries.map((entry) {
+            final i = entry.key;
+            final n = entry.value;
+            final type = n['type'] as String? ?? '';
+            final title = n['title'] as String? ?? 'Notification';
+            final body = n['body'] as String? ?? '';
+            final createdAt = n['createdAt'] as String?;
+            final isRead = n['readAt'] != null;
+
+            final iconData = _iconForType(type);
+            final iconColor = _colorForType(context, type);
+
+            return Padding(
+              padding: EdgeInsets.only(bottom: i < top3.length - 1 ? 12 : 0),
+              child: _ActivityTile(
+                icon: iconData,
+                iconBgColor: iconColor.withOpacity(0.1),
+                iconColor: iconColor,
+                title: title,
+                subtitle: body,
+                time: _timeAgo(createdAt),
+                isUnread: !isRead,
+              ),
+            );
+          }),
       ],
     );
+  }
+
+  IconData _iconForType(String type) {
+    switch (type.toLowerCase()) {
+      case 'badge':
+        return Icons.emoji_events;
+      case 'broadcast':
+        return Icons.campaign;
+      case 'weekly_digest':
+        return Icons.summarize;
+      case 'attendance':
+        return Icons.event_available;
+      case 'announcement':
+        return Icons.announcement;
+      case 'exam_result':
+      case 'grade':
+        return Icons.grade;
+      case 'exam_submission':
+        return Icons.assignment_turned_in;
+      case 'assignment':
+        return Icons.assignment;
+      case 'alert':
+      case 'system':
+        return Icons.warning_amber_rounded;
+      default:
+        return Icons.notifications;
+    }
+  }
+
+  Color _colorForType(BuildContext context, String type) {
+    final theme = Theme.of(context);
+    switch (type.toLowerCase()) {
+      case 'badge':
+        return Colors.amber;
+      case 'broadcast':
+        return theme.colorScheme.primary;
+      case 'weekly_digest':
+        return Colors.blue;
+      case 'attendance':
+        return theme.colorScheme.secondary;
+      case 'announcement':
+        return theme.colorScheme.tertiary;
+      case 'exam_result':
+      case 'grade':
+        return Colors.green;
+      case 'exam_submission':
+        return Colors.purple;
+      case 'assignment':
+        return theme.colorScheme.primary;
+      case 'alert':
+      case 'system':
+        return theme.colorScheme.error;
+      default:
+        return theme.colorScheme.onSurfaceVariant;
+    }
+  }
+
+  String _timeAgo(String? dateStr) {
+    if (dateStr == null) return '';
+    try {
+      final date = DateTime.parse(dateStr);
+      final diff = DateTime.now().difference(date);
+      if (diff.inMinutes < 1) return 'Just now';
+      if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+      if (diff.inHours < 24) return '${diff.inHours}h ago';
+      if (diff.inDays < 7) return '${diff.inDays}d ago';
+      return '${date.month}/${date.day}';
+    } catch (_) {
+      return '';
+    }
   }
 }
 
@@ -453,13 +645,13 @@ class _StatCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+        color: theme.colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withOpacity(0.5),
+        ),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-          ),
+          BoxShadow(color: theme.shadowColor.withOpacity(0.08), blurRadius: 8),
         ],
       ),
       child: Column(
@@ -484,21 +676,27 @@ class _StatCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 4),
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Text(
                   subtitle,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 11,
                     color: subtitleColor,
                     fontWeight: FontWeight.w500,
                   ),
@@ -528,30 +726,39 @@ class _QuickActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        children: [
-          Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(icon, color: color, size: 28),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 112),
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(icon, color: color, size: 28),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -564,6 +771,7 @@ class _ActivityTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final String time;
+  final bool isUnread;
 
   const _ActivityTile({
     required this.icon,
@@ -572,6 +780,7 @@ class _ActivityTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.time,
+    this.isUnread = false,
   });
 
   @override
@@ -583,7 +792,7 @@ class _ActivityTile extends StatelessWidget {
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8),
+          BoxShadow(color: theme.shadowColor.withOpacity(0.1), blurRadius: 8),
         ],
       ),
       child: Row(
@@ -609,10 +818,14 @@ class _ActivityTile extends StatelessWidget {
                       child: Text(
                         title,
                         style: TextStyle(
-                          fontWeight: FontWeight.w600,
+                          fontWeight: isUnread
+                              ? FontWeight.bold
+                              : FontWeight.w600,
                           fontSize: 14,
                           color: theme.colorScheme.onSurface,
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -632,10 +845,24 @@ class _ActivityTile extends StatelessWidget {
                     fontSize: 13,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
           ),
+          if (isUnread) ...[
+            const SizedBox(width: 8),
+            Container(
+              width: 8,
+              height: 8,
+              margin: const EdgeInsets.only(top: 4),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primary,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ],
         ],
       ),
     );

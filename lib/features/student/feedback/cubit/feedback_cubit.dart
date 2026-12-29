@@ -8,16 +8,27 @@ class FeedbackCubit extends Cubit<FeedbackState> {
   final StudentFeedbackRepository _repository;
   DateTime? _lastLoadedAt;
 
-  static const Duration _ttl = Duration(seconds: 20);
-
   FeedbackCubit(this._repository) : super(const FeedbackState());
 
   Future<void> loadIfNeeded() async {
-    if (state.status == FeedbackStatus.loaded &&
-        _lastLoadedAt != null &&
-        DateTime.now().difference(_lastLoadedAt!) < _ttl) {
+    // Skip if already loaded (state has data)
+    if (state.status == FeedbackStatus.loaded && state.feedbackHistory.isNotEmpty) {
       return;
     }
+
+    final cached = _repository.getCached();
+    if (cached != null) {
+      if (state.status != FeedbackStatus.loaded) {
+        emit(state.copyWith(
+          status: FeedbackStatus.loaded,
+          feedbackHistory: cached,
+          errorMessage: null,
+        ));
+      }
+      _silentRefresh();
+      return;
+    }
+
     await loadFeedbackHistory();
   }
 
@@ -81,5 +92,19 @@ class FeedbackCubit extends Cubit<FeedbackState> {
         submissionErrorMessage: null,
       ),
     );
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final history = await _repository.fetchFeedbackHistory();
+      if (!isClosed) {
+        emit(state.copyWith(
+          status: FeedbackStatus.loaded,
+          feedbackHistory: history,
+          errorMessage: null,
+        ));
+        _lastLoadedAt = DateTime.now();
+      }
+    } catch (_) {}
   }
 }

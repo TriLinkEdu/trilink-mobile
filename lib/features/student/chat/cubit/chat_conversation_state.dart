@@ -6,45 +6,46 @@ enum ConversationStatus { initial, loading, loaded, error }
 class ChatConversationState extends Equatable {
   final ConversationStatus status;
   final List<ChatMessageModel> messages;
+  final List<ChatMemberModel> members;
+  final bool membersLoading;
   final String? errorMessage;
-
-  /// Whether older messages may still exist before the earliest one loaded.
-  final bool hasMore;
-
-  /// True while a "load older" page request is in flight.
-  final bool isLoadingMore;
-
-  /// Ids of other users currently typing in this conversation.
-  final List<String> typingUserIds;
+  final bool hasReachedMax;
+  final ChatMessageModel? replyingTo;
+  final String searchQuery;
 
   const ChatConversationState({
     this.status = ConversationStatus.initial,
     this.messages = const [],
+    this.members = const [],
+    this.membersLoading = false,
     this.errorMessage,
-    this.hasMore = false,
-    this.isLoadingMore = false,
-    this.typingUserIds = const [],
+    this.hasReachedMax = false,
+    this.replyingTo,
+    this.searchQuery = '',
   });
 
   ChatConversationState copyWith({
     ConversationStatus? status,
     List<ChatMessageModel>? messages,
+    List<ChatMemberModel>? members,
+    bool? membersLoading,
     String? errorMessage,
-    bool? hasMore,
-    bool? isLoadingMore,
-    List<String>? typingUserIds,
+    bool? hasReachedMax,
+    ChatMessageModel? replyingTo,
+    String? searchQuery,
   }) {
     return ChatConversationState(
       status: status ?? this.status,
       messages: messages ?? this.messages,
+      members: members ?? this.members,
+      membersLoading: membersLoading ?? this.membersLoading,
       errorMessage: errorMessage,
-      hasMore: hasMore ?? this.hasMore,
-      isLoadingMore: isLoadingMore ?? this.isLoadingMore,
-      typingUserIds: typingUserIds ?? this.typingUserIds,
+      hasReachedMax: hasReachedMax ?? this.hasReachedMax,
+      replyingTo: replyingTo ?? this.replyingTo,
+      searchQuery: searchQuery ?? this.searchQuery,
     );
   }
 
   @override
-  List<Object?> get props =>
-      [status, messages, errorMessage, hasMore, isLoadingMore, typingUserIds];
+  List<Object?> get props => [status, messages, members, membersLoading, errorMessage, hasReachedMax, replyingTo, searchQuery];
 }

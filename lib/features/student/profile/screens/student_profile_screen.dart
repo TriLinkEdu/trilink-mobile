@@ -218,15 +218,14 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
                               ),
                             ),
                             AppSpacing.gapXs,
-                            Text(
-                              gradeSection.isNotEmpty
-                                  ? '$gradeSection • ID: $studentId'
-                                  : 'ID: $studentId',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                            if (gradeSection.isNotEmpty)
+                              Text(
+                                gradeSection,
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
-                            ),
                             AppSpacing.gapSm,
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -280,8 +279,8 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
                                   compact: isCompact,
                                   children: [
                                     _SettingsRow(
-                                      icon: Icons.email_outlined,
-                                      label: 'Email',
+                                      icon: Icons.person_outline,
+                                      label: 'Edit Profile',
                                       compact: isCompact,
                                       showChevron: true,
                                       onTap: () =>
@@ -391,23 +390,6 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
                                       ),
                                       showChevron: true,
                                       onTap: _showFontFamilyPicker,
-                                    ),
-                                    _divider(),
-                                    ListenableBuilder(
-                                      listenable: sl<SoundService>(),
-                                      builder: (context, _) {
-                                        final soundService = sl<SoundService>();
-                                        return _SettingsRow(
-                                          icon: Icons.graphic_eq_rounded,
-                                          label: 'Sound Effects',
-                                          compact: isCompact,
-                                          trailing: Switch(
-                                            value: soundService.enabled,
-                                            onChanged: (v) =>
-                                                soundService.setEnabled(v),
-                                          ),
-                                        );
-                                      },
                                     ),
                                   ],
                                 ),

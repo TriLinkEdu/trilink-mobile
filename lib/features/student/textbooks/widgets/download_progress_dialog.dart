@@ -304,6 +304,7 @@ Future<T?> showDownloadProgressDialog<T>(
   required String downloadId,
   VoidCallback? onCancel,
 }) {
+  final cubit = context.read<DownloadProgressCubit>();
   return showDialog<T>(
     context: context,
     barrierDismissible: false,

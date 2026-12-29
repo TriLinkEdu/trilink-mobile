@@ -5,6 +5,7 @@ import '../../../../core/di/injection_container.dart';
 import '../../../../core/routes/route_names.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
+import '../../../../core/theme/subject_visuals.dart';
 import '../../../../core/theme/app_shadows.dart';
 import '../../../../core/theme/app_spacing.dart';
 import 'package:trilink_mobile/core/widgets/empty_state_widget.dart';
@@ -12,6 +13,7 @@ import 'package:trilink_mobile/core/widgets/illustrations.dart';
 import 'package:trilink_mobile/core/widgets/error_widget.dart';
 import 'package:trilink_mobile/core/widgets/animated_counter.dart';
 import 'package:trilink_mobile/core/widgets/branded_refresh.dart';
+import 'package:trilink_mobile/core/widgets/last_updated_chip.dart';
 import 'package:trilink_mobile/core/widgets/celebration_overlay.dart';
 import 'package:trilink_mobile/core/widgets/staggered_animation.dart';
 import 'package:trilink_mobile/core/widgets/pressable.dart';
@@ -41,91 +43,34 @@ class _GradesView extends StatefulWidget {
 }
 
 class _GradesViewState extends State<_GradesView> {
-  static final _celebratedKeys = <String>{};
-
-  Future<void> _pickTerm(BuildContext context, GradesState state) async {
-    final terms = state.availableTerms;
-    if (terms.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No terms available yet.')),
-      );
-      return;
-    }
-
-    final cubit = context.read<GradesCubit>();
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) {
-        final theme = Theme.of(sheetContext);
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                child: Text(
-                  'Select term',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              for (final term in terms)
-                ListTile(
-                  title: Text(_termDisplayLabel(term)),
-                  trailing: term == state.selectedTerm
-                      ? Icon(
-                          Icons.check_rounded,
-                          color: theme.colorScheme.primary,
-                        )
-                      : null,
-                  onTap: () => Navigator.of(sheetContext).pop(term),
-                ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        );
-      },
-    );
-
-    if (selected != null && mounted) {
-      cubit.switchTerm(selected);
-    }
-  }
+  final _celebratedKeys = <String>{};
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<GradesCubit, GradesState>(
-      builder: (context, state) {
-        final theme = Theme.of(context);
+    return BlocConsumer<GradesCubit, GradesState>(
+      listener: (context, state) {
+        if (state.status != GradesStatus.loaded) return;
         final summaries = _summariesFromGrades(state.grades);
         final overallAverage = _overallAverage(summaries);
-        final isLoading =
-            state.status == GradesStatus.initial ||
-            state.status == GradesStatus.loading;
-        final hasTerms = state.availableTerms.isNotEmpty;
-
-        final loadedOk =
-            !isLoading &&
-            state.status != GradesStatus.error &&
-            summaries.isNotEmpty;
         const key = 'high_average';
-        if (loadedOk &&
+        if (summaries.isNotEmpty &&
             overallAverage >= 90 &&
             !_celebratedKeys.contains(key)) {
           _celebratedKeys.add(key);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
-            CelebrationOverlay.maybeOf(context)?.celebrate(
-              type: CelebrationType.grade,
-              message: 'Outstanding average!',
-              subtext:
-                  '${overallAverage.toStringAsFixed(0)}% across your subjects',
-            );
-          });
+          CelebrationOverlay.maybeOf(context)?.celebrate(
+            type: CelebrationType.grade,
+            message: 'Outstanding average!',
+            subtext:
+                '${overallAverage.toStringAsFixed(0)}% across your subjects',
+          );
         }
+      },
+      builder: (context, state) {
+        final theme = Theme.of(context);
+        final summaries = _summariesFromGrades(state.grades);
+        final isLoading =
+            state.status == GradesStatus.initial ||
+            state.status == GradesStatus.loading;
 
         return Scaffold(
           body: StudentPageBackground(
@@ -138,18 +83,38 @@ class _GradesViewState extends State<_GradesView> {
                       top: AppSpacing.xs,
                     ),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        IconButton(
-                          tooltip: 'Select term',
-                          onPressed: hasTerms
-                              ? () => _pickTerm(context, state)
-                              : null,
-                          icon: Icon(
-                            Icons.calendar_month_rounded,
-                            color: theme.colorScheme.onSurface,
-                          ),
+                        LastUpdatedChip(
+                          timestamp: context.read<GradesCubit>().lastLoadedAt,
                         ),
+                        if (state.availableTerms.length > 1)
+                          DropdownButton<String>(
+                            value: state.availableTerms.contains(state.selectedTerm)
+                                ? state.selectedTerm
+                                : null,
+                            underline: const SizedBox.shrink(),
+                            icon: Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: theme.colorScheme.primary,
+                            ),
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            borderRadius: AppRadius.borderMd,
+                            items: state.availableTerms
+                                .map((t) => DropdownMenuItem(
+                                      value: t,
+                                      child: Text(t),
+                                    ))
+                                .toList(),
+                            onChanged: (t) {
+                              if (t != null) {
+                                context.read<GradesCubit>().switchTerm(t);
+                              }
+                            },
+                          ),
                       ],
                     ),
                   ),
@@ -178,13 +143,15 @@ class _GradesViewState extends State<_GradesView> {
                                       constraints: BoxConstraints(
                                         minHeight: constraints.maxHeight,
                                       ),
-                                      child: const EmptyStateWidget(
+                                      child: EmptyStateWidget(
                                         illustration:
                                             GraduationCapIllustration(),
                                         icon: Icons.school_rounded,
                                         title: 'No grades yet',
                                         subtitle:
                                             'Your academic grades will appear here once teachers post them.',
+                                        actionLabel: 'Refresh',
+                                        onAction: () => context.read<GradesCubit>().loadGrades(),
                                       ),
                                     ),
                                   ),
@@ -234,7 +201,7 @@ class _GradesViewState extends State<_GradesView> {
                                         ),
                                         AppSpacing.gapSm,
                                         AnimatedCounter(
-                                          value: overallAverage,
+                                          value: _overallAverage(summaries),
                                           showTrend: true,
                                           style: theme.textTheme.displayLarge
                                               ?.copyWith(
@@ -284,55 +251,19 @@ class _GradesViewState extends State<_GradesView> {
                                   ),
                                   AppSpacing.gapXxl,
                                   Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Expanded(
-                                        child: InkWell(
-                                          onTap: hasTerms
-                                              ? () => _pickTerm(context, state)
-                                              : null,
-                                          borderRadius: AppRadius.borderSm,
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              vertical: 4,
+                                      Text(
+                                        state.selectedTerm.isEmpty
+                                            ? 'All Grades'
+                                            : state.selectedTerm,
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              color:
+                                                  theme.colorScheme.onSurface,
                                             ),
-                                            child: Row(
-                                              children: [
-                                                Flexible(
-                                                  child: Text(
-                                                    state.selectedTerm.isEmpty
-                                                        ? 'No term selected'
-                                                        : _termDisplayLabel(
-                                                            state.selectedTerm,
-                                                          ),
-                                                    style: theme
-                                                        .textTheme
-                                                        .titleSmall
-                                                        ?.copyWith(
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                          color: theme
-                                                              .colorScheme
-                                                              .onSurface,
-                                                        ),
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                                if (hasTerms) ...[
-                                                  AppSpacing.hGapXs,
-                                                  Icon(
-                                                    Icons
-                                                        .keyboard_arrow_down_rounded,
-                                                    size: 20,
-                                                    color: theme
-                                                        .colorScheme
-                                                        .onSurfaceVariant,
-                                                  ),
-                                                ],
-                                              ],
-                                            ),
-                                          ),
-                                        ),
                                       ),
                                       TextButton(
                                         onPressed: () {
@@ -424,19 +355,6 @@ class _GradesViewState extends State<_GradesView> {
   }
 }
 
-String _termDisplayLabel(String term) {
-  final match = RegExp(
-    r'^(Fall|Spring|Summer|Winter|Autumn)\s+(\d{4})$',
-    caseSensitive: false,
-  ).firstMatch(term.trim());
-  if (match == null) return term;
-  final season = match.group(1)!;
-  final year = match.group(2)!;
-  final capitalized =
-      '${season[0].toUpperCase()}${season.substring(1).toLowerCase()}';
-  return '$capitalized Semester $year';
-}
-
 List<_SubjectSummary> _summariesFromGrades(List<GradeModel> grades) {
   final bySubject = <String, List<GradeModel>>{};
   for (final grade in grades) {
@@ -476,20 +394,11 @@ String _trendLabel(double trend) {
   return '$sign${trend.toStringAsFixed(1)}%';
 }
 
-IconData _iconForSubject(String subjectName) {
-  return switch (subjectName.toLowerCase()) {
-    'mathematics' => Icons.calculate_rounded,
-    'physics' => Icons.science_rounded,
-    'literature' || 'english literature' => Icons.auto_stories_rounded,
-    'history' => Icons.history_edu_rounded,
-    'computer science' => Icons.computer_rounded,
-    _ => Icons.school_rounded,
-  };
-}
+IconData _iconForSubject(String subjectName) =>
+    SubjectVisuals.iconOf(subjectName);
 
-Color _colorForSubject(String subjectName) {
-  return AppColors.subjectColor(subjectName);
-}
+Color _colorForSubject(String subjectName) =>
+    SubjectVisuals.colorOf(subjectName);
 
 class _SubjectSummary {
   final String subjectId;

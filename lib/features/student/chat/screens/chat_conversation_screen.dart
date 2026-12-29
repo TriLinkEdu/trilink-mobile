@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/di/injection_container.dart';
-import '../../../../core/network/chat_realtime_service.dart';
+import '../../../../core/services/chat_socket_service.dart';
+import '../../../../core/services/socket_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -15,32 +18,37 @@ import '../../../../core/widgets/shimmer_loading.dart';
 import '../../shared/widgets/profile_avatar.dart';
 import '../../shared/widgets/student_page_background.dart';
 import '../cubit/chat_conversation_cubit.dart';
-import '../models/chat_models.dart';
 import '../repositories/student_chat_repository.dart';
-import '../widgets/chat_bubble.dart';
+import '../widgets/group_chat_bubble.dart';
+import '../models/chat_models.dart';
+import '../widgets/chat_profile_sheet.dart';
+import 'media_gallery_screen.dart';
 
 class ChatConversationScreen extends StatelessWidget {
   final String conversationId;
   final String title;
+  final bool isGroup;
+  final String? avatarPath;
 
   const ChatConversationScreen({
     super.key,
     required this.conversationId,
     required this.title,
+    this.isGroup = false,
+    this.avatarPath,
   });
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) => ChatConversationCubit(
-        sl<StudentChatRepository>(),
-        conversationId,
-        realtime: sl<ChatRealtimeService>(),
-        myUserId: sl<StorageService>().currentUserId,
-      )..loadIfNeeded(),
+      create: (_) =>
+          ChatConversationCubit(sl<StudentChatRepository>(), sl<ChatSocketService>(), conversationId)
+            ..loadIfNeeded(),
       child: _ChatConversationView(
         conversationId: conversationId,
         title: title,
+        isGroup: isGroup,
+        avatarPath: avatarPath,
       ),
     );
   }
@@ -49,10 +57,14 @@ class ChatConversationScreen extends StatelessWidget {
 class _ChatConversationView extends StatefulWidget {
   final String conversationId;
   final String title;
+  final bool isGroup;
+  final String? avatarPath;
 
   const _ChatConversationView({
     required this.conversationId,
     required this.title,
+    required this.isGroup,
+    required this.avatarPath,
   });
 
   @override
@@ -64,51 +76,70 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
   final ScrollController _scrollController = ScrollController();
   bool _isSending = false;
   String _currentUserId = '';
-  late final ChatConversationCubit _cubit;
-
-  Timer? _typingDebounce;
-  bool _typingSent = false;
+  String _typingText = '';
+  Timer? _typingClearTimer;
+  StreamSubscription<Map<String, dynamic>>? _typingSub;
 
   @override
   void initState() {
     super.initState();
-    // Resolve synchronously so the very first paint aligns own messages
-    // correctly (async resolution previously rendered them as the other party
-    // until the Future completed).
-    _currentUserId = sl<StorageService>().currentUserId;
-    _cubit = context.read<ChatConversationCubit>();
+    _loadCurrentUserId();
     _scrollController.addListener(_onScroll);
+    _typingSub = SocketService().typingUpdateStream.listen(_onTypingUpdate);
+  }
+
+  void _onTypingUpdate(Map<String, dynamic> data) {
+    final convId = (data['conversationId'] ?? '').toString();
+    if (convId != widget.conversationId) return;
+    final userId = (data['userId'] ?? '').toString();
+    if (userId == _currentUserId) return;
+    final isTyping = data['isTyping'] == true;
+    if (!isTyping) {
+      _typingClearTimer?.cancel();
+      if (mounted) setState(() => _typingText = '');
+      return;
+    }
+    // Backend does not send userName — look up from loaded members.
+    String name = 'Someone';
+    if (mounted) {
+      try {
+        final members = context.read<ChatConversationCubit>().state.members;
+        final match = members.where((m) => m.userId == userId).firstOrNull;
+        if (match != null) {
+          final full = '${match.firstName} ${match.lastName}'.trim();
+          if (full.isNotEmpty) name = full;
+        }
+      } catch (_) {}
+    }
+    _typingClearTimer?.cancel();
+    if (mounted) setState(() => _typingText = '$name is typing…');
+    _typingClearTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _typingText = '');
+    });
+  }
+
+  void _onScroll() {
+    if (_scrollController.position.pixels <= _scrollController.position.minScrollExtent + 50) {
+      context.read<ChatConversationCubit>().loadMoreMessages();
+    }
+  }
+
+  Future<void> _loadCurrentUserId() async {
+    final user = await sl<StorageService>().getUser();
+    if (!mounted) return;
+    setState(() {
+      _currentUserId = (user?['id'] ?? '').toString();
+    });
   }
 
   @override
   void dispose() {
-    _typingDebounce?.cancel();
-    if (_typingSent) _cubit.notifyTyping(false);
-    _controller.dispose();
+    _typingSub?.cancel();
+    _typingClearTimer?.cancel();
     _scrollController.removeListener(_onScroll);
+    _controller.dispose();
     _scrollController.dispose();
     super.dispose();
-  }
-
-  void _onScroll() {
-    // Near the top → pull older history.
-    if (_scrollController.position.pixels <= 80) {
-      _cubit.loadOlder();
-    }
-  }
-
-  void _onTextChanged(String value) {
-    if (!_typingSent && value.trim().isNotEmpty) {
-      _typingSent = true;
-      _cubit.notifyTyping(true);
-    }
-    _typingDebounce?.cancel();
-    _typingDebounce = Timer(const Duration(seconds: 2), () {
-      if (_typingSent) {
-        _typingSent = false;
-        _cubit.notifyTyping(false);
-      }
-    });
   }
 
   void _scrollToBottom() {
@@ -123,29 +154,22 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
     });
   }
 
+  void _onTextChanged(String value) {
+    SocketService().sendTyping(widget.conversationId, value.isNotEmpty);
+  }
+
   Future<void> _sendMessage() async {
     final text = _controller.text.trim();
     if (text.isEmpty || _isSending) return;
-    await _dispatchSend(text);
-    if (!mounted) return;
-    _controller.clear();
-  }
+    SocketService().sendTyping(widget.conversationId, false);
 
-  Future<void> _dispatchSend(
-    String text, {
-    MessageType type = MessageType.text,
-  }) async {
-    if (_isSending) return;
     setState(() => _isSending = true);
 
     try {
-      _typingDebounce?.cancel();
-      if (_typingSent) {
-        _typingSent = false;
-        _cubit.notifyTyping(false);
-      }
-      await _cubit.sendMessage(text, type: type);
+      final replyToId = context.read<ChatConversationCubit>().state.replyingTo?.id;
+      await context.read<ChatConversationCubit>().sendMessage(text, replyToId: replyToId);
       if (!mounted) return;
+      _controller.clear();
       setState(() => _isSending = false);
       _scrollToBottom();
     } catch (e) {
@@ -157,84 +181,100 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
     }
   }
 
-  void _showAttachSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.photo_outlined),
-                title: const Text('Photo'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _attachPhoto();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.insert_drive_file_outlined),
-                title: const Text('File'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _attachFile();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.close_rounded),
-                title: const Text('Cancel'),
-                onTap: () => Navigator.pop(ctx),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Future<void> _pickAndSendImage() async {
+    if (_isSending) return;
 
-  Future<void> _attachPhoto() async {
-    String label = '[Image] photo.jpg';
-    var usedFallback = false;
     try {
-      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
-      if (file == null) return;
-      final name = file.name.trim().isNotEmpty ? file.name : 'photo.jpg';
-      label = '[Image] $name';
-    } catch (_) {
-      usedFallback = true;
-    }
-    if (!mounted) return;
-    if (usedFallback) {
+      final picker = ImagePicker();
+      final image = await picker.pickImage(source: ImageSource.gallery);
+      
+      if (image == null) return;
+
+      setState(() => _isSending = true);
+
+      await context.read<ChatConversationCubit>().sendImageMessage(image.path);
+      
+      if (!mounted) return;
+      setState(() => _isSending = false);
+      _scrollToBottom();
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Picker unavailable — attached a mock photo.'),
-        ),
+        const SnackBar(content: Text('Image sent!')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSending = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to send image')),
       );
     }
-    await _dispatchSend(label, type: MessageType.image);
   }
 
-  Future<void> _attachFile() async {
-    String label = '[File] notes.pdf';
-    var usedFallback = false;
+  Future<void> _pickAndSendFile() async {
+    if (_isSending) return;
+
     try {
       final result = await FilePicker.platform.pickFiles();
       if (result == null || result.files.isEmpty) return;
-      final name = result.files.single.name.trim();
-      label = '[File] ${name.isNotEmpty ? name : 'notes.pdf'}';
-    } catch (_) {
-      usedFallback = true;
-    }
-    if (!mounted) return;
-    if (usedFallback) {
+      final path = result.files.single.path;
+      if (path == null || path.isEmpty) return;
+
+      setState(() => _isSending = true);
+      await context.read<ChatConversationCubit>().sendFileMessage(path);
+
+      if (!mounted) return;
+      setState(() => _isSending = false);
+      _scrollToBottom();
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Picker unavailable — attached notes.pdf.'),
-        ),
+        const SnackBar(content: Text('File sent!')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSending = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to send file')),
       );
     }
-    await _dispatchSend(label, type: MessageType.file);
+  }
+
+  void _showProfileSheet(String userId, ChatMemberModel? member) {
+    if (userId.isEmpty) return;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => ChatProfileSheet(
+        userId: userId,
+        currentUserId: _currentUserId,
+        member: member,
+        repository: sl<StudentChatRepository>(),
+      ),
+    );
+  }
+
+  void _openImageViewer(String imageUrl) {
+    if (imageUrl.isEmpty) return;
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        child: InteractiveViewer(
+          child: Image.network(imageUrl, fit: BoxFit.contain),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openAttachment(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to open attachment')),
+      );
+    }
   }
 
   @override
@@ -249,32 +289,85 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
               tag: 'chat-avatar-${widget.conversationId}',
               child: Material(
                 type: MaterialType.transparency,
-                child: ProfileAvatar(
-                  radius: 18,
-                  fallbackText: widget.title,
+                child: BlocBuilder<ChatConversationCubit, ChatConversationState>(
+                  builder: (context, state) {
+                    final isOnline = !widget.isGroup && 
+                        state.members.isNotEmpty && 
+                        state.members.any((m) => m.isOnline);
+                    return Stack(
+                      children: [
+                        ProfileAvatar(
+                          radius: 18,
+                          profileImagePath: widget.avatarPath,
+                          fallbackText: widget.title,
+                        ),
+                        if (isOnline)
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: Container(
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                color: Colors.green,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white, width: 2),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
             AppSpacing.hGapSm,
             Expanded(
-              child: Text(widget.title, overflow: TextOverflow.ellipsis),
+              child: BlocBuilder<ChatConversationCubit, ChatConversationState>(
+                builder: (context, state) {
+                  final isOnline = !widget.isGroup && 
+                      state.members.isNotEmpty && 
+                      state.members.any((m) => m.isOnline);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(widget.title, overflow: TextOverflow.ellipsis),
+                      if (isOnline)
+                        const Text(
+                          'Online',
+                          style: TextStyle(fontSize: 12, color: Colors.green),
+                        ),
+                    ],
+                  );
+                },
+              ),
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.search),
+            onPressed: _showSearchDialog,
+          ),
+          IconButton(
+            icon: const Icon(Icons.photo_library),
+            onPressed: _openMediaGallery,
+          ),
+        ],
       ),
       body: StudentPageBackground(
         child: Column(
           children: [
             Expanded(
-              child: BlocConsumer<ChatConversationCubit, ChatConversationState>(
-                // Scroll only when the *bottom* message changes (new arrival or
-                // own send) — never when older history is prepended at the top.
-                listenWhen: (prev, curr) =>
-                    curr.messages.isNotEmpty &&
-                    (prev.messages.isEmpty ||
-                        prev.messages.last.id != curr.messages.last.id),
-                listener: (context, state) => _scrollToBottom(),
+              child: BlocBuilder<ChatConversationCubit, ChatConversationState>(
                 builder: (context, state) {
+                  if (_typingText.isNotEmpty &&
+                      state.status == ConversationStatus.loaded) {
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => _scrollToBottom(),
+                    );
+                  }
                   final loading =
                       state.status == ConversationStatus.initial ||
                       state.status == ConversationStatus.loading;
@@ -293,64 +386,129 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                     );
                   }
 
-                  final messages = state.messages;
-                  if (messages.isEmpty) {
-                    return Center(
-                      child: Text(
-                        'No messages yet. Say hello!',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                      final membersById = {
+                        for (final member in state.members) member.userId: member,
+                      };
+                      final cubit = context.read<ChatConversationCubit>();
+                      final messages = cubit.filteredMessages;
+                  return Column(
+                    children: [
+                      if (state.searchQuery.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text('${messages.length} result(s) for "${state.searchQuery}"'),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.close),
+                                onPressed: () => cubit.clearSearch(),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    );
-                  }
-
-                  return ListView.builder(
+                      Expanded(
+                        child: ListView.builder(
                     controller: _scrollController,
                     padding: AppSpacing.paddingMd,
-                    // One extra leading slot for the "loading older" spinner.
-                    itemCount: messages.length + 1,
+                    itemCount: messages.length,
                     itemBuilder: (context, index) {
-                      if (index == 0) {
-                        if (!state.isLoadingMore) {
-                          return const SizedBox.shrink();
-                        }
-                        return const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Center(
-                            child: SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ),
-                        );
-                      }
-                      final message = messages[index - 1];
-                      final isMine = message.senderId == _currentUserId;
-                      return ChatBubble(
-                        message: message.content,
+                      final message = messages[index];
+                      final isMine = message.senderName == 'You';
+                      final member = membersById[message.senderId];
+
+                      return GroupChatBubble(
+                        message: message,
                         isMe: isMine,
                         time: DateFormat.jm().format(message.timestamp),
-                        senderName: message.senderName,
-                        type: message.type,
+                        onAvatarTap: () =>
+                            _showProfileSheet(message.senderId, member),
+                        onImageTap: message.type == MessageType.image &&
+                                message.mediaUrl != null
+                            ? () => _openImageViewer(message.mediaUrl!)
+                            : null,
+                        onAttachmentTap: message.type == MessageType.file &&
+                                message.mediaUrl != null
+                            ? () => _openAttachment(message.mediaUrl!)
+                            : null,
+                        onLongPress: isMine ? () => _showMessageActions(message) : null,
                       );
                     },
+                  )),
+                      if (_typingText.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              _typingText,
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                fontStyle: FontStyle.italic,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   );
                 },
               ),
             ),
-            _TypingLine(),
             SafeArea(
               top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-                child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  BlocBuilder<ChatConversationCubit, ChatConversationState>(
+                    builder: (context, state) {
+                      if (state.replyingTo == null) return const SizedBox.shrink();
+                      return Container(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 8, 0),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.reply, size: 16),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Replying to ${state.replyingTo!.senderName}',
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                  Text(
+                                    state.replyingTo!.content,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close, size: 16),
+                              onPressed: () => context.read<ChatConversationCubit>().cancelReply(),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                    child: Row(
                   children: [
                     IconButton(
-                      tooltip: 'Attach',
-                      onPressed: _isSending ? null : _showAttachSheet,
-                      icon: const Icon(Icons.attach_file_rounded),
+                      icon: const Icon(Icons.attach_file),
+                      onPressed: _pickAndSendFile,
+                      tooltip: 'Send file',
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.image_outlined),
+                      onPressed: _pickAndSendImage,
+                      tooltip: 'Send image',
                     ),
                     Expanded(
                       child: TextField(
@@ -374,6 +532,7 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                           counterText: '',
                         ),
                       ),
+
                     ),
                     AppSpacing.hGapSm,
                     FloatingActionButton.small(
@@ -390,40 +549,176 @@ class _ChatConversationViewState extends State<_ChatConversationView> {
                   ],
                 ),
               ),
+                ],
+              ),
             ),
           ],
         ),
       ),
     );
   }
-}
 
-/// "Someone is typing…" line driven by realtime typing events.
-class _TypingLine extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return BlocBuilder<ChatConversationCubit, ChatConversationState>(
-      buildWhen: (p, c) => p.typingUserIds != c.typingUserIds,
-      builder: (context, state) {
-        if (state.typingUserIds.isEmpty) return const SizedBox.shrink();
-        final label = state.typingUserIds.length == 1
-            ? 'typing…'
-            : '${state.typingUserIds.length} people typing…';
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              label,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontStyle: FontStyle.italic,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+  void _showMessageActions(ChatMessageModel message) {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.add_reaction_outlined),
+              title: const Text('React'),
+              onTap: () {
+                Navigator.pop(context);
+                _showReactionPicker(message);
+              },
             ),
+            ListTile(
+              leading: const Icon(Icons.reply),
+              title: const Text('Reply'),
+              onTap: () {
+                Navigator.pop(context);
+                context.read<ChatConversationCubit>().setReplyingTo(message);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit),
+              title: const Text('Edit'),
+              onTap: () {
+                Navigator.pop(context);
+                _editMessage(message);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete, color: Colors.red),
+              title: const Text('Delete', style: TextStyle(color: Colors.red)),
+              onTap: () {
+                Navigator.pop(context);
+                _deleteMessage(message);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _editMessage(ChatMessageModel message) {
+    final controller = TextEditingController(text: message.content);
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Edit Message'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 3,
+          decoration: const InputDecoration(hintText: 'Message'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
           ),
-        );
-      },
+          TextButton(
+            onPressed: () {
+              if (controller.text.trim().isNotEmpty) {
+                context.read<ChatConversationCubit>().editMessage(message.id, controller.text.trim());
+              }
+              Navigator.pop(context);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _deleteMessage(ChatMessageModel message) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Message'),
+        content: const Text('Are you sure you want to delete this message?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              context.read<ChatConversationCubit>().deleteMessage(message.id);
+              Navigator.pop(context);
+            },
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showReactionPicker(ChatMessageModel message) {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => SizedBox(
+        height: 300,
+        child: EmojiPicker(
+          onEmojiSelected: (category, emoji) {
+            context.read<ChatConversationCubit>().toggleReaction(message.id, emoji.emoji);
+            Navigator.pop(context);
+          },
+        ),
+      ),
+    );
+  }
+
+  void _showSearchDialog() {
+    final controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Search Messages'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Enter search query',
+            prefixIcon: Icon(Icons.search),
+          ),
+          onSubmitted: (query) {
+            if (query.trim().isNotEmpty) {
+              context.read<ChatConversationCubit>().setSearchQuery(query.trim());
+            }
+            Navigator.pop(context);
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              if (controller.text.trim().isNotEmpty) {
+                context.read<ChatConversationCubit>().setSearchQuery(controller.text.trim());
+              }
+              Navigator.pop(context);
+            },
+            child: const Text('Search'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openMediaGallery() {
+    final messages = context.read<ChatConversationCubit>().state.messages;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MediaGalleryScreen(messages: messages),
+      ),
     );
   }
 }

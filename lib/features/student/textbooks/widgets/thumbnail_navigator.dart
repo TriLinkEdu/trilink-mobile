@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:pdfx/pdfx.dart';
 
 class ThumbnailNavigator extends StatefulWidget {
-  final PdfControllerPinch pdfController;
+  final PdfController pdfController;
   final int currentPage;
   final Function(int) onPageSelected;
 
@@ -42,14 +42,12 @@ class _ThumbnailNavigatorState extends State<ThumbnailNavigator> {
       final thumbnails = <Widget>[];
 
       for (int i = 1; i <= pageCount; i++) {
-        thumbnails.add(
-          _ThumbnailItem(
-            pageNumber: i,
-            document: document,
-            isSelected: i == widget.currentPage,
-            onTap: () => widget.onPageSelected(i),
-          ),
-        );
+        thumbnails.add(_ThumbnailItem(
+          pageNumber: i,
+          document: document,
+          isSelected: i == widget.currentPage,
+          onTap: () => widget.onPageSelected(i),
+        ));
       }
 
       if (mounted) {
@@ -57,7 +55,7 @@ class _ThumbnailNavigatorState extends State<ThumbnailNavigator> {
           _thumbnails = thumbnails;
           _isLoading = false;
         });
-
+        
         // Scroll to current page
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _scrollToCurrentPage();
@@ -74,12 +72,12 @@ class _ThumbnailNavigatorState extends State<ThumbnailNavigator> {
 
   void _scrollToCurrentPage() {
     if (_thumbnails.isEmpty) return;
-
+    
     const itemHeight = 120.0;
     const itemsPerRow = 3;
     final rowIndex = (widget.currentPage - 1) ~/ itemsPerRow;
     final targetOffset = rowIndex * itemHeight;
-
+    
     _scrollController.animateTo(
       targetOffset,
       duration: const Duration(milliseconds: 300),
@@ -90,7 +88,7 @@ class _ThumbnailNavigatorState extends State<ThumbnailNavigator> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
+    
     return Container(
       height: MediaQuery.of(context).size.height * 0.7,
       decoration: BoxDecoration(
@@ -105,11 +103,11 @@ class _ThumbnailNavigatorState extends State<ThumbnailNavigator> {
             height: 4,
             margin: const EdgeInsets.symmetric(vertical: 12),
             decoration: BoxDecoration(
-              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+              color: theme.colorScheme.onSurfaceVariant.withOpacity(0.4),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
-
+          
           // Title
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -132,9 +130,9 @@ class _ThumbnailNavigatorState extends State<ThumbnailNavigator> {
               ],
             ),
           ),
-
+          
           const SizedBox(height: 16),
-
+          
           // Thumbnails
           Expanded(
             child: _isLoading
@@ -142,13 +140,12 @@ class _ThumbnailNavigatorState extends State<ThumbnailNavigator> {
                 : GridView.builder(
                     controller: _scrollController,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          childAspectRatio: 0.7,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                        ),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      childAspectRatio: 0.7,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                    ),
                     itemCount: _thumbnails.length,
                     itemBuilder: (context, index) => _thumbnails[index],
                   ),
@@ -189,22 +186,65 @@ class _ThumbnailItemState extends State<_ThumbnailItem> {
   Future<void> _generateThumbnail() async {
     try {
       final page = await widget.document.getPage(widget.pageNumber);
+      
+      // Calculate safe render dimensions
+      final aspectRatio = page.width / page.height;
+      final isProblematic = aspectRatio > 2.0 || aspectRatio < 0.3 || 
+                           page.width > 2000 || page.height > 2000;
+      
+      double renderWidth = 150;
+      double renderHeight;
+      
+      if (isProblematic) {
+        // Use standard A4 aspect ratio for problematic pages
+        const standardAspectRatio = 0.707; // 210/297
+        renderHeight = renderWidth / standardAspectRatio;
+      } else {
+        renderHeight = (renderWidth * page.height / page.width);
+      }
+      
       final pageImage = await page.render(
-        width: 150,
-        height: (150 * page.height / page.width).round().toDouble(),
+        width: renderWidth,
+        height: renderHeight,
+        format: PdfPageImageFormat.png,
+        backgroundColor: '#FFFFFF',
       );
-
-      if (mounted && pageImage != null) {
+      
+      if (mounted && pageImage != null && pageImage.bytes != null) {
         setState(() {
-          _thumbnail = Image.memory(pageImage.bytes, fit: BoxFit.cover);
+          _thumbnail = Image.memory(
+            pageImage.bytes!,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) {
+              return const Center(
+                child: Icon(Icons.error_outline, size: 32),
+              );
+            },
+          );
           _isLoading = false;
         });
+      } else {
+        throw Exception('Failed to render page');
       }
-
-      page.close();
+      
+      await page.close();
     } catch (e) {
+      print('Error generating thumbnail for page ${widget.pageNumber}: $e');
       if (mounted) {
         setState(() {
+          _thumbnail = Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline, size: 32),
+                const SizedBox(height: 4),
+                Text(
+                  'Error',
+                  style: TextStyle(fontSize: 10, color: Colors.grey[600]),
+                ),
+              ],
+            ),
+          );
           _isLoading = false;
         });
       }
@@ -214,15 +254,15 @@ class _ThumbnailItemState extends State<_ThumbnailItem> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
+    
     return GestureDetector(
       onTap: widget.onTap,
       child: Container(
         decoration: BoxDecoration(
           border: Border.all(
-            color: widget.isSelected
-                ? theme.colorScheme.primary
-                : theme.colorScheme.outline.withValues(alpha: 0.3),
+            color: widget.isSelected 
+                ? theme.colorScheme.primary 
+                : theme.colorScheme.outline.withOpacity(0.3),
             width: widget.isSelected ? 2 : 1,
           ),
           borderRadius: BorderRadius.circular(8),
@@ -233,9 +273,7 @@ class _ThumbnailItemState extends State<_ThumbnailItem> {
               child: Container(
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest.withValues(
-                    alpha: 0.3,
-                  ),
+                  color: theme.colorScheme.surfaceVariant.withOpacity(0.3),
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(7),
                   ),
@@ -255,8 +293,8 @@ class _ThumbnailItemState extends State<_ThumbnailItem> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 8),
               decoration: BoxDecoration(
-                color: widget.isSelected
-                    ? theme.colorScheme.primary.withValues(alpha: 0.1)
+                color: widget.isSelected 
+                    ? theme.colorScheme.primary.withOpacity(0.1)
                     : theme.colorScheme.surface,
                 borderRadius: const BorderRadius.vertical(
                   bottom: Radius.circular(7),
@@ -266,11 +304,11 @@ class _ThumbnailItemState extends State<_ThumbnailItem> {
                 '${widget.pageNumber}',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: widget.isSelected
+                  color: widget.isSelected 
                       ? theme.colorScheme.primary
                       : theme.colorScheme.onSurface,
-                  fontWeight: widget.isSelected
-                      ? FontWeight.w600
+                  fontWeight: widget.isSelected 
+                      ? FontWeight.w600 
                       : FontWeight.normal,
                 ),
               ),

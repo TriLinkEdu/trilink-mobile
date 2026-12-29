@@ -1,34 +1,57 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import '../constants/api_constants.dart';
 import '../services/storage_service.dart';
+import '../services/socket_service.dart';
+import '../services/sync_queue_service.dart';
+import '../services/telemetry_service.dart';
 import 'api_exceptions.dart';
 
+/// When true, all network calls short-circuit to a connection error so that
+/// `_tryOr` fallbacks in [ApiService] kick in immediately. Used by tests and
+/// when running fully offline.
+bool testMode = false;
+
 class ApiClient {
-  static final ApiClient _instance = ApiClient._internal();
-  factory ApiClient() => _instance;
+  static ApiClient? _instance;
 
-  late final Dio _dio;
-  final StorageService _storage = StorageService();
+  factory ApiClient({
+    StorageService? storageService,
+    SyncQueueService? syncQueue,
+    TelemetryService? telemetry,
+  }) {
+    _instance ??= ApiClient._internal(storageService, syncQueue, telemetry);
+    return _instance!;
+  }
+
+  late final Dio dio;
+  final StorageService _storage;
+  final SyncQueueService? _syncQueue;
+  final TelemetryService? _telemetry;
   bool _isRefreshing = false;
+  bool get testMode => !ApiConstants.useRealApi;
 
-  ApiClient._internal() {
-    if (kDebugMode) {
-      debugPrint(
-        '🔧 API Client initialized with baseUrl: ${ApiConstants.baseUrl}',
-      );
-    }
-    _dio = Dio(
+  ApiClient._internal(
+    StorageService? storageService,
+    this._syncQueue,
+    this._telemetry,
+  ) : _storage = storageService ?? StorageService() {
+    dio = Dio(
       BaseOptions(
         baseUrl: ApiConstants.baseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
+        // Keep login and data calls resilient on slower networks.
+        connectTimeout: const Duration(seconds: 30),
+        sendTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 45),
         headers: {'Content-Type': 'application/json'},
       ),
     );
 
-    _dio.interceptors.add(
-      InterceptorsWrapper(onRequest: _onRequest, onError: _onError),
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: _onRequest,
+        onResponse: _onResponse,
+        onError: _onError,
+      ),
     );
   }
 
@@ -40,7 +63,17 @@ class ApiClient {
     if (token != null) {
       options.headers['Authorization'] = 'Bearer $token';
     }
+    options.extra['startTime'] = DateTime.now().millisecondsSinceEpoch;
     handler.next(options);
+  }
+
+  void _onResponse(Response response, ResponseInterceptorHandler handler) {
+    final startTime = response.requestOptions.extra['startTime'] as int?;
+    if (startTime != null) {
+      final duration = DateTime.now().millisecondsSinceEpoch - startTime;
+      _telemetry?.recordNetworkHit(response.requestOptions.path, duration);
+    }
+    handler.next(response);
   }
 
   Future<void> _onError(
@@ -64,9 +97,11 @@ class ApiClient {
             await _storage.saveUser(data['user'] as Map<String, dynamic>);
           }
           _isRefreshing = false;
+          // Reconnect socket with the new token
+          SocketService().connect(data['accessToken'] as String);
           final opts = err.requestOptions;
           opts.headers['Authorization'] = 'Bearer ${data['accessToken']}';
-          final retry = await _dio.fetch(opts);
+          final retry = await dio.fetch(opts);
           return handler.resolve(retry);
         }
       } catch (_) {
@@ -74,7 +109,59 @@ class ApiClient {
         await _storage.clearAll();
       }
     }
+
+    // Measure latency even on errors
+    final startTime = err.requestOptions.extra['startTime'] as int?;
+    if (startTime != null) {
+      final duration = DateTime.now().millisecondsSinceEpoch - startTime;
+      _telemetry?.recordNetworkHit(err.requestOptions.path, duration);
+    }
+
+    // Queue failed mutations for offline sync (Optimistic UI).
+    // IMPORTANT: Exclude real-time endpoints (AI chat, auth) that require
+    // a live server response — they must NOT be silently resolved as success.
+    final isRealTimeEndpoint = _isRealTimeOnlyPath(err.requestOptions.path);
+    if (_isNetworkError(err) && _isMutation(err.requestOptions.method) && !isRealTimeEndpoint) {
+      await _syncQueue?.enqueue(
+        path: err.requestOptions.path,
+        method: err.requestOptions.method,
+        data: err.requestOptions.data,
+      );
+
+      // Return a mock success response so UI proceeds optimistically
+      return handler.resolve(
+        Response(
+          requestOptions: err.requestOptions,
+          statusCode: 202, // Accepted for background processing
+          data: {'status': 'queued_offline'},
+        ),
+      );
+    }
+
     handler.next(err);
+  }
+
+  bool _isNetworkError(DioException err) {
+    return err.type == DioExceptionType.connectionTimeout ||
+        err.type == DioExceptionType.sendTimeout ||
+        err.type == DioExceptionType.receiveTimeout ||
+        err.type == DioExceptionType.connectionError ||
+        err.type == DioExceptionType.unknown;
+  }
+
+  bool _isMutation(String method) {
+    final m = method.toUpperCase();
+    return m == 'POST' || m == 'PUT' || m == 'PATCH' || m == 'DELETE';
+  }
+
+  /// Paths that require a real-time server response and must NEVER be resolved
+  /// as a fake offline-queue success. Failures on these paths must propagate
+  /// as actual errors so the UI can show the correct error state.
+  bool _isRealTimeOnlyPath(String path) {
+    return path.contains('/ai/') ||
+           path.contains('/auth/') ||
+           path.contains('/login') ||
+           path.contains('/refresh');
   }
 
   /// Changing the password revokes existing refresh tokens, so the fresh pair
@@ -98,8 +185,15 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? queryParameters,
   }) async {
+    if (testMode) {
+      // Simulate immediate connection failure to trigger fallbacks quickly.
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+      );
+    }
     try {
-      final res = await _dio.get(path, queryParameters: queryParameters);
+      final res = await dio.get(path, queryParameters: queryParameters);
       return _extractData(res);
     } on DioException catch (e) {
       throw _handleDioError(e);
@@ -110,9 +204,23 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? queryParameters,
   }) async {
+    if (testMode) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+      );
+    }
     try {
-      final res = await _dio.get(path, queryParameters: queryParameters);
+      final res = await dio.get(path, queryParameters: queryParameters);
       if (res.data is List) return res.data as List<dynamic>;
+      // Handle wrapped responses: {"data":[...]}, {"messages":[...]},
+      // {"items":[...]}, {"results":[...]}
+      if (res.data is Map<String, dynamic>) {
+        for (final key in ['data', 'messages', 'items', 'results']) {
+          final payload = res.data[key];
+          if (payload is List) return payload;
+        }
+      }
       return [];
     } on DioException catch (e) {
       throw _handleDioError(e);
@@ -120,8 +228,14 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> post(String path, {dynamic data}) async {
+    if (testMode) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+      );
+    }
     try {
-      final res = await _dio.post(path, data: data);
+      final res = await dio.post(path, data: data);
       return _extractData(res);
     } on DioException catch (e) {
       throw _handleDioError(e);
@@ -129,8 +243,14 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> patch(String path, {dynamic data}) async {
+    if (testMode) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+      );
+    }
     try {
-      final res = await _dio.patch(path, data: data);
+      final res = await dio.patch(path, data: data);
       return _extractData(res);
     } on DioException catch (e) {
       throw _handleDioError(e);
@@ -138,17 +258,59 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> put(String path, {dynamic data}) async {
+    if (testMode) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+      );
+    }
     try {
-      final res = await _dio.put(path, data: data);
+      final res = await dio.put(path, data: data);
       return _extractData(res);
     } on DioException catch (e) {
       throw _handleDioError(e);
     }
   }
 
-  Future<void> delete(String path) async {
+  Future<Map<String, dynamic>> delete(String path, {dynamic data}) async {
+    if (testMode) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+      );
+    }
     try {
-      await _dio.delete(path);
+      final res = await dio.delete(path, data: data);
+      return _extractData(res);
+    } on DioException catch (e) {
+      throw _handleDioError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> uploadFile(
+    String path,
+    String filePath, {
+    String fieldName = 'file',
+    Map<String, dynamic>? additionalData,
+  }) async {
+    if (testMode) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+      );
+    }
+    try {
+      final formData = FormData.fromMap({
+        fieldName: await MultipartFile.fromFile(filePath),
+        ...?additionalData,
+      });
+
+      final res = await dio.post(
+        path,
+        data: formData,
+        options: Options(headers: {'Content-Type': 'multipart/form-data'}),
+      );
+      return _extractData(res);
     } on DioException catch (e) {
       throw _handleDioError(e);
     }
@@ -162,17 +324,14 @@ class ApiClient {
   }
 
   ApiException _handleDioError(DioException e) {
-    if (kDebugMode) {
-      debugPrint('🚨 DioException: ${e.type} - ${e.message}');
-      debugPrint('🚨 Request URL: ${e.requestOptions.uri}');
+    if (e.type == DioExceptionType.connectionError) {
+      return NetworkException();
     }
-
     if (e.type == DioExceptionType.connectionTimeout ||
-        e.type == DioExceptionType.receiveTimeout ||
-        e.type == DioExceptionType.connectionError) {
-      return NetworkException(
-        message:
-            'Cannot connect to ${e.requestOptions.uri.host}:${e.requestOptions.uri.port}',
+        e.type == DioExceptionType.sendTimeout ||
+        e.type == DioExceptionType.receiveTimeout) {
+      return ApiException(
+        message: 'Connection is slow and request timed out. Please try again.',
       );
     }
     final statusCode = e.response?.statusCode;

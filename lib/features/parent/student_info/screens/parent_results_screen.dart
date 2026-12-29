@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
-import 'dart:math' as math;
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import 'parent_subject_detail_screen.dart';
+import '../../../shared/widgets/role_page_background.dart';
 
 class ParentResultsScreen extends StatefulWidget {
-  const ParentResultsScreen({super.key});
+  final String? studentId;
+  final String? childName;
+
+  const ParentResultsScreen({super.key, this.studentId, this.childName});
 
   @override
   State<ParentResultsScreen> createState() => _ParentResultsScreenState();
@@ -13,205 +19,317 @@ class ParentResultsScreen extends StatefulWidget {
 class _ParentResultsScreenState extends State<ParentResultsScreen> {
   bool _loading = true;
   String? _error;
-  final int _selectedChildIndex = 0;
 
-  List<Map<String, dynamic>> _children = [];
-  Map<String, dynamic> _performance = {};
+  String _studentId = '';
+  String _studentName = '';
+  String _gradeSection = '';
 
-  String get studentName {
-    if (_children.isEmpty) return '';
-    final c = _children[_selectedChildIndex];
-    return c['fullName'] as String? ??
-        '${c['firstName'] ?? ''} ${c['lastName'] ?? ''}'.trim();
-  }
-
-  String get studentId {
-    if (_children.isEmpty) return '';
-    return _children[_selectedChildIndex]['studentId'] as String? ??
-        _children[_selectedChildIndex]['id'] as String? ??
-        '';
-  }
+  List<Map<String, dynamic>> _terms = [];
+  String? _selectedTermId;
+  Map<String, dynamic> _report = {};
 
   @override
   void initState() {
     super.initState();
+    _studentId = widget.studentId ?? '';
+    _studentName = widget.childName ?? '';
     _loadData();
   }
 
   Future<void> _loadData() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      setState(() {
-        _loading = true;
-        _error = null;
-      });
-
-      // Use new API to get children
-      final children = await ApiService().getMyChildren();
-      _children = children.map<Map<String, dynamic>>((child) {
-        final student = child['student'] as Map<String, dynamic>?;
-        return {
-          'id': child['id'],
-          'studentId': student?['id'] ?? child['studentId'],
-          'firstName': student?['firstName'] ?? child['firstName'],
-          'lastName': student?['lastName'] ?? child['lastName'],
-          'fullName':
-              '${student?['firstName'] ?? ''} ${student?['lastName'] ?? ''}'
-                  .trim(),
-        };
-      }).toList();
-
-      if (_children.isNotEmpty) {
-        await _loadPerformance();
-      } else {
-        if (!mounted) return;
-        setState(() {
-          _loading = false;
-        });
+      String sid = _studentId;
+      if (sid.isEmpty) {
+        final children = await ApiService().getMyChildren();
+        if (children.isNotEmpty) {
+          final s = children[0]['student'] as Map<String, dynamic>?;
+          sid =
+              s?['id'] as String? ?? children[0]['studentId'] as String? ?? '';
+          _studentName = '${s?['firstName'] ?? ''} ${s?['lastName'] ?? ''}'
+              .trim();
+        }
       }
+      if (sid.isEmpty) {
+        setState(() => _loading = false);
+        return;
+      }
+      _studentId = sid;
+
+      // Load terms from active academic year
+      if (_terms.isEmpty) {
+        try {
+          final year = await ApiService().getActiveAcademicYear();
+          final yearId =
+              (year['id'] ?? (year['data'] as Map?)?['id']) as String?;
+          if (yearId != null && yearId.isNotEmpty) {
+            final termList = await ApiService().getAcademicYearTerms(yearId);
+            _terms = termList.whereType<Map<String, dynamic>>().toList();
+            _selectedTermId ??= _terms.isNotEmpty
+                ? _terms.first['id'] as String?
+                : null;
+          }
+        } catch (_) {}
+      }
+
+      // GET /report-cards/student/:studentId/term/:termId
+      Map<String, dynamic> report = {};
+      if (_selectedTermId != null) {
+        report = await ApiService().getStudentTermReportCard(
+          sid,
+          _selectedTermId!,
+        );
+      }
+
+      if (!mounted) return;
+
+      final student = report['student'] as Map<String, dynamic>? ?? {};
+      if (_studentName.isEmpty) {
+        _studentName =
+            '${student['firstName'] ?? ''} ${student['lastName'] ?? ''}'.trim();
+      }
+      final grade = student['grade'] as String? ?? '';
+      final section = student['section'] as String? ?? '';
+      _gradeSection = section.isNotEmpty ? '$grade • Section $section' : grade;
+
+      setState(() {
+        _report = report;
+        _loading = false;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
   }
 
-  Future<void> _loadPerformance() async {
-    try {
-      // Use child performance report API
-      final perf = await ApiService().getChildPerformanceReport(studentId);
-      if (!mounted) return;
-      setState(() {
-        _performance = perf;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
-    }
+  Future<void> _onTermChanged(String? termId) async {
+    if (termId == null || termId == _selectedTermId) return;
+    _selectedTermId = termId;
+    await _loadData();
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: theme.colorScheme.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+          icon: Icon(
+            Icons.arrow_back_ios_new,
+            color: theme.colorScheme.onSurface,
+            size: 20,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           'Academic Results',
           style: TextStyle(
-            color: AppColors.textPrimary,
+            color: theme.colorScheme.onSurface,
             fontWeight: FontWeight.bold,
+            fontSize: 17,
           ),
         ),
         centerTitle: true,
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_error!, style: const TextStyle(color: AppColors.error)),
-                  const SizedBox(height: 12),
-                  ElevatedButton(
-                    onPressed: _loadData,
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
-            )
-          : Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildStudentHeader(),
-                        const SizedBox(height: 16),
-                        _buildTermAverageCard(),
-                        const SizedBox(height: 24),
-                        _buildSubjectPerformance(),
-                        const SizedBox(height: 24),
-                      ],
-                    ),
+      body: RolePageBackground(
+        flavor: RoleThemeFlavor.parent,
+        child: _loading
+            ? const Padding(
+                padding: EdgeInsets.all(16),
+                child: SkeletonListTiles(count: 6, showAvatar: false),
+              )
+            : _error != null
+            ? _buildError()
+            : RefreshIndicator(
+                onRefresh: _loadData,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildStudentHeader(),
+                      const SizedBox(height: 12),
+                      if (_terms.isNotEmpty) _buildTermPicker(theme),
+                      const SizedBox(height: 16),
+                      _buildSummaryCard(),
+                      const SizedBox(height: 20),
+                      _buildSectionLabel('Subject Results'),
+                      const SizedBox(height: 10),
+                      _buildSubjectsList(),
+                      const SizedBox(height: 20),
+                    ],
                   ),
                 ),
-                _buildDownloadButton(),
-              ],
+              ),
+      ),
+    );
+  }
+
+  Widget _buildTermPicker(ThemeData theme) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.calendar_today_outlined,
+            size: 16,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            'Term:',
+            style: TextStyle(
+              fontSize: 13,
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
             ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: _selectedTermId,
+                isExpanded: true,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: theme.colorScheme.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+                items: _terms.map((t) {
+                  final id = t['id'] as String? ?? '';
+                  final name = t['name'] as String? ?? id;
+                  return DropdownMenuItem<String>(value: id, child: Text(name));
+                }).toList(),
+                onChanged: _onTermChanged,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.wifi_off_rounded,
+              size: 48,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: _loadData,
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('Retry'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildStudentHeader() {
-    final avatar = _children.isNotEmpty
-        ? _children[_selectedChildIndex]['avatar'] as String? ?? ''
-        : '';
-    final grade = _performance['grade'] as String? ?? '';
-    final semester = _performance['semester'] as String? ?? '';
+    final initials = _studentName.isNotEmpty
+        ? _studentName
+              .split(' ')
+              .where((p) => p.isNotEmpty)
+              .take(2)
+              .map((p) => p[0].toUpperCase())
+              .join()
+        : '?';
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Theme.of(context).shadowColor.withValues(alpha: 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: Row(
         children: [
-          avatar.isNotEmpty
-              ? CircleAvatar(radius: 28, backgroundImage: NetworkImage(avatar))
-              : CircleAvatar(
-                  radius: 28,
-                  backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-                  child: Text(
-                    studentName.isNotEmpty ? studentName[0] : '?',
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 20,
-                    ),
-                  ),
-                ),
+          CircleAvatar(
+            radius: 28,
+            backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+            child: Text(
+              initials,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: AppColors.primary,
+              ),
+            ),
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  studentName,
-                  style: const TextStyle(
-                    fontSize: 18,
+                  _studentName,
+                  style: TextStyle(
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '$grade • ID: #$studentId',
-                  style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
-                ),
-                if (semester.isNotEmpty) ...[
-                  const SizedBox(height: 4),
+                if (_gradeSection.isNotEmpty) ...[
+                  const SizedBox(height: 3),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
-                      vertical: 3,
+                      vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.secondary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(4),
+                      color: AppColors.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      semester,
+                      _gradeSection,
                       style: const TextStyle(
                         fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.secondary,
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
@@ -224,426 +342,590 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
     );
   }
 
-  Widget _buildTermAverageCard() {
-    final average = _performance['termAverage']?.toString() ?? '--';
-    final gpa = _performance['gpa']?.toString() ?? '';
-    final rank = _performance['classRank'] as String? ?? '';
+  Widget _buildSummaryCard() {
+    // Support both report-card response ('subjects') and legacy ('courses')
+    final subjects =
+        (_report['subjects'] as List<dynamic>?) ??
+        (_report['courses'] as List<dynamic>?) ??
+        [];
+    final subjectCount = subjects.length;
+    // Average percent from report-card response
+    num? avgPct;
+    if (_report['summary'] != null) {
+      final summary = _report['summary'] as Map<String, dynamic>? ?? {};
+      avgPct = summary['overallSubjectsAveragePercent'] as num?;
+    } else {
+      avgPct = _report['overallPercent'] as num?;
+      // Compute from subjects if not present
+      final pcts = subjects
+          .whereType<Map<String, dynamic>>()
+          .map((s) {
+            final summary = s['summary'] as Map<String, dynamic>?;
+            return summary?['averagePercent'] as num? ??
+                s['averagePercent'] as num?;
+          })
+          .whereType<num>()
+          .toList();
+      if (pcts.isNotEmpty) {
+        avgPct = pcts.reduce((a, b) => a + b) / pcts.length;
+      }
+    }
+    final releasedCount =
+        _report['releasedCount'] as int? ??
+        subjects
+            .whereType<Map<String, dynamic>>()
+            .map((s) {
+              final summary = s['summary'] as Map<String, dynamic>?;
+              return summary?['totalEntries'] as int? ??
+                  s['releasedCount'] as int? ??
+                  (s['entries'] as List?)?.length ??
+                  (s['grades'] as List?)?.length ??
+                  0;
+            })
+            .fold<int>(0, (sum, v) => sum + v);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+    // avgColor removed — summary card now uses a neutral theme gradient.
+
+    return SizedBox(
+      width: double.infinity,
       child: Container(
-        width: double.infinity,
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF1A73E8), Color(0xFF4A9AF5)],
+          gradient: LinearGradient(
+            // Use a neutral, subtle gradient instead of a solid semantic color.
+            colors: [
+              Theme.of(context).colorScheme.surfaceVariant.withOpacity(0.12),
+              Theme.of(context).colorScheme.surface.withOpacity(0.04),
+            ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Theme.of(context).shadowColor.withOpacity(0.06),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Current Term Average',
+              'Overall Performance',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.8),
-                fontSize: 13,
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 14,
               ),
             ),
             const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  average.contains('%') ? average : '$average%',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 40,
-                    fontWeight: FontWeight.bold,
+            Text(
+              avgPct != null ? '${avgPct.toStringAsFixed(0)}%' : '--',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 48,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Average across $subjectCount subject${subjectCount == 1 ? '' : 's'}',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withOpacity(0.06),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.assignment_outlined,
+                    color: Theme.of(context).colorScheme.onSurface,
+                    size: 14,
                   ),
-                ),
-                if (gpa.isNotEmpty) ...[
-                  const SizedBox(width: 10),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      'GPA $gpa',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.8),
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$releasedCount assessment${releasedCount == 1 ? '' : 's'} released',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 12,
                     ),
                   ),
                 ],
-              ],
-            ),
-            if (rank.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.check, color: Colors.white, size: 14),
-                    const SizedBox(width: 4),
-                    Text(
-                      rank,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
               ),
-            ],
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildSubjectPerformance() {
-    final subjects = (_performance['subjects'] as List<dynamic>?) ?? [];
-    final iconMap = {
-      'mathematics': Icons.calculate,
-      'math': Icons.calculate,
-      'physics': Icons.science,
-      'science': Icons.science,
-      'english': Icons.menu_book,
-      'history': Icons.history_edu,
-    };
-    final colorMap = {
-      'mathematics': AppColors.primary,
-      'math': AppColors.primary,
-      'physics': AppColors.error,
-      'science': AppColors.secondary,
-      'english': Colors.purple,
-      'history': Colors.orange,
-    };
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Subject Performance',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const Text(
-                'View All',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (subjects.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Center(
-                child: Text(
-                  'No subject data available',
-                  style: TextStyle(color: Colors.grey.shade500),
-                ),
-              ),
-            ),
-          ...subjects.map<Widget>((s) {
-            final name = (s['name'] as String? ?? '').toLowerCase();
-            final details =
-                (s['details'] as List<dynamic>?)
-                    ?.map<_GradeDetail>(
-                      (d) => _GradeDetail(
-                        name: d['name'] as String? ?? '',
-                        grade: d['grade'] as String? ?? '',
-                      ),
-                    )
-                    .toList() ??
-                [];
-            final trend = (s['trend'] as List<dynamic>?)
-                ?.map<double>((v) => (v as num).toDouble())
-                .toList();
-
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _SubjectCard(
-                icon: iconMap[name] ?? Icons.school,
-                iconColor: colorMap[name] ?? AppColors.primary,
-                name: s['name'] as String? ?? '',
-                teacher: s['teacher'] as String? ?? '',
-                grade: s['grade'] as String? ?? '',
-                gradeLabel: s['gradeLabel'] as String? ?? '',
-                isExpanded: details.isNotEmpty,
-                details: details.isNotEmpty ? details : null,
-                trendData: trend,
-              ),
-            );
-          }),
-        ],
+  Widget _buildSectionLabel(String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.bold,
+        color: Theme.of(context).colorScheme.onSurface,
       ),
     );
   }
 
-  Widget _buildDownloadButton() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-      child: ElevatedButton.icon(
-        onPressed: () {},
-        icon: const Icon(Icons.download, size: 18),
-        label: const Text(
-          'Download Full Term Report',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+  Widget _buildSubjectsList() {
+    // Support both report-card ('subjects') and legacy ('courses') response
+    final courses =
+        (_report['subjects'] as List<dynamic>?) ??
+        (_report['courses'] as List<dynamic>?) ??
+        [];
+    if (courses.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 32),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(14),
         ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
+        child: Column(
+          children: [
+            Icon(
+              Icons.menu_book_outlined,
+              size: 36,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'No subject data for this period',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
+            ),
+          ],
         ),
-      ),
+      );
+    }
+
+    final colors = [
+      AppColors.primary,
+      AppColors.secondary,
+      AppColors.subjectPurple,
+      AppColors.subjectOrange,
+      AppColors.subjectTeal,
+      AppColors.subjectPink,
+    ];
+
+    return Column(
+      children: courses.asMap().entries.map((entry) {
+        final i = entry.key;
+        final course = entry.value as Map<String, dynamic>;
+
+        // Report-card shape: { subjectId, subjectName, teacherName, averagePercent, grades[] }
+        // Legacy shape: { classOffering: { subject, teacher }, assessments: { ... } }
+        String subjectId;
+        String subjectName;
+        String teacherName;
+        num? avgPct;
+        int releasedCount;
+        List<Map<String, dynamic>> exams;
+
+        if (course.containsKey('classOffering')) {
+          // Legacy shape (studentReport endpoint)
+          final co = course['classOffering'] as Map<String, dynamic>? ?? {};
+          final subject = co['subject'] as Map<String, dynamic>? ?? {};
+          final teacher = co['teacher'] as Map<String, dynamic>? ?? {};
+          final assessments =
+              course['assessments'] as Map<String, dynamic>? ?? {};
+          subjectId = subject['id'] as String? ?? '';
+          subjectName = subject['name'] as String? ?? 'Unknown';
+          teacherName =
+              '${teacher['firstName'] ?? ''} ${teacher['lastName'] ?? ''}'
+                  .trim();
+          avgPct = assessments['averagePercent'] as num?;
+          releasedCount = assessments['releasedCount'] as int? ?? 0;
+          // New shape has {gradeEntryId, title, type, score, maxPoints, percent}
+          // Old shape had {attemptId, examId, examTitle, score, maxPoints}
+          exams = (assessments['details'] as List<dynamic>? ?? [])
+              .cast<Map<String, dynamic>>()
+              .map(
+                (d) => {
+                  'examTitle': d['title'] ?? d['examTitle'] ?? 'Assessment',
+                  'type': d['type'] ?? 'exam',
+                  'score': d['score'],
+                  'maxPoints': d['maxPoints'] ?? 100,
+                  'percent': d['percent'],
+                },
+              )
+              .toList();
+        } else {
+          // Report-card shape (report-cards endpoint)
+          subjectId = course['subjectId'] as String? ?? '';
+          subjectName =
+              course['subjectName'] as String? ??
+              course['subject'] as String? ??
+              'Unknown';
+          teacherName = course['teacherName'] as String? ?? '';
+          // summary.averagePercent for report-card shape
+          final summary = course['summary'] as Map<String, dynamic>?;
+          avgPct =
+              summary?['averagePercent'] as num? ??
+              course['averagePercent'] as num?;
+          releasedCount =
+              summary?['totalEntries'] as int? ??
+              course['releasedCount'] as int? ??
+              (course['entries'] as List?)?.length ??
+              (course['grades'] as List?)?.length ??
+              0;
+          exams =
+              (course['entries'] as List<dynamic>? ??
+                      course['grades'] as List<dynamic>? ??
+                      [])
+                  .whereType<Map<String, dynamic>>()
+                  .map(
+                    (g) => {
+                      'examTitle': g['title'] ?? g['name'] ?? 'Assessment',
+                      'type': g['type'] ?? '',
+                      'score': g['score'],
+                      'maxPoints': g['maxPoints'] ?? g['maxScore'] ?? 100,
+                      'percent': g['percent'],
+                    },
+                  )
+                  .toList();
+        }
+
+        final color = colors[i % colors.length];
+
+        return _SubjectResultCard(
+          studentId: _studentId,
+          studentName: _studentName,
+          subjectId: subjectId,
+          subjectName: subjectName,
+          teacherName: teacherName,
+          avgPercent: avgPct,
+          releasedCount: releasedCount,
+          color: color,
+          exams: exams,
+        );
+      }).toList(),
     );
   }
 }
 
-class _SubjectCard extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
-  final String name;
-  final String teacher;
-  final String grade;
-  final String gradeLabel;
-  final bool isExpanded;
-  final List<_GradeDetail>? details;
-  final List<double>? trendData;
+// ─── Subject Result Card ─────────────────────────────────
 
-  const _SubjectCard({
-    required this.icon,
-    required this.iconColor,
-    required this.name,
-    required this.teacher,
-    required this.grade,
-    required this.gradeLabel,
-    this.isExpanded = false,
-    this.details,
-    this.trendData,
+class _SubjectResultCard extends StatefulWidget {
+  final String studentId;
+  final String studentName;
+  final String subjectId;
+  final String subjectName;
+  final String teacherName;
+  final num? avgPercent;
+  final int releasedCount;
+  final Color color;
+  final List<Map<String, dynamic>> exams;
+
+  const _SubjectResultCard({
+    required this.studentId,
+    required this.studentName,
+    required this.subjectId,
+    required this.subjectName,
+    required this.teacherName,
+    this.avgPercent,
+    required this.releasedCount,
+    required this.color,
+    required this.exams,
   });
+
+  @override
+  State<_SubjectResultCard> createState() => _SubjectResultCardState();
+}
+
+class _SubjectResultCardState extends State<_SubjectResultCard> {
+  bool _expanded = false;
+
+  Color get _scoreColor {
+    final v = widget.avgPercent;
+    if (v == null) return Colors.grey;
+    if (v >= 80) return AppColors.success;
+    if (v >= 60) return AppColors.warning;
+    return AppColors.error;
+  }
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: Theme.of(context).shadowColor.withValues(alpha: 0.03),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(icon, color: iconColor, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
-                      ),
-                    ),
-                    Text(
-                      teacher,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
                 children: [
-                  Text(
-                    grade,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: widget.color.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Center(
+                      child: Text(
+                        widget.subjectName.isNotEmpty
+                            ? widget.subjectName[0].toUpperCase()
+                            : '?',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: widget.color,
+                        ),
+                      ),
                     ),
                   ),
-                  Text(
-                    gradeLabel,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey.shade500,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.subjectName,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.teacherName,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _scoreColor.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          widget.avgPercent != null
+                              ? '${widget.avgPercent!.toStringAsFixed(0)}%'
+                              : '--',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: _scoreColor,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${widget.releasedCount} assessment${widget.releasedCount == 1 ? '' : 's'}',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    _expanded
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    size: 20,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_expanded) ...[
+            Divider(
+              height: 1,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (widget.exams.isNotEmpty) ...[
+                    Text(
+                      'Assessments',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ...widget.exams.take(5).map((exam) {
+                      final title =
+                          exam['examTitle'] as String? ?? 'Assessment';
+                      final type = exam['type'] as String? ?? '';
+                      final score = exam['score'] as num?;
+                      final maxPoints = exam['maxPoints'] as num? ?? 100;
+                      final storedPct = exam['percent'] as num?;
+                      final pct =
+                          storedPct ??
+                          (score != null ? score / maxPoints * 100 : null);
+                      final c = pct == null
+                          ? Colors.grey
+                          : pct >= 80
+                          ? AppColors.success
+                          : pct >= 60
+                          ? AppColors.warning
+                          : AppColors.error;
+                      final typeLabel = type == 'exam'
+                          ? 'Exam'
+                          : type == 'assignment'
+                          ? 'Assignment'
+                          : type == 'quiz'
+                          ? 'Quiz'
+                          : type == 'project'
+                          ? 'Project'
+                          : type.isNotEmpty
+                          ? type[0].toUpperCase() + type.substring(1)
+                          : '';
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurface,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  if (typeLabel.isNotEmpty)
+                                    Container(
+                                      margin: const EdgeInsets.only(top: 2),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary.withValues(
+                                          alpha: 0.08,
+                                        ),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        typeLabel,
+                                        style: const TextStyle(
+                                          fontSize: 9,
+                                          color: AppColors.primary,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              pct != null ? '${pct.toStringAsFixed(0)}%' : '--',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: c,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 12),
+                  ] else ...[
+                    Text(
+                      'No assessments released yet',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => ParentSubjectDetailScreen(
+                              studentId: widget.studentId,
+                              subjectId: widget.subjectId,
+                              subjectName: widget.subjectName,
+                              childName: widget.studentName,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.arrow_forward, size: 16),
+                      label: const Text('View Details'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: widget.color,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(width: 4),
-              Icon(
-                isExpanded
-                    ? Icons.keyboard_arrow_up
-                    : Icons.keyboard_arrow_down,
-                color: Colors.grey.shade400,
-              ),
-            ],
-          ),
-          if (isExpanded && details != null) ...[
-            const SizedBox(height: 14),
-            ...details!.map(
-              (d) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 44, right: 8),
-                        child: Text(
-                          d.name,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.grey.shade600,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Text(
-                      d.grade,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ),
-            if (trendData != null) ...[
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.only(left: 44),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'PERFORMANCE TREND',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.grey.shade500,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 50,
-                      child: CustomPaint(
-                        size: const Size(double.infinity, 50),
-                        painter: _TrendLinePainter(data: trendData!),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ],
         ],
       ),
     );
   }
-}
 
-class _GradeDetail {
-  final String name;
-  final String grade;
-  const _GradeDetail({required this.name, required this.grade});
-}
-
-class _TrendLinePainter extends CustomPainter {
-  final List<double> data;
-  _TrendLinePainter({required this.data});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (data.isEmpty) return;
-
-    final minVal = data.reduce(math.min) - 0.2;
-    final maxVal = data.reduce(math.max) + 0.2;
-    final range = maxVal - minVal;
-
-    final points = <Offset>[];
-    for (int i = 0; i < data.length; i++) {
-      final x = size.width * i / (data.length - 1);
-      final y = size.height - (size.height * (data[i] - minVal) / range);
-      points.add(Offset(x, y));
-    }
-
-    final linePaint = Paint()
-      ..color = AppColors.primary
-      ..strokeWidth = 2.5
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    final path = Path()..moveTo(points.first.dx, points.first.dy);
-    for (int i = 1; i < points.length; i++) {
-      path.lineTo(points[i].dx, points[i].dy);
-    }
-    canvas.drawPath(path, linePaint);
-
-    final dotPaint = Paint()..color = AppColors.primary;
-    for (final p in points) {
-      canvas.drawCircle(p, 4, dotPaint);
-      canvas.drawCircle(
-        p,
-        4,
-        Paint()
-          ..color = Colors.white
-          ..strokeWidth = 2
-          ..style = PaintingStyle.stroke,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  // Local _buildInfoRow removed — duplicate helper exists elsewhere in the codebase.
 }
