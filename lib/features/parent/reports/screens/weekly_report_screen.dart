@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/routes/route_names.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
@@ -138,7 +139,7 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
-        }
+    }
   }
 
   Future<void> _loadAiSummary(String studentId) async {
@@ -203,6 +204,17 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen>
           ),
         ),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: Icon(
+              Icons.compare_arrows,
+              color: theme.colorScheme.onSurface,
+            ),
+            tooltip: 'Compare periods',
+            onPressed: () =>
+                Navigator.pushNamed(context, RouteNames.parentReportComparison),
+          ),
+        ],
         bottom: _loading
             ? null
             : TabBar(

@@ -306,6 +306,14 @@ class _TeacherMainScreenState extends State<TeacherMainScreen> {
                   },
                 ),
                 _DrawerItem(
+                  icon: Icons.groups_outlined,
+                  label: 'Students',
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.pushNamed(context, RouteNames.teacherStudentList);
+                  },
+                ),
+                _DrawerItem(
                   icon: Icons.school_outlined,
                   label: 'Homeroom',
                   onTap: () {

@@ -3,6 +3,7 @@ import '../network/api_client.dart';
 import '../constants/api_constants.dart';
 import 'package:dio/dio.dart';
 import 'package:image_picker/image_picker.dart';
+import 'response_mappers.dart';
 
 class ConversationMessagesPage {
   final List<dynamic> messages;
@@ -477,12 +478,6 @@ class ApiService {
   Future<Map<String, dynamic>> getStudentMastery(String studentId) =>
       _api.get(ApiConstants.studentMastery(studentId));
 
-  Future<Map<String, dynamic>> getStudentCompare(
-    String studentId, {
-    Map<String, dynamic>? params,
-  }) =>
-      _api.get(ApiConstants.studentCompare(studentId), queryParameters: params);
-
   Future<Map<String, dynamic>> getParentWeeklySummary() =>
       _api.get(ApiConstants.parentWeeklySummary);
 
@@ -775,8 +770,17 @@ class ApiService {
   Future<List<dynamic>> getBlockedUsers() => _api.getList('/blocked-users');
 
   /// Get AI at-risk students for a subject
-  Future<List<dynamic>> getAiAtRiskStudents(String subjectId) =>
-      _api.getList(ApiConstants.aiAtRiskStudents(subjectId));
+  Future<List<Map<String, dynamic>>> getAiAtRiskStudents(
+    String subjectId, {
+    String? classOfferingId,
+  }) async => atRiskFromAnalytics(
+    await _api.get(
+      ApiConstants.aiAtRiskStudents(subjectId),
+      queryParameters: classOfferingId == null
+          ? null
+          : {'classOfferingId': classOfferingId},
+    ),
+  );
 
   /// Get AI recommendations for a student
   Future<Map<String, dynamic>> getAiRecommendations(
@@ -795,8 +799,17 @@ class ApiService {
   })();
 
   /// Get AI topic class performance for a subject
-  Future<List<dynamic>> getAiClassPerformance(String subjectId) =>
-      _api.getList(ApiConstants.aiClassPerformance(subjectId));
+  Future<List<Map<String, dynamic>>> getAiClassPerformance(
+    String subjectId, {
+    String? classOfferingId,
+  }) async => topicsFromClassPerformance(
+    await _api.get(
+      ApiConstants.aiClassPerformance(subjectId),
+      queryParameters: classOfferingId == null
+          ? null
+          : {'classOfferingId': classOfferingId},
+    ),
+  );
 
   /// Send prompt to AI feedback assistant
   Future<Map<String, dynamic>> postAiFeedbackAssistant(

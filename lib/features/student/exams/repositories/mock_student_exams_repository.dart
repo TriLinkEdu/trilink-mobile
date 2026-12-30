@@ -37,7 +37,12 @@ class MockStudentExamsRepository implements StudentExamsRepository {
         QuestionModel(
           id: 'e1q4',
           text: 'Which rule is used for d/dx[f(g(x))]?',
-          options: ['Product rule', 'Quotient rule', 'Chain rule', 'Power rule'],
+          options: [
+            'Product rule',
+            'Quotient rule',
+            'Chain rule',
+            'Power rule',
+          ],
           correctIndex: 2,
         ),
         QuestionModel(
@@ -105,13 +110,23 @@ class MockStudentExamsRepository implements StudentExamsRepository {
         QuestionModel(
           id: 'e3q2',
           text: 'The Romantic period emphasized:',
-          options: ['Reason and logic', 'Emotion and nature', 'Urban life', 'Scientific method'],
+          options: [
+            'Reason and logic',
+            'Emotion and nature',
+            'Urban life',
+            'Scientific method',
+          ],
           correctIndex: 1,
         ),
         QuestionModel(
           id: 'e3q3',
           text: 'Which work is by Mary Shelley?',
-          options: ['Dracula', 'Frankenstein', 'Wuthering Heights', 'Jane Eyre'],
+          options: [
+            'Dracula',
+            'Frankenstein',
+            'Wuthering Heights',
+            'Jane Eyre',
+          ],
           correctIndex: 1,
         ),
         QuestionModel(
@@ -123,7 +138,12 @@ class MockStudentExamsRepository implements StudentExamsRepository {
         QuestionModel(
           id: 'e3q5',
           text: 'Which is NOT a characteristic of Romantic literature?',
-          options: ['Love of nature', 'Individualism', 'Strict formalism', 'Supernatural elements'],
+          options: [
+            'Love of nature',
+            'Individualism',
+            'Strict formalism',
+            'Supernatural elements',
+          ],
           correctIndex: 2,
         ),
       ],
@@ -134,18 +154,20 @@ class MockStudentExamsRepository implements StudentExamsRepository {
   Future<List<ExamModel>> fetchAvailableExams() async {
     await Future<void>.delayed(_latency);
     return _exams
-        .map((e) => ExamModel(
-              id: e.id,
-              title: e.title,
-              subjectId: e.subjectId,
-              subjectName: e.subjectName,
-              durationMinutes: e.durationMinutes,
-              scheduledAt: e.scheduledAt,
-              isCompleted: e.isCompleted,
-              score: e.score,
-              lifecycleState: e.lifecycleState,
-              questions: const [],
-            ))
+        .map(
+          (e) => ExamModel(
+            id: e.id,
+            title: e.title,
+            subjectId: e.subjectId,
+            subjectName: e.subjectName,
+            durationMinutes: e.durationMinutes,
+            scheduledAt: e.scheduledAt,
+            isCompleted: e.isCompleted,
+            score: e.score,
+            lifecycleState: e.lifecycleState,
+            questions: const [],
+          ),
+        )
         .toList();
   }
 
@@ -174,10 +196,7 @@ class MockStudentExamsRepository implements StudentExamsRepository {
 
     final idx = _exams.indexWhere((e) => e.id == examId);
     if (idx != -1) {
-      _exams[idx] = _exams[idx].copyWith(
-        isCompleted: true,
-        score: percentage,
-      );
+      _exams[idx] = _exams[idx].copyWith(isCompleted: true, score: percentage);
     }
 
     return ExamResultModel(
@@ -210,7 +229,7 @@ class MockStudentExamsRepository implements StudentExamsRepository {
   @override
   Future<ExamAttemptModel> submitAttempt(
     String attemptId,
-    Map<String, int> answers,
+    Map<String, String> answers,
   ) async {
     await Future<void>.delayed(_latency);
     final idx = _attempts.indexWhere((a) => a.id == attemptId);
@@ -221,14 +240,17 @@ class MockStudentExamsRepository implements StudentExamsRepository {
     final exam = _exams.firstWhere((e) => e.id == attempt.examId);
     int correct = 0;
     for (final question in exam.questions) {
-      if (answers[question.id] == question.correctIndex) {
+      if (question.options.indexOf(answers[question.id] ?? '') ==
+          question.correctIndex) {
         correct++;
       }
     }
     final total = exam.questions.length;
     final percentage = total > 0 ? (correct / total) * 100 : 0.0;
     final completedAt = DateTime.now();
-    final timeSpentSeconds = completedAt.difference(attempt.startedAt).inSeconds;
+    final timeSpentSeconds = completedAt
+        .difference(attempt.startedAt)
+        .inSeconds;
     final updated = ExamAttemptModel(
       id: attempt.id,
       examId: attempt.examId,
@@ -236,7 +258,11 @@ class MockStudentExamsRepository implements StudentExamsRepository {
       startedAt: attempt.startedAt,
       completedAt: completedAt,
       timeSpentSeconds: timeSpentSeconds,
-      answers: answers,
+      answers: {
+        for (final question in exam.questions)
+          if (question.options.contains(answers[question.id]))
+            question.id: question.options.indexOf(answers[question.id]!),
+      },
       score: percentage,
     );
     _attempts[idx] = updated;

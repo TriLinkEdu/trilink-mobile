@@ -150,9 +150,9 @@ class RealStudentExamsRepository implements StudentExamsRepository {
   @override
   Future<ExamAttemptModel> submitAttempt(
     String attemptId,
-    Map<String, int> answers,
+    Map<String, String> answers,
   ) async {
-    final payload = <String, String>{'answersJson': _encodeAnswers(answers)};
+    final payload = <String, String>{'answersJson': jsonEncode(answers)};
     final saved = await _api.post(
       ApiConstants.attemptAnswers(attemptId),
       data: payload,
@@ -220,12 +220,16 @@ class RealStudentExamsRepository implements StudentExamsRepository {
 
   QuestionModel _mapQuestion(Map<String, dynamic> raw) {
     final optionsJson = (raw['optionsJson'] ?? '').toString();
-    final options = _decodeOptions(optionsJson);
+    final type = _parseQuestionType((raw['type'] ?? 'mcq').toString());
+    var options = _decodeOptions(optionsJson);
+    if (options.isEmpty && type == QuestionType.trueFalse) {
+      options = const ['True', 'False'];
+    }
 
     return QuestionModel(
       id: (raw['questionId'] ?? raw['id'] ?? '').toString(),
       text: (raw['stem'] ?? '').toString(),
-      type: _parseQuestionType((raw['type'] ?? 'mcq').toString()),
+      type: type,
       options: options,
       correctIndex: -1,
       pointValue: _asDouble(raw['points'], fallback: 1),
@@ -274,21 +278,19 @@ class RealStudentExamsRepository implements StudentExamsRepository {
     switch (raw.toLowerCase()) {
       case 'true_false':
       case 'true-false':
+      case 'truefalse':
         return QuestionType.trueFalse;
       case 'short_answer':
       case 'short-answer':
+      case 'fillin':
+      case 'fill-in':
+      case 'fill_in':
+      case 'long_answer':
+      case 'essay':
         return QuestionType.shortAnswer;
       default:
         return QuestionType.multipleChoice;
     }
-  }
-
-  String _encodeAnswers(Map<String, int> answers) {
-    final payload = <String, String>{};
-    for (final entry in answers.entries) {
-      payload[entry.key] = entry.value.toString();
-    }
-    return jsonEncode(payload);
   }
 
   int _asInt(dynamic value, {required int fallback}) {

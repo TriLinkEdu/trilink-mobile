@@ -115,10 +115,13 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
     if (_selectedSubjectId == null) return;
     setState(() => _loadingAtRisk = true);
     try {
-      final data = await ApiService().getAiAtRiskStudents(_selectedSubjectId!);
+      final data = await ApiService().getAiAtRiskStudents(
+        _selectedSubjectId!,
+        classOfferingId: _selectedClassOfferingId,
+      );
       if (!mounted) return;
       setState(() {
-        _atRiskStudents = data.cast<Map<String, dynamic>>();
+        _atRiskStudents = data;
         _usingAtRiskFallback = false;
         _loadingAtRisk = false;
       });
@@ -264,10 +267,11 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
     try {
       final data = await ApiService().getAiClassPerformance(
         _selectedSubjectId!,
+        classOfferingId: _selectedClassOfferingId,
       );
       if (!mounted) return;
       setState(() {
-        _classPerformance = data.whereType<Map<String, dynamic>>().toList();
+        _classPerformance = data;
         _loadingPerformance = false;
       });
     } catch (_) {
@@ -290,9 +294,8 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
       );
       if (!mounted) return;
       final draft =
-          result['draft'] as String? ??
-          result['response'] as String? ??
-          result['message'] as String? ??
+          result['suggestion'] as String? ??
+          result['error'] as String? ??
           '';
       setState(() {
         _aiDraft = draft.isNotEmpty ? draft : 'No response from AI.';

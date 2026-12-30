@@ -65,7 +65,7 @@ class ExamAttemptCubit extends Cubit<ExamAttemptState> {
 
   /// Returns true once the server has accepted the answers. Scores stay
   /// hidden until the teacher releases them, so none is computed here.
-  Future<bool> submitCurrentExam(Map<String, int> answers) async {
+  Future<bool> submitCurrentExam(Map<String, String> answers) async {
     final exam = state.exam;
     if (exam == null) return false;
 

@@ -91,7 +91,7 @@ class _ExamAttemptQuestions extends StatefulWidget {
 class _ExamAttemptQuestionsState extends State<_ExamAttemptQuestions> {
   String _currentUserId = '';
   int _currentQuestionIndex = 0;
-  final Map<String, int> _answers = {};
+  final Map<String, String> _answers = {};
 
   Timer? _timer;
   late int _remainingSeconds;
@@ -245,9 +245,15 @@ class _ExamAttemptQuestionsState extends State<_ExamAttemptQuestions> {
     context.read<ExamAttemptCubit>().clearSubmissionStatus();
   }
 
-  void _selectAnswer(int optionIndex) {
+  void _selectAnswer(String answer) {
     final question = widget.exam.questions[_currentQuestionIndex];
-    setState(() => _answers[question.id] = optionIndex);
+    setState(() {
+      if (answer.trim().isEmpty) {
+        _answers.remove(question.id);
+      } else {
+        _answers[question.id] = answer;
+      }
+    });
   }
 
   void _nextQuestion() {
@@ -271,7 +277,7 @@ class _ExamAttemptQuestionsState extends State<_ExamAttemptQuestions> {
     final exam = widget.exam;
     final questions = exam.questions;
     final current = questions[_currentQuestionIndex];
-    final selectedOption = _answers[current.id];
+    final selectedAnswer = _answers[current.id];
     final isLastQuestion = _currentQuestionIndex == questions.length - 1;
     final timerIsUrgent = _remainingSeconds < 60;
 
@@ -352,13 +358,26 @@ class _ExamAttemptQuestionsState extends State<_ExamAttemptQuestions> {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     AppSpacing.gapLg,
+                    if (current.options.isEmpty)
+                      TextFormField(
+                        key: ValueKey(current.id),
+                        initialValue: selectedAnswer,
+                        onChanged: _selectAnswer,
+                        minLines: 1,
+                        maxLines: 6,
+                        decoration: const InputDecoration(
+                          labelText: 'Your answer',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
                     ...List.generate(current.options.length, (index) {
-                      final isSelected = selectedOption == index;
+                      final isSelected =
+                          selectedAnswer == current.options[index];
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
-                          onTap: () => _selectAnswer(index),
+                          onTap: () => _selectAnswer(current.options[index]),
                           child: Container(
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(12),

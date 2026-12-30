@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/network/api_exceptions.dart';
+import '../../../../core/services/response_mappers.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../shared/widgets/role_page_background.dart';
 
@@ -17,7 +18,8 @@ class ReportComparisonScreen extends StatefulWidget {
 class _ReportComparisonScreenState extends State<ReportComparisonScreen> {
   bool _loading = true;
   String? _error;
-  Map<String, dynamic> _comparison = {};
+  PeriodSummary _current = const PeriodSummary();
+  PeriodSummary _previous = const PeriodSummary();
   String _studentId = '';
 
   @override
@@ -49,10 +51,22 @@ class _ReportComparisonScreenState extends State<ReportComparisonScreen> {
         return;
       }
 
-      final data = await ApiService().getStudentCompare(_studentId);
+      final now = DateTime.now();
+      String day(int daysAgo) => now
+          .subtract(Duration(days: daysAgo))
+          .toIso8601String()
+          .substring(0, 10);
+      final data = await ApiService().getPeriodComparisonReport(
+        _studentId,
+        period1Start: day(59),
+        period1End: '${day(30)}T23:59:59.999Z',
+        period2Start: day(29),
+        period2End: '${day(0)}T23:59:59.999Z',
+      );
       if (!mounted) return;
       setState(() {
-        _comparison = data;
+        _previous = PeriodSummary.fromJson(data['period1']);
+        _current = PeriodSummary.fromJson(data['period2']);
         _loading = false;
       });
     } catch (e) {
@@ -93,7 +107,7 @@ class _ReportComparisonScreenState extends State<ReportComparisonScreen> {
                   ],
                 ),
               )
-            : _comparison.isEmpty
+            : _current.isEmpty && _previous.isEmpty
             ? Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -122,11 +136,23 @@ class _ReportComparisonScreenState extends State<ReportComparisonScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildOverallComparison(),
+                      _buildMetric(
+                        'Attendance',
+                        _current.attendanceRate == null
+                            ? null
+                            : _current.attendanceRate! * 100,
+                        _previous.attendanceRate == null
+                            ? null
+                            : _previous.attendanceRate! * 100,
+                        '%',
+                      ),
                       const SizedBox(height: 16),
-                      _buildSubjectComparison(),
-                      const SizedBox(height: 16),
-                      _buildTrendSection(),
+                      _buildMetric(
+                        'Average exam score',
+                        _current.examAverage,
+                        _previous.examAverage,
+                        ' pts',
+                      ),
                     ],
                   ),
                 ),
@@ -135,12 +161,17 @@ class _ReportComparisonScreenState extends State<ReportComparisonScreen> {
     );
   }
 
-  Widget _buildOverallComparison() {
-    final theme = Theme.of(context);
-    final current = _comparison['currentPeriod'] as Map<String, dynamic>?;
-    final previous = _comparison['previousPeriod'] as Map<String, dynamic>?;
-    if (current == null && previous == null) return const SizedBox.shrink();
-
+  Widget _buildMetric(
+    String title,
+    double? current,
+    double? previous,
+    String unit,
+  ) {
+    String text(double? value) =>
+        value == null ? '--' : '${value.round()}$unit';
+    final change = current == null || previous == null
+        ? null
+        : current.round() - previous.round();
     return Card(
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -149,157 +180,42 @@ class _ReportComparisonScreenState extends State<ReportComparisonScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Overall Comparison',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Text(
+              title,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
                   child: _ComparisonBlock(
-                    label: current?['label'] as String? ?? 'Current',
-                    value: current?['average']?.toString() ?? '--',
+                    label: 'Last 30 days',
+                    value: text(current),
                     color: AppColors.primary,
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: _ComparisonBlock(
-                    label: previous?['label'] as String? ?? 'Previous',
-                    value: previous?['average']?.toString() ?? '--',
-                    color: theme.colorScheme.onSurfaceVariant,
+                    label: 'Previous 30 days',
+                    value: text(previous),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],
             ),
-            if (_comparison['change'] != null) ...[
+            if (change != null) ...[
               const SizedBox(height: 12),
               Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.secondary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    'Change: ${_comparison['change']}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.secondary,
-                    ),
+                child: Text(
+                  'Change: ${change > 0 ? '+' : ''}$change$unit',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: change < 0 ? AppColors.error : AppColors.secondary,
                   ),
                 ),
               ),
             ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSubjectComparison() {
-    final theme = Theme.of(context);
-    final subjects = (_comparison['subjects'] as List<dynamic>?) ?? [];
-    if (subjects.isEmpty) return const SizedBox.shrink();
-
-    return Card(
-      elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'By Subject',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            ...subjects.map<Widget>((s) {
-              final subj = s as Map<String, dynamic>;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        subj['name'] as String? ?? '',
-                        style: const TextStyle(fontSize: 14),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        subj['current']?.toString() ?? '--',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        subj['previous']?.toString() ?? '--',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        subj['change']?.toString() ?? '',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color:
-                              (subj['change']?.toString() ?? '').startsWith('-')
-                              ? AppColors.error
-                              : AppColors.secondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTrendSection() {
-    final theme = Theme.of(context);
-    final notes = _comparison['notes'] as String?;
-    if (notes == null || notes.isEmpty) return const SizedBox.shrink();
-
-    return Card(
-      elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Notes',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              notes,
-              style: TextStyle(
-                fontSize: 14,
-                color: theme.colorScheme.onSurfaceVariant,
-                height: 1.5,
-              ),
-            ),
           ],
         ),
       ),
@@ -339,7 +255,7 @@ class _ComparisonBlock extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            value.contains('%') ? value : '$value%',
+            value,
             style: TextStyle(
               fontSize: 28,
               fontWeight: FontWeight.bold,
