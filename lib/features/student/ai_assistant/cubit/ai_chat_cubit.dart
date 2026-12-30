@@ -19,11 +19,13 @@ class AiChatCubit extends Cubit<AiChatState> {
     emit(state.copyWith(isLoadingHistory: true));
     try {
       final history = await _repository.fetchChatHistory();
-      emit(state.copyWith(
-        messages: [...history, ...state.messages],
-        isLoadingHistory: false,
-        historyLoaded: true,
-      ));
+      emit(
+        state.copyWith(
+          messages: [...history, ...state.messages],
+          isLoadingHistory: false,
+          historyLoaded: true,
+        ),
+      );
     } catch (_) {
       emit(state.copyWith(isLoadingHistory: false, historyLoaded: true));
     }
@@ -46,10 +48,14 @@ class AiChatCubit extends Cubit<AiChatState> {
 
     // Simulate visible pipeline stages so the wait feels active.
     final stage2 = Timer(const Duration(seconds: 2), () {
-      if (state.isResponding) emit(state.copyWith(chatStage: 'Searching textbooks…'));
+      if (state.isResponding) {
+        emit(state.copyWith(chatStage: 'Searching textbooks…'));
+      }
     });
     final stage3 = Timer(const Duration(seconds: 5), () {
-      if (state.isResponding) emit(state.copyWith(chatStage: 'Writing your answer…'));
+      if (state.isResponding) {
+        emit(state.copyWith(chatStage: 'Writing your answer…'));
+      }
     });
 
     try {
@@ -66,11 +72,11 @@ class AiChatCubit extends Cubit<AiChatState> {
     } catch (e) {
       stage2.cancel();
       stage3.cancel();
-      // --- DEBUGGING ---
-      // Show the raw error in the chat so we can see exactly what's failing
-      // since the physical device has no console attached.
+      final detail = e.toString().toLowerCase();
       final errorMessage = AiChatMessage(
-        text: 'ERROR DETAILS: ${e.toString()}',
+        text: detail.contains('not configured')
+            ? 'The AI tutor is not available at your school yet.'
+            : 'I could not answer just now. Check your connection and try again.',
         isUser: false,
         timestamp: DateTime.now(),
         isError: true,

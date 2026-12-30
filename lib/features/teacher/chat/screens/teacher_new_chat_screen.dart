@@ -278,7 +278,7 @@ class _TeacherNewChatScreenState extends State<TeacherNewChatScreen> {
     return ListView.separated(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       itemCount: _users.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (_, index) => _buildUserTile(_users[index]),
     );
   }

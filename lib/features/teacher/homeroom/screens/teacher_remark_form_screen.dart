@@ -135,7 +135,7 @@ class _TeacherRemarkFormScreenState extends State<TeacherRemarkFormScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     DropdownButtonFormField<String>(
-                      value: _termId,
+                      initialValue: _termId,
                       decoration: const InputDecoration(
                         labelText: 'Term',
                         border: OutlineInputBorder(),

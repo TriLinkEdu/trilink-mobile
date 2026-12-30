@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/api_service.dart';
-import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../shared/widgets/role_page_background.dart';
@@ -138,15 +137,8 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen>
       }
     } catch (e) {
       if (!mounted) return;
-      if (_summary == null) {
-        setState(() {
-          _error = userMessage(e);
-          _loading = false;
-        });
-      } else {
-        setState(() => _loading = false);
-      }
-    }
+      setState(() => _loading = false);
+        }
   }
 
   Future<void> _loadAiSummary(String studentId) async {
@@ -467,12 +459,14 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen>
                 ),
               ),
               const SizedBox(width: 10),
-              Text(
-                'Attendance This Week',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.onSurface,
+              Expanded(
+                child: Text(
+                  'Attendance This Week',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
               ),
             ],
@@ -666,9 +660,7 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen>
                   ? '${percent.toStringAsFixed(0)}%'
                   : score != null && maxScore != null
                   ? '${score.toStringAsFixed(0)}/${maxScore.toStringAsFixed(0)}'
-                  : score != null
-                  ? score.toStringAsFixed(0)
-                  : null;
+                  : score?.toStringAsFixed(0);
               final scoreNum =
                   percent ??
                   (score != null && maxScore != null && maxScore > 0

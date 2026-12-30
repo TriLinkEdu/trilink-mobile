@@ -82,9 +82,7 @@ class _AiChatTabState extends State<AiChatTab> {
             listener: (context, state) => _scrollToBottom(),
             builder: (context, state) {
               if (state.isLoadingHistory) {
-                return const Center(
-                  child: CircularProgressIndicator(),
-                );
+                return const Center(child: CircularProgressIndicator());
               }
               if (state.messages.isEmpty) {
                 return Center(
@@ -120,18 +118,20 @@ class _AiChatTabState extends State<AiChatTab> {
                           runSpacing: 8,
                           alignment: WrapAlignment.center,
                           children: _kStarterQuestions
-                              .map((q) => ActionChip(
-                                    label: Text(
-                                      q,
-                                      style: theme.textTheme.bodySmall,
-                                    ),
-                                    onPressed: () => _fillStarter(q),
-                                    avatar: Icon(
-                                      Icons.lightbulb_outline_rounded,
-                                      size: 16,
-                                      color: theme.colorScheme.primary,
-                                    ),
-                                  ))
+                              .map(
+                                (q) => ActionChip(
+                                  label: Text(
+                                    q,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                  onPressed: () => _fillStarter(q),
+                                  avatar: Icon(
+                                    Icons.lightbulb_outline_rounded,
+                                    size: 16,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                              )
                               .toList(),
                         ),
                       ],
@@ -142,7 +142,10 @@ class _AiChatTabState extends State<AiChatTab> {
 
               return ListView.builder(
                 controller: _scrollController,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 itemCount: state.messages.length + (state.isResponding ? 1 : 0),
                 itemBuilder: (context, index) {
                   if (index == state.messages.length) {
@@ -174,21 +177,23 @@ class _AiChatTabState extends State<AiChatTab> {
                         onSubmitted: (_) => _sendMessage(),
                         maxLength: _kMaxMessageLen,
                         maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                        buildCounter: (context,
-                                {required currentLength,
-                                required isFocused,
-                                maxLength}) =>
-                            currentLength >= _kCounterWarnAt
-                                ? Text(
-                                    '$currentLength / $maxLength',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: currentLength == maxLength
-                                          ? theme.colorScheme.error
-                                          : theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  )
-                                : const SizedBox.shrink(),
+                        buildCounter:
+                            (
+                              context, {
+                              required currentLength,
+                              required isFocused,
+                              maxLength,
+                            }) => currentLength >= _kCounterWarnAt
+                            ? Text(
+                                '$currentLength / $maxLength',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: currentLength == maxLength
+                                      ? theme.colorScheme.error
+                                      : theme.colorScheme.onSurfaceVariant,
+                                ),
+                              )
+                            : const SizedBox.shrink(),
                         decoration: InputDecoration(
                           hintText: 'Ask the AI assistant...',
                           filled: true,
@@ -216,8 +221,7 @@ class _AiChatTabState extends State<AiChatTab> {
                           ? const SizedBox(
                               width: 18,
                               height: 18,
-                              child:
-                                  CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.send_rounded),
                     );
@@ -259,8 +263,9 @@ class _ChatBubble extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
-        mainAxisAlignment:
-            isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isUser
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!isUser) ...[
@@ -288,17 +293,15 @@ class _ChatBubble extends StatelessWidget {
                 borderRadius: AppRadius.borderMd,
               ),
               child: Column(
-                crossAxisAlignment:
-                    isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                crossAxisAlignment: isUser
+                    ? CrossAxisAlignment.end
+                    : CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    message.text,
-                    style: TextStyle(color: textColor),
-                  ),
+                  Text(message.text, style: TextStyle(color: textColor)),
                   if (!isUser &&
                       message.sources != null &&
-                      message.sources!.isNotEmpty) ..._buildSources(
-                    context, message.sources!, theme),
+                      message.sources!.isNotEmpty)
+                    ..._buildSources(context, message.sources!, theme),
                   if (isError) ...[
                     const SizedBox(height: 6),
                     Align(
@@ -311,7 +314,9 @@ class _ChatBubble extends StatelessWidget {
                         style: TextButton.styleFrom(
                           foregroundColor: theme.colorScheme.error,
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
                           minimumSize: const Size(0, 28),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
@@ -369,8 +374,9 @@ class _ChatBubble extends StatelessWidget {
                 ),
                 padding: EdgeInsets.zero,
                 visualDensity: VisualDensity.compact,
-                backgroundColor:
-                    theme.colorScheme.primaryContainer.withAlpha(80),
+                backgroundColor: theme.colorScheme.primaryContainer.withAlpha(
+                  80,
+                ),
                 side: BorderSide.none,
                 onPressed: () {
                   ScaffoldMessenger.of(context).showSnackBar(

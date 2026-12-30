@@ -32,9 +32,10 @@ class LearningPathScreen extends StatelessWidget {
       );
     }
     return BlocProvider(
-      create: (_) =>
-          AiAssistantCubit(sl<StudentAiAssistantRepository>(), sl<StorageService>())
-            ..loadAssistantData(suppressError: true),
+      create: (_) => AiAssistantCubit(
+        sl<StudentAiAssistantRepository>(),
+        sl<StorageService>(),
+      )..loadAssistantData(suppressError: true),
       child: const _LearningPathBlocView(),
     );
   }
@@ -144,8 +145,8 @@ class _LearningPathContentState extends State<_LearningPathContent> {
               Text(
                 current.explanation!,
                 style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                    ),
+                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ],
@@ -173,7 +174,7 @@ class _LearningPathContentState extends State<_LearningPathContent> {
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: _items.length,
-      separatorBuilder: (_, __) => AppSpacing.gapSm,
+      separatorBuilder: (_, _) => AppSpacing.gapSm,
       itemBuilder: (context, index) {
         final item = _items[index];
         return _LearningStepCard(

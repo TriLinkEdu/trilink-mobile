@@ -183,7 +183,7 @@ class _AssignmentSubmissionsScreenState
               child: ListView.separated(
                 padding: const EdgeInsets.all(12),
                 itemCount: _items.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 6),
+                separatorBuilder: (_, _) => const SizedBox(height: 6),
                 itemBuilder: (_, i) {
                   final s = _items[i];
                   final student = s['student'] as Map?;

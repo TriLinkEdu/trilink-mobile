@@ -104,8 +104,9 @@ class _TeacherAiAssistantScreenState extends State<TeacherAiAssistantScreen> {
       gradeName,
       sectionName,
     ].where((s) => s.isNotEmpty).join(' ');
-    if (classPart.isNotEmpty && subjectName.isNotEmpty)
+    if (classPart.isNotEmpty && subjectName.isNotEmpty) {
       return '$classPart | $subjectName';
+    }
     if (classPart.isNotEmpty) return classPart;
     return subjectName.isNotEmpty ? subjectName : 'Unnamed Class';
   }

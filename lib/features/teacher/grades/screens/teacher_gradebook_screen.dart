@@ -147,7 +147,7 @@ class _TeacherGradebookScreenState extends State<TeacherGradebookScreen> {
             orElse: () => const <String, dynamic>{},
           ),
         ),
-        if (existingGroup != null) 'existingGroup': existingGroup,
+        'existingGroup': ?existingGroup,
       },
     );
     if (saved == true) _loadGradebook();
@@ -182,7 +182,7 @@ class _TeacherGradebookScreenState extends State<TeacherGradebookScreen> {
             child: Column(
               children: [
                 DropdownButtonFormField<String>(
-                  value: _termId,
+                  initialValue: _termId,
                   isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Term',
@@ -210,7 +210,7 @@ class _TeacherGradebookScreenState extends State<TeacherGradebookScreen> {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: _classOfferingId,
+                  initialValue: _classOfferingId,
                   decoration: const InputDecoration(
                     labelText: 'Class',
                     border: OutlineInputBorder(),
@@ -317,7 +317,6 @@ class _GroupCard extends StatefulWidget {
     required this.onRelease,
     required this.onDelete,
     required this.onEdit,
-    super.key,
   });
 
   @override

@@ -33,7 +33,7 @@ class MediaGalleryScreen extends StatelessWidget {
                   child: Image.network(
                     message.mediaUrl!,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const Icon(Icons.broken_image),
+                    errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
                   ),
                 );
               },

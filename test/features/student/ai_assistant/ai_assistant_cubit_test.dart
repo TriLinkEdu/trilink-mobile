@@ -57,8 +57,7 @@ class _FakeStorage implements StorageService {
   String? getString(String key) => _store[key];
 
   @override
-  Future<void> setString(String key, String value) async =>
-      _store[key] = value;
+  Future<void> setString(String key, String value) async => _store[key] = value;
 
   // All unused StorageService methods: delegate to error to catch misuse.
   @override
@@ -126,7 +125,8 @@ const _stubInsights = [
   EvaluateInsightModel(
     title: 'Strength',
     summary: 'You consistently perform well in conceptual questions.',
-    recommendation: 'Keep using quick concept summaries before problem-solving.',
+    recommendation:
+        'Keep using quick concept summaries before problem-solving.',
   ),
   EvaluateInsightModel(
     title: 'Focus Area',
@@ -163,6 +163,7 @@ void main() {
       cubit.stream.listen((s) => states.add(s.status));
 
       await cubit.loadAssistantData();
+      await pumpEventQueue();
 
       expect(states, [AiAssistantStatus.loading, AiAssistantStatus.loaded]);
       expect(cubit.state.data, isNotNull);
@@ -175,6 +176,7 @@ void main() {
       final repo = _FakeRepo()..respondWith(_stubData);
       final cubit = _make(repo);
       await cubit.loadAssistantData();
+      await pumpEventQueue();
 
       final path = cubit.state.data!.learningPath;
       final first = path.first;
@@ -194,6 +196,7 @@ void main() {
       final repo = _FakeRepo()..respondWith(_stubData);
       final cubit = _make(repo);
       await cubit.loadAssistantData();
+      await pumpEventQueue();
 
       final resources = cubit.state.data!.resources;
 
@@ -214,6 +217,7 @@ void main() {
       final repo = _FakeRepo()..respondWith(_stubData);
       final cubit = _make(repo);
       await cubit.loadAssistantData();
+      await pumpEventQueue();
 
       final insights = cubit.state.data!.insights;
       expect(insights[0].title, 'Strength');
@@ -232,21 +236,25 @@ void main() {
       cubit.stream.listen((s) => states.add(s.status));
 
       await cubit.loadAssistantData();
+      await pumpEventQueue();
 
       expect(states, [AiAssistantStatus.loading, AiAssistantStatus.error]);
       expect(cubit.state.errorMessage, isNotNull);
     });
 
-    test('suppressError=true gives loaded with empty data on failure', () async {
-      final repo = _FakeRepo()..throwWith(Exception('network error'));
-      final cubit = _make(repo);
-      await cubit.loadAssistantData(suppressError: true);
+    test(
+      'suppressError=true gives loaded with empty data on failure',
+      () async {
+        final repo = _FakeRepo()..throwWith(Exception('network error'));
+        final cubit = _make(repo);
+        await cubit.loadAssistantData(suppressError: true);
 
-      expect(cubit.state.status, AiAssistantStatus.loaded);
-      expect(cubit.state.data!.learningPath, isEmpty);
-      expect(cubit.state.data!.resources, isEmpty);
-      expect(cubit.state.data!.insights, isEmpty);
-    });
+        expect(cubit.state.status, AiAssistantStatus.loaded);
+        expect(cubit.state.data!.learningPath, isEmpty);
+        expect(cubit.state.data!.resources, isEmpty);
+        expect(cubit.state.data!.insights, isEmpty);
+      },
+    );
   });
 
   group('AiAssistantCubit — markLearningPathComplete', () {
@@ -254,6 +262,7 @@ void main() {
       final repo = _FakeRepo()..respondWith(_stubData);
       final cubit = _make(repo);
       await cubit.loadAssistantData();
+      await pumpEventQueue();
       await cubit.markLearningPathComplete(_stubLearningPath.first);
 
       final path = cubit.state.data!.learningPath;
@@ -262,8 +271,14 @@ void main() {
       expect(completed.isCompleted, isTrue);
       expect(completed.currentMastery, 1.0);
       expect(completed.progress, 1.0);
-      expect(path.firstWhere((it) => it.topicId == 'topic2').isCompleted, isFalse);
-      expect(path.firstWhere((it) => it.topicId == 'topic3').isCompleted, isFalse);
+      expect(
+        path.firstWhere((it) => it.topicId == 'topic2').isCompleted,
+        isFalse,
+      );
+      expect(
+        path.firstWhere((it) => it.topicId == 'topic3').isCompleted,
+        isFalse,
+      );
     });
 
     test('persists override to storage on complete', () async {
@@ -271,6 +286,7 @@ void main() {
       final repo = _FakeRepo()..respondWith(_stubData);
       final cubit = AiAssistantCubit(repo, storage);
       await cubit.loadAssistantData();
+      await pumpEventQueue();
       await cubit.markLearningPathComplete(_stubLearningPath.first);
 
       expect(storage._store, isNotEmpty);
@@ -287,6 +303,7 @@ void main() {
       final repo = _FakeRepo()..respondWith(_stubData);
       final cubit = _make(repo);
       await cubit.loadAssistantData();
+      await pumpEventQueue();
       for (final item in _stubLearningPath) {
         await cubit.markLearningPathComplete(item);
       }
@@ -332,20 +349,23 @@ void main() {
       }
     });
 
-    test('resources are well-formed with valid type and non-empty URL', () async {
-      final data = await mockRepo.fetchAssistantData();
-      const validTypes = {'video', 'worksheet', 'article'};
+    test(
+      'resources are well-formed with valid type and non-empty URL',
+      () async {
+        final data = await mockRepo.fetchAssistantData();
+        const validTypes = {'video', 'worksheet', 'article'};
 
-      for (final r in data.resources) {
-        expect(r.title, isNotEmpty);
-        expect(r.url, isNotEmpty);
-        expect(r.type.toLowerCase(), isIn(validTypes));
-        expect(r.difficulty, isNotEmpty);
-        expect(r.estimatedTime, startsWith('~'));
-        expect(r.level, r.difficulty);
-        expect(r.id, r.url);
-      }
-    });
+        for (final r in data.resources) {
+          expect(r.title, isNotEmpty);
+          expect(r.url, isNotEmpty);
+          expect(r.type.toLowerCase(), isIn(validTypes));
+          expect(r.difficulty, isNotEmpty);
+          expect(r.estimatedTime, startsWith('~'));
+          expect(r.level, r.difficulty);
+          expect(r.id, r.url);
+        }
+      },
+    );
 
     test('insights are well-formed with all required fields', () async {
       final data = await mockRepo.fetchAssistantData();
@@ -358,8 +378,9 @@ void main() {
     });
 
     test('getAiResponse returns a non-empty answer message', () async {
-      final message =
-          await mockRepo.getAiResponse('What should I focus on for my exam?');
+      final message = await mockRepo.getAiResponse(
+        'What should I focus on for my exam?',
+      );
       expect(message.isUser, isFalse);
       expect(message.text, isNotEmpty);
       expect(message.isError, isFalse);
@@ -368,16 +389,23 @@ void main() {
     test('getAiResponse varies based on message content', () async {
       final gradeResponse = await mockRepo.getAiResponse('show me my grades');
       final examResponse = await mockRepo.getAiResponse('help with my exam');
-      final assignmentResponse =
-          await mockRepo.getAiResponse('I have an assignment due');
+      final assignmentResponse = await mockRepo.getAiResponse(
+        'I have an assignment due',
+      );
 
       // Each topic should produce a contextually relevant response.
-      expect(gradeResponse.text.toLowerCase(),
-          anyOf(contains('grade'), contains('score'), contains('spaced')));
-      expect(examResponse.text.toLowerCase(),
-          anyOf(contains('exam'), contains('practice'), contains('recall')));
-      expect(assignmentResponse.text.toLowerCase(),
-          anyOf(contains('assignment'), contains('chunk'), contains('timer')));
+      expect(
+        gradeResponse.text.toLowerCase(),
+        anyOf(contains('grade'), contains('score'), contains('spaced')),
+      );
+      expect(
+        examResponse.text.toLowerCase(),
+        anyOf(contains('exam'), contains('practice'), contains('recall')),
+      );
+      expect(
+        assignmentResponse.text.toLowerCase(),
+        anyOf(contains('assignment'), contains('chunk'), contains('timer')),
+      );
     });
 
     test('fetchChatHistory returns pre-seeded conversation', () async {
@@ -396,8 +424,10 @@ void main() {
       expect(restored.resources.length, data.resources.length);
       expect(restored.insights.length, data.insights.length);
 
-      expect(restored.learningPath.first.topicId,
-          data.learningPath.first.topicId);
+      expect(
+        restored.learningPath.first.topicId,
+        data.learningPath.first.topicId,
+      );
       expect(restored.resources.first.url, data.resources.first.url);
       expect(restored.insights.first.title, data.insights.first.title);
     });

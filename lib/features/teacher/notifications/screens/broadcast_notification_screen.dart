@@ -120,7 +120,7 @@ class _BroadcastNotificationScreenState
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     DropdownButtonFormField<String>(
-                      value: _classOfferingId,
+                      initialValue: _classOfferingId,
                       decoration: const InputDecoration(
                         labelText: 'Class',
                         border: OutlineInputBorder(),

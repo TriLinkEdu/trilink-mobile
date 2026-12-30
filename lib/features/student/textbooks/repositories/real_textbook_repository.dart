@@ -134,7 +134,7 @@ class RealTextbookRepository implements TextbookRepository {
   }) async {
     final queryParameters = <String, dynamic>{
       if (subject != null && subject.isNotEmpty) 'subject': subject,
-      if (grade != null) 'grade': grade,
+      'grade': ?grade,
     };
     final rows = await _api.getList(
       ApiConstants.textbooks,

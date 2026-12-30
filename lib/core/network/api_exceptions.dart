@@ -25,10 +25,12 @@ String userMessage(
   Object e, {
   String fallback = 'Something went wrong. Please try again.',
 }) {
-  if (e is NetworkException)
+  if (e is NetworkException) {
     return 'No internet connection. Please check your network.';
-  if (e is UnauthorizedException)
+  }
+  if (e is UnauthorizedException) {
     return 'Session expired. Please log in again.';
+  }
   if (e is ApiException) {
     final msg = e.message.trim();
     if (msg.isNotEmpty) return msg;

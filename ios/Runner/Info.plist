@@ -66,5 +66,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>TriLink uses the camera so you can attach photos to messages and your profile.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>TriLink reads the photos you choose so you can attach them to messages, assignments and your profile.</string>
 </dict>
 </plist>

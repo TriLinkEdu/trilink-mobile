@@ -24,7 +24,7 @@ class RealStudentCoursesRepository implements StudentCoursesRepository {
   Future<List<CourseResourceModel>> fetchCourseResources() async {
     _restoreCache();
     if (_resourcesCache != null && _resourcesFetchedAt != null) {
-      final _age = DateTime.now().difference(_resourcesFetchedAt!);
+      final age = DateTime.now().difference(_resourcesFetchedAt!);
       // Return in-memory cache if available (no TTL check)
     }
 

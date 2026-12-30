@@ -682,7 +682,7 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen>
         radius: 24,
         backgroundColor: AppColors.primary.withValues(alpha: 0.15),
         backgroundImage: NetworkImage(imageUrl),
-        onBackgroundImageError: (_, __) {},
+        onBackgroundImageError: (_, _) {},
         child: null,
       );
     }

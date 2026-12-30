@@ -505,7 +505,7 @@ class _TeacherClassDetailScreenState extends State<TeacherClassDetailScreen>
                 : ListView.separated(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     itemCount: displayedStudents.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (_, index) =>
                         _buildStudentCard(displayedStudents[index], index),
                   ),

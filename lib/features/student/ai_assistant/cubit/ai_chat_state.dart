@@ -33,6 +33,11 @@ class AiChatState extends Equatable {
   }
 
   @override
-  List<Object?> get props =>
-      [messages, isResponding, isLoadingHistory, historyLoaded, chatStage];
+  List<Object?> get props => [
+    messages,
+    isResponding,
+    isLoadingHistory,
+    historyLoaded,
+    chatStage,
+  ];
 }

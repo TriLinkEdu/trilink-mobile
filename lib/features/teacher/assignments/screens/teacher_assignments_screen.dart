@@ -87,7 +87,7 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen> {
       context,
       RouteNames.teacherAssignmentForm,
       arguments: <String, dynamic>{
-        if (existing != null) 'existing': existing,
+        'existing': ?existing,
         'classes': _classes,
         'terms': _terms,
       },
@@ -195,7 +195,7 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen> {
                     child: ListView.separated(
                       padding: const EdgeInsets.all(12),
                       itemCount: _items.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 6),
+                      separatorBuilder: (_, _) => const SizedBox(height: 6),
                       itemBuilder: (_, i) {
                         final a = _items[i];
                         return _AssignmentTile(
@@ -345,7 +345,7 @@ class _Filters extends StatelessWidget {
     required ValueChanged<String?> onChanged,
   }) {
     return DropdownButtonFormField<String?>(
-      value: value,
+      initialValue: value,
       isExpanded: true,
       decoration: InputDecoration(
         labelText: labelText,

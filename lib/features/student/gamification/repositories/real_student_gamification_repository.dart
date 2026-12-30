@@ -27,9 +27,6 @@ class RealStudentGamificationRepository
   Future<GamificationHubPayload> fetchHub() async {
     try {
       final raw = await _apiClient.get('/gamification/hub');
-      if (raw == null || raw is! Map<String, dynamic>) {
-        throw Exception('Invalid hub response');
-      }
 
       final streakRaw = raw['streak'] as Map<String, dynamic>?;
       final streak = streakRaw != null

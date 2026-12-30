@@ -605,7 +605,7 @@ class _TeacherStudentDetailScreenState extends State<TeacherStudentDetailScreen>
                 'No attendance records',
                 _attendanceStatusFilter == 'all'
                     ? 'Attendance records will appear here'
-                    : 'No ${_attendanceStatusFilter} records found',
+                    : 'No $_attendanceStatusFilter records found',
               )
             else
               ...sessions.map((s) => _attendanceCard(s)),

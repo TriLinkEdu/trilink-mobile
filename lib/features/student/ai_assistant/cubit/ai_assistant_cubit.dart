@@ -91,7 +91,9 @@ class AiAssistantCubit extends Cubit<AiAssistantState> {
 
       return item.copyWith(
         isCompleted: isCompleted is bool ? isCompleted : item.isCompleted,
-        currentMastery: currentMastery is num ? currentMastery.toDouble() : item.currentMastery,
+        currentMastery: currentMastery is num
+            ? currentMastery.toDouble()
+            : item.currentMastery,
       );
     }).toList();
 

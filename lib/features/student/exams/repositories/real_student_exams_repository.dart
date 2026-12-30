@@ -92,10 +92,7 @@ class RealStudentExamsRepository implements StudentExamsRepository {
       final data = await future;
       _examCache[examId] = data;
       _examFetchedAt[examId] = DateTime.now();
-      await _cacheService.write(
-        _examCacheKey(userId, examId),
-        data.toJson(),
-      );
+      await _cacheService.write(_examCacheKey(userId, examId), data.toJson());
       return data;
     } catch (_) {
       if (cached != null) return cached;
@@ -187,22 +184,30 @@ class RealStudentExamsRepository implements StudentExamsRepository {
     }
 
     final title = (raw['title'] ?? 'Exam').toString();
-    final score = _asNullableDouble(raw['score'] ?? raw['myScore']);
+    final attempts = raw['attempts'];
+    final attempt =
+        attempts is List && attempts.isNotEmpty && attempts.first is Map
+        ? attempts.first as Map
+        : const <String, dynamic>{};
+    final points = _asNullableDouble(attempt['score']);
+    final maxPoints = _asNullableDouble(raw['maxPoints']) ?? 100;
+    final score = points == null || maxPoints <= 0
+        ? null
+        : points / maxPoints * 100;
+    final offering = raw['classOffering'] is Map
+        ? raw['classOffering'] as Map
+        : const <String, dynamic>{};
     final submitted =
-        raw['hasSubmitted'] == true ||
-        raw['submitted'] == true ||
-        raw['hasAttempt'] == true ||
-        raw['attemptSubmitted'] == true ||
-        score != null ||
-        DateTime.tryParse((raw['submittedAt'] ?? '').toString()) != null;
-    final isCompleted =
-        submitted || lifecycle == ExamLifecycleState.completed;
+        DateTime.tryParse((attempt['submittedAt'] ?? '').toString()) != null;
+    final isCompleted = submitted || lifecycle == ExamLifecycleState.completed;
 
     return ExamModel(
       id: (raw['id'] ?? '').toString(),
       title: title,
       subjectId: (raw['classOfferingId'] ?? '').toString(),
-      subjectName: (raw['classOfferingId'] ?? 'Class').toString(),
+      subjectName:
+          (offering['subjectName'] ?? offering['displayName'] ?? 'Class')
+              .toString(),
       durationMinutes: _asInt(raw['durationMinutes'], fallback: 60),
       scheduledAt: opensAt,
       lifecycleState: lifecycle,
@@ -308,8 +313,9 @@ class RealStudentExamsRepository implements StudentExamsRepository {
     return (user?['id'] ?? '').toString();
   }
 
-  String _listCacheKey(String userId) =>
-      userId.isEmpty ? 'student_exams_list_v1' : 'student_exams_list_v1_$userId';
+  String _listCacheKey(String userId) => userId.isEmpty
+      ? 'student_exams_list_v1'
+      : 'student_exams_list_v1_$userId';
 
   String _examCacheKey(String userId, String examId) {
     if (userId.isEmpty) return 'student_exam_v1_$examId';

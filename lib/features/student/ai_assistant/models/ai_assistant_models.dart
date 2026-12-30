@@ -56,8 +56,10 @@ class LearningPathItemModel {
       targetMastery > 0 ? (currentMastery / targetMastery).clamp(0, 1) : 0;
   bool get isActive => !isCompleted;
   bool get isBookmarked => false;
+
   /// Subject is not part of the AI response — fall back to a readable placeholder.
   String get subject => 'Topic';
+
   /// Duration estimate derived from mastery gap (rough heuristic).
   String get duration {
     final gap = (targetMastery - currentMastery).clamp(0.0, 1.0);
@@ -134,6 +136,7 @@ class ResourceRecommendationModel {
   // Derived helpers.
   String get id => url;
   String get level => difficulty;
+
   /// Estimated read/watch time based on resource type.
   String get estimatedTime {
     return switch (type.toLowerCase()) {
@@ -148,9 +151,9 @@ class ResourceRecommendationModel {
     return ResourceRecommendationModel(
       type: json['type'] as String,
       title: json['title'] as String,
-      url: json['url'] as String,
-      difficulty: json['difficulty'] as String,
-      description: json['description'] as String?,
+      url: json['url'] as String? ?? '',
+      difficulty: json['difficulty'] as String? ?? 'medium',
+      description: json['description'] as String? ?? json['reason'] as String?,
     );
   }
 
@@ -173,6 +176,44 @@ class EvaluateInsightModel {
     required this.summary,
     required this.recommendation,
   });
+
+  static List<EvaluateInsightModel> listFromEvaluation(
+    Map<String, dynamic> json,
+  ) {
+    final metrics = json['metrics'] as Map<String, dynamic>?;
+    if (metrics == null) return const [];
+    final strengths = (json['strengths'] as List? ?? []).cast<String>();
+    final improvements = (json['areasForImprovement'] as List? ?? [])
+        .cast<String>();
+    final attendance = metrics['attendancePresentOrLateRate'] as num?;
+    final score = metrics['averageReleasedScore'] as num?;
+    final streak = metrics['loginStreakDays'] as num? ?? 0;
+
+    return [
+      if (attendance != null)
+        EvaluateInsightModel(
+          title: 'Attendance',
+          summary: '${(attendance * 100).round()}% attendance rate',
+          recommendation: attendance >= 0.75
+              ? 'Keep up the great attendance!'
+              : 'Try to attend more classes.',
+        ),
+      if (score != null)
+        EvaluateInsightModel(
+          title: 'Performance',
+          summary: '$score average released score',
+          recommendation: improvements.isNotEmpty
+              ? improvements.last
+              : (strengths.isNotEmpty ? strengths.last : 'Keep going!'),
+        ),
+      if (streak > 0)
+        EvaluateInsightModel(
+          title: 'Engagement',
+          summary: '$streak day login streak',
+          recommendation: 'Keep logging in daily!',
+        ),
+    ];
+  }
 
   factory EvaluateInsightModel.fromJson(Map<String, dynamic> json) {
     return EvaluateInsightModel(

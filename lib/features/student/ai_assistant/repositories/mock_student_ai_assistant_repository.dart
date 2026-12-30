@@ -11,19 +11,23 @@ class MockStudentAiAssistantRepository implements StudentAiAssistantRepository {
 
     String responseText;
     if (lower.contains('grade') || lower.contains('score')) {
-      responseText = 'Based on your recent performance, I recommend focusing on '
+      responseText =
+          'Based on your recent performance, I recommend focusing on '
           'spaced repetition for weak topics. Try reviewing your lowest-scoring '
           'areas 15 minutes daily   consistency beats cramming every time!';
     } else if (lower.contains('assignment') || lower.contains('homework')) {
-      responseText = 'Great question! Break your assignment into smaller chunks and '
+      responseText =
+          'Great question! Break your assignment into smaller chunks and '
           'tackle the hardest part first when your energy is highest. Set a '
           'timer for 25-minute focused sessions with 5-minute breaks.';
     } else if (lower.contains('exam') || lower.contains('test')) {
-      responseText = 'Exam prep tip: Start with a practice test to identify gaps, '
+      responseText =
+          'Exam prep tip: Start with a practice test to identify gaps, '
           'then focus your study on those areas. Mix in active recall   '
           'close your notes and try to explain concepts out loud.';
     } else {
-      responseText = 'I\'m here to help with your studies! You can ask me about your '
+      responseText =
+          'I\'m here to help with your studies! You can ask me about your '
           'grades, assignments, exam preparation, or any topic you\'re '
           'working on. What would you like to explore?';
     }
@@ -75,7 +79,8 @@ class MockStudentAiAssistantRepository implements StudentAiAssistantRepository {
         ResourceRecommendationModel(
           type: 'video',
           title: 'Intro to Newtonian Mechanics',
-          url: 'https://www.khanacademy.org/science/physics/forces-newtons-laws',
+          url:
+              'https://www.khanacademy.org/science/physics/forces-newtons-laws',
           difficulty: 'medium',
           description: '12 min video',
         ),
@@ -137,4 +142,3 @@ class MockStudentAiAssistantRepository implements StudentAiAssistantRepository {
     ];
   }
 }
-

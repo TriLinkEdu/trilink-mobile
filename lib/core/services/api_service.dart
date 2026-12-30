@@ -109,10 +109,10 @@ class ApiService {
   }) => _api.getList(
     ApiConstants.calendarEvents,
     queryParameters: {
-      if (from != null) 'from': from,
-      if (to != null) 'to': to,
-      if (academicYearId != null) 'academicYearId': academicYearId,
-      if (classOfferingId != null) 'classOfferingId': classOfferingId,
+      'from': ?from,
+      'to': ?to,
+      'academicYearId': ?academicYearId,
+      'classOfferingId': ?classOfferingId,
     },
   );
 
@@ -203,9 +203,9 @@ class ApiService {
       'title': title,
       'submissionType': submissionType,
       'deadline': deadline,
-      if (description != null) 'description': description,
-      if (maxScore != null) 'maxScore': maxScore,
-      if (termId != null) 'termId': termId,
+      'description': ?description,
+      'maxScore': ?maxScore,
+      'termId': ?termId,
     },
   );
 
@@ -247,8 +247,8 @@ class ApiService {
       await _api.post(
         '/assignments/submissions/$submissionId/grade',
         data: {
-          if (score != null) 'score': score,
-          if (feedback != null) 'feedback': feedback,
+          'score': ?score,
+          'feedback': ?feedback,
         },
       );
       return true;
@@ -306,7 +306,7 @@ class ApiService {
           'title': title,
           'body': body,
           'audience': audience,
-          if (classOfferingId != null) 'classOfferingId': classOfferingId,
+          'classOfferingId': ?classOfferingId,
         },
       );
       return true;
@@ -533,7 +533,7 @@ class ApiService {
       data: {
         'student_id': studentId,
         'message': message,
-        if (gradeLevel != null) 'grade_level': gradeLevel,
+        'grade_level': ?gradeLevel,
       },
     );
     return Map<String, dynamic>.from(response);
@@ -637,10 +637,10 @@ class ApiService {
   }) => _api.getList(
     ApiConstants.calendarEvents,
     queryParameters: {
-      if (from != null) 'from': from,
-      if (to != null) 'to': to,
-      if (academicYearId != null) 'academicYearId': academicYearId,
-      if (classOfferingId != null) 'classOfferingId': classOfferingId,
+      'from': ?from,
+      'to': ?to,
+      'academicYearId': ?academicYearId,
+      'classOfferingId': ?classOfferingId,
     },
   );
 
@@ -658,8 +658,8 @@ class ApiService {
     ApiConstants.studentReport(studentId),
     queryParameters: {
       'periodType': periodType,
-      if (startDate != null) 'startDate': startDate,
-      if (endDate != null) 'endDate': endDate,
+      'startDate': ?startDate,
+      'endDate': ?endDate,
     },
   );
 
@@ -720,7 +720,7 @@ class ApiService {
   /// Search users (for messaging)
   Future<List<dynamic>> searchUsers({String? role, String? q}) => _api.getList(
     ApiConstants.usersSearch,
-    queryParameters: {if (role != null) 'role': role, if (q != null) 'q': q},
+    queryParameters: {'role': ?role, 'q': ?q},
   );
 
   /// Initiate conversation with a user
@@ -787,7 +787,7 @@ class ApiService {
     final response = await _api.get(
       ApiConstants.aiRecommendations(studentId),
       queryParameters: {
-        if (subjectId != null) 'subjectId': subjectId,
+        'subjectId': ?subjectId,
         if (limit != null) 'limit': limit.toString(),
       },
     );
@@ -878,7 +878,7 @@ class ApiService {
       '/conversations/$conversationId/messages',
       queryParameters: {
         'limit': limit.toString(),
-        if (before != null) 'before': before,
+        'before': ?before,
       },
     );
     final rawMessages = response['messages'] ?? response['data'];
@@ -954,8 +954,8 @@ class ApiService {
   }) => _api.getList(
     '/assignments/teacher/mine',
     queryParameters: {
-      if (classOfferingId != null) 'classOfferingId': classOfferingId,
-      if (termId != null) 'termId': termId,
+      'classOfferingId': ?classOfferingId,
+      'termId': ?termId,
     },
   );
 
@@ -972,7 +972,7 @@ class ApiService {
   }) => (() async {
     final response = await _api.get(
       '/grades/class/$classOfferingId',
-      queryParameters: {if (termId != null) 'termId': termId},
+      queryParameters: {'termId': ?termId},
     );
     return Map<String, dynamic>.from(response);
   })();
@@ -1042,8 +1042,8 @@ class ApiService {
         data: {
           'studentId': studentId,
           'termId': termId,
-          if (remark != null) 'remark': remark,
-          if (conductGrade != null) 'conductGrade': conductGrade,
+          'remark': ?remark,
+          'conductGrade': ?conductGrade,
         },
       );
       return true;

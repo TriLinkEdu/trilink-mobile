@@ -44,6 +44,7 @@ class QueuedMutation {
 /// Handles optimistic UI by queueing failed mutations and retrying them later.
 class SyncQueueService {
   static const String _queueKey = 'offline_sync_queue_v1';
+  static const String replayFlag = 'fromSyncQueue';
   final LocalCacheService _cacheService;
   
   bool _isFlushing = false;
@@ -98,7 +99,7 @@ class SyncQueueService {
         await _dio.request(
           item.path,
           data: item.data,
-          options: Options(method: item.method),
+          options: Options(method: item.method, extra: {replayFlag: true}),
         );
         successfulIds.add(item.id);
         if (kDebugMode) {
@@ -112,15 +113,22 @@ class SyncQueueService {
       }
     }
 
-    // Keep items that failed, unless they've been retried too many times
-    final remainingQueue = queue.where((item) {
-      if (successfulIds.contains(item.id)) return false;
-      return item.retryCount < 5; // Drop after 5 failed syncs to prevent infinite blockage
-    }).toList();
+    // Keep items that failed, unless they've been retried too many times,
+    // plus anything queued while this flush was running.
+    final flushed = queue.map((item) => item.id).toSet();
+    final remainingQueue = [
+      ...queue.where(
+        (item) => !successfulIds.contains(item.id) && item.retryCount < 5,
+      ),
+      ..._readQueue().where((item) => !flushed.contains(item.id)),
+    ];
 
     await _writeQueue(remainingQueue);
     _isFlushing = false;
   }
+
+  /// Queued writes belong to the signed-in user and must not outlive them.
+  Future<void> clear() => _writeQueue([]);
 
   List<QueuedMutation> _readQueue() {
     final entry = _cacheService.read(_queueKey);

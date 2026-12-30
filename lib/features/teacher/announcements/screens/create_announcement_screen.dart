@@ -220,7 +220,7 @@ class _CreateAnnouncementScreenState extends State<CreateAnnouncementScreen> {
           'title': title,
           'body': body,
           'audience': audience,
-          if (classId != null) 'classOfferingId': classId,
+          'classOfferingId': ?classId,
           ...schedulePayload,
         });
       } else if (_showClassStep &&
@@ -284,8 +284,9 @@ class _CreateAnnouncementScreenState extends State<CreateAnnouncementScreen> {
     final section = c['sectionName'] as String? ?? '';
     final subject = c['subjectName'] as String? ?? '';
     final classPart = [grade, section].where((s) => s.isNotEmpty).join(' ');
-    if (classPart.isNotEmpty && subject.isNotEmpty)
+    if (classPart.isNotEmpty && subject.isNotEmpty) {
       return '$classPart | $subject';
+    }
     if (classPart.isNotEmpty) return classPart;
     return subject.isNotEmpty ? subject : 'Unnamed Class';
   }
@@ -574,7 +575,7 @@ class _CreateAnnouncementScreenState extends State<CreateAnnouncementScreen> {
                     : 'All in $_gradeFilter',
                 subtitle: _gradeFilter.isEmpty
                     ? 'Send to all your classes'
-                    : 'Select all ${_gradeFilter} classes',
+                    : 'Select all $_gradeFilter classes',
                 icon: Icons.public,
                 checked: _allSelected || allVisibleSelected,
                 onTap: () => setState(() {

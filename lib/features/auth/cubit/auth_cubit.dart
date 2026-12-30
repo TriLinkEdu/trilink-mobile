@@ -1,3 +1,5 @@
+import 'package:get_it/get_it.dart';
+import '../../../core/services/sync_queue_service.dart';
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -124,6 +126,9 @@ class AuthCubit extends Cubit<AuthState> {
     _chatSocket?.disconnect();
     SocketService().disconnect();
     for (final cb in _onLogout) { cb(); }
+    if (GetIt.instance.isRegistered<SyncQueueService>()) {
+      await GetIt.instance<SyncQueueService>().clear();
+    }
     await _repository.logout();
     emit(const AuthState(status: AuthStatus.unauthenticated));
   }

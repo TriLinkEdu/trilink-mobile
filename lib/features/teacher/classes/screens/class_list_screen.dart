@@ -375,7 +375,7 @@ class _ClassListScreenState extends State<ClassListScreen> {
                 : ListView.separated(
                     padding: const EdgeInsets.all(16),
                     itemCount: displayedClasses.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (_, i) {
                       final c = displayedClasses[i];
                       final color = _classColor(i);

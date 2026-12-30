@@ -595,8 +595,8 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
     try {
       final body = <String, dynamic>{
         if (text.isNotEmpty) 'text': text,
-        if (mediaFileId != null) 'mediaFileId': mediaFileId,
-        if (replyToId != null) 'replyToId': replyToId,
+        'mediaFileId': ?mediaFileId,
+        'replyToId': ?replyToId,
       };
       final result = await ApiService().sendMessage(
         widget.conversationId,
@@ -631,8 +631,8 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
           method: 'POST',
           body: {
             'text': text,
-            if (mediaFileId != null) 'mediaFileId': mediaFileId,
-            if (replyToId != null) 'replyToId': replyToId,
+            'mediaFileId': ?mediaFileId,
+            'replyToId': ?replyToId,
           },
           feature: 'chat',
         );
@@ -735,7 +735,7 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
         '${ApiConstants.baseUrl}${ApiConstants.chatUpload}',
         data: formData,
         options: Options(headers: {'Authorization': 'Bearer $token'}),
-        onSendProgress: (_, __) {},
+        onSendProgress: (_, _) {},
       );
 
       final mediaFileId = response.data['fileId'] ?? response.data['id'] ?? '';
@@ -755,7 +755,7 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
           body: {
             'conversationId': widget.conversationId,
             'filePath': localPath,
-            if (replyToId != null) 'replyToId': replyToId,
+            'replyToId': ?replyToId,
           },
           feature: 'chat',
         );
@@ -1053,7 +1053,7 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
           height: height,
           fit: BoxFit.cover,
           headers: {'Authorization': 'Bearer $token'},
-          errorBuilder: (_, __, ___) => Container(
+          errorBuilder: (_, _, _) => Container(
             width: width,
             height: height,
             color: Theme.of(context).colorScheme.surfaceContainerLow,
@@ -1206,11 +1206,12 @@ class _ParentMessageViewScreenState extends State<ParentMessageViewScreen>
   }
 
   Widget _buildBody() {
-    if (_loading)
+    if (_loading) {
       return const Padding(
         padding: EdgeInsets.all(16),
         child: SkeletonListTiles(count: 8),
       );
+    }
 
     if (_error != null) {
       return Center(
@@ -2139,7 +2140,7 @@ class _ParentAnimatedDotsState extends State<_ParentAnimatedDots>
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _ctrl,
-      builder: (_, __) => Row(
+      builder: (_, _) => Row(
         mainAxisSize: MainAxisSize.min,
         children: List.generate(3, (i) {
           final opacity = ((_ctrl.value * 3 - i).clamp(0.0, 1.0));

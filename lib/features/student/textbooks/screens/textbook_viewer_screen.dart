@@ -23,7 +23,7 @@ class TextbookViewerScreen extends StatefulWidget {
 }
 
 class _TextbookViewerScreenState extends State<TextbookViewerScreen> {
-  bool _useSimpleViewer = false; // Use enhanced viewer with all features
+  final bool _useSimpleViewer = false; // Use enhanced viewer with all features
 
   @override
   Widget build(BuildContext context) {

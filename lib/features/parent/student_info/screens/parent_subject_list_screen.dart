@@ -120,7 +120,7 @@ class _ParentSubjectListScreenState extends State<ParentSubjectListScreen> {
       child: ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: _subjects.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (_, index) => _buildSubjectCard(_subjects[index], index),
       ),
     );

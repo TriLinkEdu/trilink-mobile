@@ -396,7 +396,7 @@ class _AttendanceAnalyticsScreenState extends State<AttendanceAnalyticsScreen> {
               ],
             ),
           );
-        }).toList(),
+        }),
       ],
     );
   }

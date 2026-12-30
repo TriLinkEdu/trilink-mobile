@@ -394,7 +394,7 @@ class _ParentResultsScreenState extends State<ParentResultsScreen> {
           gradient: LinearGradient(
             // Use a neutral, subtle gradient instead of a solid semantic color.
             colors: [
-              Theme.of(context).colorScheme.surfaceVariant.withOpacity(0.12),
+              Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.12),
               Theme.of(context).colorScheme.surface.withOpacity(0.04),
             ],
             begin: Alignment.topLeft,

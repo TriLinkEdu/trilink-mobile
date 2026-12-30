@@ -298,7 +298,7 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
                           ),
                         )
                       : DropdownButtonFormField<String>(
-                          value: _selectedTeacherId,
+                          initialValue: _selectedTeacherId,
                           decoration: InputDecoration(
                             hintText: 'Choose a teacher...',
                             hintStyle: TextStyle(
@@ -449,7 +449,7 @@ class _ParentFeedbackScreenState extends State<ParentFeedbackScreen> {
                     Switch(
                       value: _isAnonymous,
                       onChanged: (v) => setState(() => _isAnonymous = v),
-                      activeColor: AppColors.primary,
+                      activeThumbColor: AppColors.primary,
                     ),
                   ],
                 ),

@@ -9,8 +9,16 @@ class _FakeRepo implements StudentAnnouncementsRepository {
   List<AnnouncementModel>? _response;
   Object? _error;
 
-  void respondWith(List<AnnouncementModel> data) { _response = data; _error = null; }
-  void throwWith(Object e) { _error = e; _response = null; }
+  void respondWith(List<AnnouncementModel> data) {
+    _response = data;
+    _error = null;
+  }
+
+  void throwWith(Object e) {
+    _error = e;
+    _response = null;
+  }
+
   void setCache(List<AnnouncementModel>? data) => _cache = data;
 
   @override
@@ -51,8 +59,12 @@ void main() {
       final statuses = <AnnouncementsStatus>[];
       cubit.stream.listen((s) => statuses.add(s.status));
       await cubit.loadAnnouncements();
+      await pumpEventQueue();
 
-      expect(statuses, [AnnouncementsStatus.loading, AnnouncementsStatus.loaded]);
+      expect(statuses, [
+        AnnouncementsStatus.loading,
+        AnnouncementsStatus.loaded,
+      ]);
       expect(cubit.state.announcements, [_stubAnnouncement]);
     });
 
@@ -63,8 +75,12 @@ void main() {
       final statuses = <AnnouncementsStatus>[];
       cubit.stream.listen((s) => statuses.add(s.status));
       await cubit.loadAnnouncements();
+      await pumpEventQueue();
 
-      expect(statuses, [AnnouncementsStatus.loading, AnnouncementsStatus.error]);
+      expect(statuses, [
+        AnnouncementsStatus.loading,
+        AnnouncementsStatus.error,
+      ]);
       expect(cubit.state.errorMessage, isNotNull);
     });
 
@@ -77,6 +93,7 @@ void main() {
       final statuses = <AnnouncementsStatus>[];
       cubit.stream.listen((s) => statuses.add(s.status));
       await cubit.loadIfNeeded();
+      await pumpEventQueue();
 
       expect(statuses, [AnnouncementsStatus.loaded]);
       expect(cubit.state.announcements, [_stubAnnouncement]);
@@ -89,8 +106,12 @@ void main() {
       final statuses = <AnnouncementsStatus>[];
       cubit.stream.listen((s) => statuses.add(s.status));
       await cubit.loadIfNeeded();
+      await pumpEventQueue();
 
-      expect(statuses, [AnnouncementsStatus.loading, AnnouncementsStatus.loaded]);
+      expect(statuses, [
+        AnnouncementsStatus.loading,
+        AnnouncementsStatus.loaded,
+      ]);
       expect(cubit.state.announcements, [_stubAnnouncement]);
     });
   });

@@ -29,7 +29,6 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
   final _firstNameController = TextEditingController();
   final _lastNameController = TextEditingController();
   final _phoneController = TextEditingController();
-  final _gradeController = TextEditingController();
   final _subjectController = TextEditingController();
   final _departmentController = TextEditingController();
   final _experienceController = TextEditingController();
@@ -61,7 +60,6 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
     _firstNameController.dispose();
     _lastNameController.dispose();
     _phoneController.dispose();
-    _gradeController.dispose();
     _subjectController.dispose();
     _departmentController.dispose();
     _experienceController.dispose();
@@ -82,7 +80,6 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
     _firstNameController.text = user.firstName;
     _lastNameController.text = user.lastName;
     _phoneController.text = user.phone ?? '';
-    _gradeController.text = user.grade ?? '';
     _subjectController.text = user.subject ?? '';
     _departmentController.text = user.department ?? '';
     _experienceController.text = user.experience ?? '';
@@ -147,7 +144,12 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
         addIfChanged('firstName', _firstNameController.text, user.firstName);
         addIfChanged('lastName', _lastNameController.text, user.lastName);
         addIfChanged('phone', _phoneController.text, user.phone);
-        addIfChanged('grade', _gradeController.text, user.grade);
+        addIfChanged('subject', _subjectController.text, user.subject);
+        addIfChanged(
+          'department',
+          _departmentController.text,
+          user.department,
+        );
         addIfChanged('experience', _experienceController.text, user.experience);
         addIfChanged('officeRoom', _officeRoomController.text, user.officeRoom);
         addIfChanged('country', _countryController.text, user.country);
@@ -577,13 +579,25 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
         _buildSectionTitle('Professional Details', theme),
         const SizedBox(height: 16),
         _buildField(
-          _gradeController,
-          'Grade / Class (e.g. Grade 10)',
-          Icons.grade_outlined,
-          maxLength: 40,
+          _subjectController,
+          'Subject',
+          Icons.menu_book_outlined,
+          maxLength: 120,
           validator: Validators.text(
-            label: 'Grade',
-            max: 40,
+            label: 'Subject',
+            max: 120,
+            requiredField: false,
+          ),
+        ),
+        const SizedBox(height: 12),
+        _buildField(
+          _departmentController,
+          'Department',
+          Icons.apartment_outlined,
+          maxLength: 120,
+          validator: Validators.text(
+            label: 'Department',
+            max: 120,
             requiredField: false,
           ),
         ),

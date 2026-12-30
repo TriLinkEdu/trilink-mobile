@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'core/di/injection_container.dart';
 import 'core/database/app_database.dart';
 import 'core/services/connectivity_service.dart';
+import 'core/services/sync_queue_service.dart';
 import 'core/services/sqlite_sync_service.dart';
 import 'core/services/telemetry_service.dart';
 import 'core/routes/route_names.dart';
@@ -29,6 +30,7 @@ Future<void> _start() async {
   
   await initDependencies();
   await AppDatabase.instance.database; // pre-warm SQLite
+  ConnectivityService.instance.syncQueue = sl<SyncQueueService>();
   ConnectivityService.instance.init();
   ConnectivityService.instance.onConnected.listen(
     (_) => SqliteSyncService.instance.flush(),

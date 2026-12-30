@@ -9,10 +9,10 @@ import '../../../../core/di/injection_container.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/shimmer_loading.dart';
-import '../../gamification/screens/quiz_result_screen.dart';
 import '../cubit/exam_attempt_cubit.dart';
 import '../models/exam_model.dart';
 import '../repositories/student_exams_repository.dart';
+import 'exam_submitted_screen.dart';
 
 class StudentExamAttemptScreen extends StatelessWidget {
   final String? examId;
@@ -222,18 +222,14 @@ class _ExamAttemptQuestionsState extends State<_ExamAttemptQuestions> {
 
   Future<void> _submitExam() async {
     _timer?.cancel();
-    final result = await context.read<ExamAttemptCubit>().submitCurrentExam(
+    final submitted = await context.read<ExamAttemptCubit>().submitCurrentExam(
       _answers,
     );
     if (!mounted) return;
-    if (result != null) {
+    if (submitted) {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => QuizResultScreen(
-            result: result,
-            questions: widget.exam.questions,
-            resultTitle: 'Exam Results',
-          ),
+          builder: (_) => ExamSubmittedScreen(examTitle: widget.exam.title),
         ),
       );
     } else {
@@ -351,7 +347,10 @@ class _ExamAttemptQuestionsState extends State<_ExamAttemptQuestions> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     AppSpacing.gapLg,
-                    Text(current.text, style: Theme.of(context).textTheme.titleLarge),
+                    Text(
+                      current.text,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                     AppSpacing.gapLg,
                     ...List.generate(current.options.length, (index) {
                       final isSelected = selectedOption == index;
@@ -366,10 +365,14 @@ class _ExamAttemptQuestionsState extends State<_ExamAttemptQuestions> {
                               border: Border.all(
                                 color: isSelected
                                     ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(context).colorScheme.outlineVariant,
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.outlineVariant,
                               ),
                               color: isSelected
-                                  ? Theme.of(context).colorScheme.primaryContainer
+                                  ? Theme.of(context)
+                                        .colorScheme
+                                        .primaryContainer
                                         .withValues(alpha: 0.4)
                                   : null,
                             ),
@@ -380,7 +383,9 @@ class _ExamAttemptQuestionsState extends State<_ExamAttemptQuestions> {
                                     : Icons.radio_button_unchecked,
                                 color: isSelected
                                     ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(context).colorScheme.onSurfaceVariant,
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
                               ),
                               title: Text(current.options[index]),
                             ),

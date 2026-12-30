@@ -108,8 +108,9 @@ class _StudentListScreenState extends State<StudentListScreen> {
       gradeName,
       sectionName,
     ].where((s) => s.isNotEmpty).join(' ');
-    if (classPart.isNotEmpty && subjectName.isNotEmpty)
+    if (classPart.isNotEmpty && subjectName.isNotEmpty) {
       return '$classPart | $subjectName';
+    }
     if (classPart.isNotEmpty) return classPart;
     if (subjectName.isNotEmpty) return subjectName;
     return 'Unnamed Class';
@@ -445,7 +446,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         itemCount: list.length,
-        separatorBuilder: (_, __) =>
+        separatorBuilder: (_, _) =>
             Divider(color: theme.colorScheme.outlineVariant, height: 1),
         itemBuilder: (_, index) {
           final s = list[index];

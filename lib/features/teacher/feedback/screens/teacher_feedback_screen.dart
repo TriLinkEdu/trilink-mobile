@@ -392,7 +392,7 @@ class _TeacherFeedbackScreenState extends State<TeacherFeedbackScreen>
       child: ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: list.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (_, i) =>
             _FeedbackCard(item: list[i], isSent: !_isReceived),
       ),
@@ -464,7 +464,7 @@ class _TeacherFeedbackScreenState extends State<TeacherFeedbackScreen>
                 ? 'No feedback sent to school yet'
                 : _filter == 'all'
                 ? 'No feedback yet'
-                : 'No ${_filter} feedback',
+                : 'No $_filter feedback',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w600,

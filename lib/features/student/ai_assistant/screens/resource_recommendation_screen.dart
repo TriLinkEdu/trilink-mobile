@@ -30,9 +30,10 @@ class ResourceRecommendationScreen extends StatelessWidget {
       );
     }
     return BlocProvider(
-      create: (_) =>
-          AiAssistantCubit(sl<StudentAiAssistantRepository>(), sl<StorageService>())
-            ..loadAssistantData(suppressError: true),
+      create: (_) => AiAssistantCubit(
+        sl<StudentAiAssistantRepository>(),
+        sl<StorageService>(),
+      )..loadAssistantData(suppressError: true),
       child: const _ResourceRecommendationBlocView(),
     );
   }
@@ -87,6 +88,26 @@ class _ResourceListPageState extends State<_ResourceListPage> {
   Future<void> _openResource(ResourceRecommendationModel resource) async {
     final urlValue = resource.url;
     if (urlValue.isEmpty) {
+      final description = resource.description;
+      if (description != null && description.isNotEmpty) {
+        await showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          builder: (context) => SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Text('${resource.title}\n\n$description'),
+              ),
+            ),
+          ),
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('No link is available for this resource yet.'),

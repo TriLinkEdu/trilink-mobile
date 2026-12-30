@@ -95,7 +95,7 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
       ApiConstants.assignmentSubmit(id),
       data: {
         if (trimmed.isNotEmpty) 'textContent': trimmed,
-        if (fileId != null) 'fileId': fileId,
+        'fileId': ?fileId,
       },
     );
 

@@ -98,25 +98,13 @@ class RealStudentGradesRepository implements StudentGradesRepository {
 
   Future<List<GradeModel>> _fetchFreshAllGrades() async {
     // Throws on failure — callers (cubit) handle the error state.
-    final data = await _api.get('/reports/my-grades');
-    final subjects = data['subjects'];
-    if (subjects is! List) return const [];
-
-    final grades = <GradeModel>[];
-    for (final subject in subjects.whereType<Map<String, dynamic>>()) {
-      final subjectId = (subject['subjectId'] ?? '').toString();
-      final subjectName = (subject['subjectName'] ?? 'Subject').toString();
-      final exams = subject['exams'];
-      if (exams is! List) continue;
-
-      for (final exam in exams.whereType<Map<String, dynamic>>()) {
-        grades.add(_toGrade(
-          subjectId: subjectId,
-          subjectName: subjectName,
-          raw: exam,
-        ));
-      }
-    }
+    final userId = await _currentUserId();
+    final rows = await _api.getList('/grade-entries/student/$userId');
+    final grades = rows
+        .whereType<Map<String, dynamic>>()
+        .where((row) => row['releasedAt'] != null && row['score'] != null)
+        .map(_toGrade)
+        .toList();
 
     // Most recent first — this also makes fetchAvailableTerms() return most
     // recent term at index 0 without extra sorting.
@@ -124,22 +112,18 @@ class RealStudentGradesRepository implements StudentGradesRepository {
     return grades;
   }
 
-  GradeModel _toGrade({
-    required String subjectId,
-    required String subjectName,
-    required Map<String, dynamic> raw,
-  }) {
-    final releasedAt = (raw['releasedAt'] ?? '').toString();
-    final score = _readDouble(raw['score']);
-    final maxScore = _readDouble(raw['maxPoints'], fallback: 100);
-    final date = DateTime.tryParse(releasedAt) ?? DateTime.now();
+  GradeModel _toGrade(Map<String, dynamic> raw) {
+    final maxScore = _readDouble(raw['maxScore'], fallback: 100);
+    final date =
+        DateTime.tryParse((raw['releasedAt'] ?? '').toString()) ??
+        DateTime.now();
 
     return GradeModel(
-      id: (raw['attemptId'] ?? raw['examId'] ?? '').toString(),
-      subjectId: subjectId,
-      subjectName: subjectName,
+      id: (raw['id'] ?? '').toString(),
+      subjectId: (raw['classOfferingId'] ?? '').toString(),
+      subjectName: (raw['subjectName'] ?? 'Subject').toString(),
       assessmentName: (raw['title'] ?? 'Assessment').toString(),
-      score: score,
+      score: _readDouble(raw['score']),
       maxScore: maxScore <= 0 ? 100 : maxScore,
       date: date,
       term: _termFromDate(date),
@@ -170,7 +154,7 @@ class RealStudentGradesRepository implements StudentGradesRepository {
   }
 
   String _cacheKey(String userId) =>
-      userId.isEmpty ? 'student_grades_v1' : 'student_grades_v1_$userId';
+      userId.isEmpty ? 'student_grades_v2' : 'student_grades_v2_$userId';
 
   @override
   List<GradeModel>? getCached() => _allGradesCache;

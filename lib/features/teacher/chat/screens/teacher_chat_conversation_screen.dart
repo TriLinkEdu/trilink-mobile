@@ -539,8 +539,8 @@ class _TeacherChatConversationScreenState
     try {
       final body = <String, dynamic>{
         if (text.isNotEmpty) 'text': text,
-        if (mediaFileId != null) 'mediaFileId': mediaFileId,
-        if (replyToId != null) 'replyToId': replyToId,
+        'mediaFileId': ?mediaFileId,
+        'replyToId': ?replyToId,
       };
       final result = await ApiService().sendMessage(
         widget.conversationId,
@@ -576,8 +576,8 @@ class _TeacherChatConversationScreenState
           method: 'POST',
           body: {
             'text': text,
-            if (mediaFileId != null) 'mediaFileId': mediaFileId,
-            if (replyToId != null) 'replyToId': replyToId,
+            'mediaFileId': ?mediaFileId,
+            'replyToId': ?replyToId,
           },
           feature: 'chat',
         );
@@ -698,7 +698,7 @@ class _TeacherChatConversationScreenState
         '${ApiConstants.baseUrl}${ApiConstants.chatUpload}',
         data: formData,
         options: Options(headers: {'Authorization': 'Bearer $token'}),
-        onSendProgress: (_, __) {},
+        onSendProgress: (_, _) {},
       );
 
       final mediaFileId = response.data['fileId'] ?? response.data['id'] ?? '';
@@ -718,7 +718,7 @@ class _TeacherChatConversationScreenState
           body: {
             'conversationId': widget.conversationId,
             'filePath': localPath,
-            if (replyToId != null) 'replyToId': replyToId,
+            'replyToId': ?replyToId,
           },
           feature: 'chat',
         );
@@ -1121,7 +1121,7 @@ class _TeacherChatConversationScreenState
           height: height,
           fit: BoxFit.cover,
           headers: {'Authorization': 'Bearer $token'},
-          errorBuilder: (_, __, ___) => Container(
+          errorBuilder: (_, _, _) => Container(
             width: width,
             height: height,
             color: Theme.of(context).colorScheme.surfaceContainerLow,
@@ -2002,7 +2002,7 @@ class _AnimatedDotsState extends State<_AnimatedDots>
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _ctrl,
-      builder: (_, __) {
+      builder: (_, _) {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: List.generate(3, (i) {

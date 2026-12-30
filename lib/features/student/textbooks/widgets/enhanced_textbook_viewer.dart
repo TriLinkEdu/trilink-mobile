@@ -70,7 +70,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
       
       // Wait for document to load to get total pages
       final document = await _pdfController!.document;
-      if (document != null && mounted) {
+      if (mounted) {
         setState(() {
           _readingState = _readingState.copyWith(
             totalPages: document.pagesCount,
@@ -161,14 +161,12 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
     if (_pdfController == null) return;
     
     final document = await _pdfController!.document;
-    if (document != null) {
-      TextbookReadingService.pageCache.preCacheAdjacent(
-        widget.textbookId,
-        _readingState.currentPage,
-        document,
-      );
+    TextbookReadingService.pageCache.preCacheAdjacent(
+      widget.textbookId,
+      _readingState.currentPage,
+      document,
+    );
     }
-  }
 
   void _toggleOverlay() {
     setState(() {
@@ -567,7 +565,7 @@ class _EnhancedTextbookViewerState extends State<EnhancedTextbookViewer>
         targetHeight = maxDim / standardAspectRatio;
         
         print('⚠️ Fixing problematic page: ${page.width}x${page.height} (ratio: ${aspectRatio.toStringAsFixed(2)})');
-        print('   Using fixed dimensions: ${targetWidth}x${targetHeight}');
+        print('   Using fixed dimensions: ${targetWidth}x$targetHeight');
       } else {
         // Normal page - use scaled dimensions
         const maxDim = 2000.0;

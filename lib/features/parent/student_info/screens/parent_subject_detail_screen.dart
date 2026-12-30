@@ -447,7 +447,7 @@ class _ParentSubjectDetailScreenState extends State<ParentSubjectDetailScreen>
                 'No attendance records',
                 _attendanceStatusFilter == 'all'
                     ? 'Attendance records will appear here'
-                    : 'No ${_attendanceStatusFilter} records found',
+                    : 'No $_attendanceStatusFilter records found',
               )
             else
               ...sessions.map((session) => _buildAttendanceCard(session)),

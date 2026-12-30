@@ -122,7 +122,7 @@ class _ParentTeachersScreenState extends State<ParentTeachersScreen> {
       child: ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: _teachers.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (_, index) => _buildTeacherCard(_teachers[index], index),
       ),
     );

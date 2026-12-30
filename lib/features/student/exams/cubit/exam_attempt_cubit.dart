@@ -63,9 +63,11 @@ class ExamAttemptCubit extends Cubit<ExamAttemptState> {
     }
   }
 
-  Future<ExamResultModel?> submitCurrentExam(Map<String, int> answers) async {
+  /// Returns true once the server has accepted the answers. Scores stay
+  /// hidden until the teacher releases them, so none is computed here.
+  Future<bool> submitCurrentExam(Map<String, int> answers) async {
     final exam = state.exam;
-    if (exam == null) return null;
+    if (exam == null) return false;
 
     emit(
       state.copyWith(
@@ -80,25 +82,9 @@ class ExamAttemptCubit extends Cubit<ExamAttemptState> {
         throw StateError('Exam attempt is not initialized.');
       }
 
-      final attempt = await _repository.submitAttempt(attemptId, answers);
-      final score = attempt.score ?? 0;
-      final totalQuestions = exam.questions.length;
-      final scorePercent = score.clamp(0, 100).toDouble();
-      final correct = ((scorePercent / 100) * totalQuestions).round();
-      final xp = (scorePercent * 0.5).round();
-
-      final result = ExamResultModel(
-        examId: exam.id,
-        examTitle: exam.title,
-        totalQuestions: totalQuestions,
-        correctAnswers: correct,
-        score: scorePercent,
-        xpEarned: xp,
-        answerMap: answers,
-      );
-
+      await _repository.submitAttempt(attemptId, answers);
       emit(state.copyWith(submissionStatus: ExamSubmissionStatus.success));
-      return result;
+      return true;
     } catch (e) {
       emit(
         state.copyWith(
@@ -106,7 +92,7 @@ class ExamAttemptCubit extends Cubit<ExamAttemptState> {
           submissionErrorMessage: 'Failed to submit exam.',
         ),
       );
-      return null;
+      return false;
     }
   }
 

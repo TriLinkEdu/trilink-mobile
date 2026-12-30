@@ -29,9 +29,10 @@ class EvaluateMeScreen extends StatelessWidget {
       );
     }
     return BlocProvider(
-      create: (_) =>
-          AiAssistantCubit(sl<StudentAiAssistantRepository>(), sl<StorageService>())
-            ..loadAssistantData(suppressError: true),
+      create: (_) => AiAssistantCubit(
+        sl<StudentAiAssistantRepository>(),
+        sl<StorageService>(),
+      )..loadAssistantData(suppressError: true),
       child: const _EvaluateMeBlocView(),
     );
   }

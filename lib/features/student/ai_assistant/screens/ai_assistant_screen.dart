@@ -31,9 +31,10 @@ class AiAssistantScreen extends StatelessWidget {
     return MultiBlocProvider(
       providers: [
         BlocProvider(
-          create: (_) =>
-              AiAssistantCubit(sl<StudentAiAssistantRepository>(), sl<StorageService>())
-                ..loadAssistantData(),
+          create: (_) => AiAssistantCubit(
+            sl<StudentAiAssistantRepository>(),
+            sl<StorageService>(),
+          )..loadAssistantData(),
         ),
         BlocProvider(
           create: (_) => AiChatCubit(sl<StudentAiAssistantRepository>()),
@@ -233,16 +234,19 @@ class _AiAssistantViewState extends State<_AiAssistantView> {
           ),
         ),
       ),
-      floatingActionButton: _selectedTab == 0 ? null : FloatingActionButton.small(
-        tooltip: 'Refresh AI suggestions',
-        onPressed: () => context.read<AiAssistantCubit>().loadAssistantData(),
-        backgroundColor: theme.colorScheme.primary,
-        child: Icon(
-          Icons.auto_awesome,
-          color: theme.colorScheme.onPrimary,
-          size: 20,
-        ),
-      ),
+      floatingActionButton: _selectedTab == 0
+          ? null
+          : FloatingActionButton.small(
+              tooltip: 'Refresh AI suggestions',
+              onPressed: () =>
+                  context.read<AiAssistantCubit>().loadAssistantData(),
+              backgroundColor: theme.colorScheme.primary,
+              child: Icon(
+                Icons.auto_awesome,
+                color: theme.colorScheme.onPrimary,
+                size: 20,
+              ),
+            ),
     );
   }
 }
@@ -636,9 +640,10 @@ class _ResourcesTab extends StatelessWidget {
                       ),
                       AppSpacing.gapXs,
                       Text(
-                        [resource.type, resource.level]
-                            .where((s) => s.isNotEmpty)
-                            .join(' • '),
+                        [
+                          resource.type,
+                          resource.level,
+                        ].where((s) => s.isNotEmpty).join(' • '),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -650,8 +655,9 @@ class _ResourcesTab extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant
-                                .withAlpha(180),
+                            color: theme.colorScheme.onSurfaceVariant.withAlpha(
+                              180,
+                            ),
                           ),
                         ),
                       ],

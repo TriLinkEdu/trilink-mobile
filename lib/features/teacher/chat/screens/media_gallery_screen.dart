@@ -164,7 +164,7 @@ class _MediaGalleryScreenState extends State<MediaGalleryScreen>
                   ? Image.network(
                       url,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
+                      errorBuilder: (_, _, _) => Container(
                         color: Theme.of(
                           context,
                         ).colorScheme.surfaceContainerLow,
@@ -218,7 +218,7 @@ class _MediaGalleryScreenState extends State<MediaGalleryScreen>
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: _files.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final item = _files[index];
         final name = item['mediaName'] as String? ?? 'File';
@@ -303,7 +303,7 @@ class _MediaGalleryScreenState extends State<MediaGalleryScreen>
                 child: Image.network(
                   url,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const Icon(
+                  errorBuilder: (_, _, _) => const Icon(
                     Icons.broken_image_outlined,
                     color: Colors.white,
                     size: 64,

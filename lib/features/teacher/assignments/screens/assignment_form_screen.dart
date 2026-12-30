@@ -118,7 +118,7 @@ class _AssignmentFormScreenState extends State<AssignmentFormScreen> {
               : _descCtrl.text.trim(),
           'submissionType': _submissionType,
           'deadline': _deadline!.toUtc().toIso8601String(),
-          if (maxScore != null) 'maxScore': maxScore,
+          'maxScore': ?maxScore,
           if (_termId != null) 'termId': _termId,
         });
       } else {
@@ -157,7 +157,7 @@ class _AssignmentFormScreenState extends State<AssignmentFormScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             DropdownButtonFormField<String>(
-              value: _classOfferingId,
+              initialValue: _classOfferingId,
               decoration: const InputDecoration(
                 labelText: 'Class',
                 border: OutlineInputBorder(),
@@ -201,7 +201,7 @@ class _AssignmentFormScreenState extends State<AssignmentFormScreen> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              value: _submissionType,
+              initialValue: _submissionType,
               decoration: const InputDecoration(
                 labelText: 'Submission type',
                 border: OutlineInputBorder(),
@@ -247,7 +247,7 @@ class _AssignmentFormScreenState extends State<AssignmentFormScreen> {
             const SizedBox(height: 12),
             if (widget.terms.isNotEmpty)
               DropdownButtonFormField<String?>(
-                value: _termId,
+                initialValue: _termId,
                 decoration: const InputDecoration(
                   labelText: 'Term (optional)',
                   border: OutlineInputBorder(),

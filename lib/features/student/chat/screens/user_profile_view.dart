@@ -133,7 +133,7 @@ class _UserProfileViewState extends State<UserProfileView> {
       return CircleAvatar(
         radius: 60,
         backgroundImage: NetworkImage(imageUrl),
-        onBackgroundImageError: (_, __) {},
+        onBackgroundImageError: (_, _) {},
       );
     }
 

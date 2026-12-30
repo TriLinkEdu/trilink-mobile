@@ -140,7 +140,7 @@ class _ParentReportCardScreenState extends State<ParentReportCardScreen> {
                   ),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButtonFormField<String>(
-                      value: _termId,
+                      initialValue: _termId,
                       decoration: InputDecoration(
                         labelText: 'Select Term',
                         border: InputBorder.none,
@@ -220,7 +220,7 @@ class _ParentReportCardScreenState extends State<ParentReportCardScreen> {
                           _buildOverallCard(theme, attendance),
                           const SizedBox(height: 16),
                           if (subjects.isNotEmpty)
-                            ...subjects.map(_subjectCard).toList(),
+                            ...subjects.map(_subjectCard),
                           if (subjects.isEmpty)
                             Center(
                               child: Padding(
@@ -258,9 +258,9 @@ class _ParentReportCardScreenState extends State<ParentReportCardScreen> {
 
     Color scoreColor = theme.colorScheme.onSurface;
     if (pct != null) {
-      if (pct >= 80)
+      if (pct >= 80) {
         scoreColor = AppColors.success;
-      else if (pct >= 60)
+      } else if (pct >= 60)
         scoreColor = AppColors.warning;
       else
         scoreColor = AppColors.error;
@@ -441,9 +441,9 @@ class _ParentReportCardScreenState extends State<ParentReportCardScreen> {
 
     Color scoreColor = theme.colorScheme.onSurface;
     if (avgPct != null) {
-      if (avgPct >= 80)
+      if (avgPct >= 80) {
         scoreColor = AppColors.success;
-      else if (avgPct >= 60)
+      } else if (avgPct >= 60)
         scoreColor = AppColors.warning;
       else
         scoreColor = AppColors.error;

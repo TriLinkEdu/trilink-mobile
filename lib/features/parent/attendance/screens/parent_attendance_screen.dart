@@ -444,12 +444,14 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
         const SizedBox(width: 8),
-        Text(
-          DateFormat('EEEE, MMMM d, yyyy').format(_selectedDate),
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: Theme.of(context).colorScheme.onSurface,
+        Expanded(
+          child: Text(
+            DateFormat('EEEE, MMMM d, yyyy').format(_selectedDate),
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
           ),
         ),
       ],

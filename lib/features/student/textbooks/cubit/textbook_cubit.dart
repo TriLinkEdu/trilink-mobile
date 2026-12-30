@@ -71,7 +71,9 @@ class TextbookCubit extends Cubit<TextbookState> {
     if (cached != null) {
       if (state.status != TextbookStatus.success) {
         final subjects = <String>{};
-        for (final t in cached) subjects.add(t.subject);
+        for (final t in cached) {
+          subjects.add(t.subject);
+        }
         emit(state.copyWith(
           status: TextbookStatus.success,
           textbooks: cached,
@@ -91,7 +93,9 @@ class TextbookCubit extends Cubit<TextbookState> {
           subject: subject, grade: grade);
       if (!isClosed) {
         final subjects = <String>{};
-        for (final t in textbooks) subjects.add(t.subject);
+        for (final t in textbooks) {
+          subjects.add(t.subject);
+        }
         emit(state.copyWith(
           status: TextbookStatus.success,
           textbooks: textbooks,

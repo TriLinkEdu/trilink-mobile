@@ -9,8 +9,16 @@ class _FakeRepo implements StudentAssignmentsRepository {
   List<AssignmentModel>? _response;
   Object? _error;
 
-  void respondWith(List<AssignmentModel> data) { _response = data; _error = null; }
-  void throwWith(Object e) { _error = e; _response = null; }
+  void respondWith(List<AssignmentModel> data) {
+    _response = data;
+    _error = null;
+  }
+
+  void throwWith(Object e) {
+    _error = e;
+    _response = null;
+  }
+
   void setCache(List<AssignmentModel>? data) => _cache = data;
 
   @override
@@ -27,8 +35,11 @@ class _FakeRepo implements StudentAssignmentsRepository {
   Future<void> submitAssignment(String id, String content) async {}
 
   @override
-  Future<void> submitAssignmentWithFile(String id, String content,
-      {String? filePath}) async {}
+  Future<void> submitAssignmentWithFile(
+    String id,
+    String content, {
+    String? filePath,
+  }) async {}
 
   @override
   Future<List<AssignmentModel>> refresh() => fetchAssignments();
@@ -66,6 +77,7 @@ void main() {
       final statuses = <AssignmentsStatus>[];
       cubit.stream.listen((s) => statuses.add(s.status));
       await cubit.loadAssignments();
+      await pumpEventQueue();
 
       expect(statuses, [AssignmentsStatus.loading, AssignmentsStatus.loaded]);
       expect(cubit.state.assignments, [_stubAssignment]);
@@ -78,25 +90,28 @@ void main() {
       final statuses = <AssignmentsStatus>[];
       cubit.stream.listen((s) => statuses.add(s.status));
       await cubit.loadAssignments();
+      await pumpEventQueue();
 
       expect(statuses, [AssignmentsStatus.loading, AssignmentsStatus.error]);
       expect(cubit.state.errorMessage, isNotNull);
     });
 
     test('filtered getter returns only matching status', () async {
-      final repo = _FakeRepo()..respondWith([
-        _stubAssignment,
-        AssignmentModel(
-          id: 'a2',
-          title: 'Science Lab',
-          subject: 'Science',
-          description: 'Lab report',
-          dueDate: DateTime(2025, 6, 5),
-          status: AssignmentStatus.submitted,
-        ),
-      ]);
+      final repo = _FakeRepo()
+        ..respondWith([
+          _stubAssignment,
+          AssignmentModel(
+            id: 'a2',
+            title: 'Science Lab',
+            subject: 'Science',
+            description: 'Lab report',
+            dueDate: DateTime(2025, 6, 5),
+            status: AssignmentStatus.submitted,
+          ),
+        ]);
       final cubit = AssignmentsCubit(repo);
       await cubit.loadAssignments();
+      await pumpEventQueue();
       cubit.filterByStatus(AssignmentStatus.pending);
 
       expect(cubit.state.filtered.length, 1);
@@ -107,6 +122,7 @@ void main() {
       final repo = _FakeRepo()..respondWith([_stubAssignment]);
       final cubit = AssignmentsCubit(repo);
       await cubit.loadAssignments();
+      await pumpEventQueue();
       cubit.filterByStatus(AssignmentStatus.pending);
       cubit.filterByStatus(null);
 
@@ -123,6 +139,7 @@ void main() {
       final statuses = <AssignmentsStatus>[];
       cubit.stream.listen((s) => statuses.add(s.status));
       await cubit.loadIfNeeded();
+      await pumpEventQueue();
 
       expect(statuses, [AssignmentsStatus.loaded]);
       expect(cubit.state.assignments, [_stubAssignment]);

@@ -73,7 +73,7 @@ class SocketService {
   }
 
   Future<void> connect([String? token]) async {
-    final resolvedToken = token ?? _token ?? await _loadCurrentToken();
+    final resolvedToken = token ?? await _loadCurrentToken() ?? _token;
     if (resolvedToken == null || resolvedToken.isEmpty) return;
 
     _token = resolvedToken;

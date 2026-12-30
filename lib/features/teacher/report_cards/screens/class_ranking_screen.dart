@@ -99,7 +99,7 @@ class _ClassRankingScreenState extends State<ClassRankingScreen> {
             Padding(
               padding: const EdgeInsets.all(12),
               child: DropdownButtonFormField<String>(
-                value: _termId,
+                initialValue: _termId,
                 decoration: const InputDecoration(
                   labelText: 'Term',
                   border: OutlineInputBorder(),
@@ -132,7 +132,7 @@ class _ClassRankingScreenState extends State<ClassRankingScreen> {
                 : ListView.separated(
                     padding: const EdgeInsets.all(12),
                     itemCount: students.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 4),
+                    separatorBuilder: (_, _) => const SizedBox(height: 4),
                     itemBuilder: (_, i) {
                       final s = students[i];
                       return Card(

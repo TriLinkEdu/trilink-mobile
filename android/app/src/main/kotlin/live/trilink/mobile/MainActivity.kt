@@ -1,4 +1,4 @@
-package com.example.trilink_mobile
+package live.trilink.mobile
 
 import io.flutter.embedding.android.FlutterActivity
 

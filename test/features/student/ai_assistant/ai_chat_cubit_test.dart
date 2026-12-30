@@ -173,25 +173,27 @@ void main() {
   // ── retryLast ─────────────────────────────────────────────────────────────
 
   group('AiChatCubit — retryLast', () {
-    test('removes error bubble + user msg then re-sends with new reply',
-        () async {
-      final repo = _FakeRepo()..replyWith(_aiReply);
-      final cubit = AiChatCubit(repo);
+    test(
+      'removes error bubble + user msg then re-sends with new reply',
+      () async {
+        final repo = _FakeRepo()..replyWith(_aiReply);
+        final cubit = AiChatCubit(repo);
 
-      // Seed manually: user msg + error bubble
-      await cubit.sendMessage(_userMsg.text);               // get an error first
-      // Now swap repo to throw, send again to produce error state
-      repo.throwOnSend(Exception('fail'));
-      await cubit.sendMessage('second question');
-      expect(cubit.state.messages.last.isError, isTrue);
+        // Seed manually: user msg + error bubble
+        await cubit.sendMessage(_userMsg.text); // get an error first
+        // Now swap repo to throw, send again to produce error state
+        repo.throwOnSend(Exception('fail'));
+        await cubit.sendMessage('second question');
+        expect(cubit.state.messages.last.isError, isTrue);
 
-      // Restore success and retry
-      repo.replyWith(_aiReply);
-      await cubit.retryLast();
+        // Restore success and retry
+        repo.replyWith(_aiReply);
+        await cubit.retryLast();
 
-      expect(cubit.state.messages.last.isError, isFalse);
-      expect(cubit.state.messages.last.text, _aiReply.text);
-    });
+        expect(cubit.state.messages.last.isError, isFalse);
+        expect(cubit.state.messages.last.text, _aiReply.text);
+      },
+    );
 
     test('is a no-op when last message is not an error', () async {
       final repo = _FakeRepo()..replyWith(_aiReply);
@@ -252,8 +254,13 @@ void main() {
       final reply = cubit.state.messages.last.text.toLowerCase();
       expect(
         reply,
-        anyOf(contains('grade'), contains('score'), contains('spaced'),
-            contains('review'), contains('performance')),
+        anyOf(
+          contains('grade'),
+          contains('score'),
+          contains('spaced'),
+          contains('review'),
+          contains('performance'),
+        ),
       );
     });
 
@@ -262,8 +269,13 @@ void main() {
       final reply = cubit.state.messages.last.text.toLowerCase();
       expect(
         reply,
-        anyOf(contains('exam'), contains('practice'), contains('recall'),
-            contains('prep'), contains('study')),
+        anyOf(
+          contains('exam'),
+          contains('practice'),
+          contains('recall'),
+          contains('prep'),
+          contains('study'),
+        ),
       );
     });
   });

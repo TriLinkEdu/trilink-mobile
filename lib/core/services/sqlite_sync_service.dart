@@ -80,13 +80,15 @@ class SqliteSyncService {
             }
 
             await AppDatabase.instance.deleteMutation(id);
-            if (kDebugMode)
+            if (kDebugMode) {
               debugPrint('SqliteSyncService: synced attendance session');
+            }
           } else if (path == '/feedback/submit') {
             await dio.post(ApiConstants.feedback, data: body);
             await AppDatabase.instance.deleteMutation(id);
-            if (kDebugMode)
+            if (kDebugMode) {
               debugPrint('SqliteSyncService: synced legacy feedback payload');
+            }
           } else if (path == '/calendar/create') {
             final title = body?['title']?.toString() ?? '';
             final date = body?['date']?.toString() ?? '';
@@ -113,8 +115,9 @@ class SqliteSyncService {
               },
             );
             await AppDatabase.instance.deleteMutation(id);
-            if (kDebugMode)
+            if (kDebugMode) {
               debugPrint('SqliteSyncService: synced legacy calendar create');
+            }
           } else if (path.startsWith('/calendar/')) {
             final eventId = path
                 .split('/')
@@ -132,8 +135,9 @@ class SqliteSyncService {
               await dio.patch(ApiConstants.calendarEvent(eventId), data: body);
             }
             await AppDatabase.instance.deleteMutation(id);
-            if (kDebugMode)
+            if (kDebugMode) {
               debugPrint('SqliteSyncService: synced legacy calendar mutation');
+            }
           } else if (path == '/_offline/calendar-event') {
             final action = body?['action']?.toString() ?? '';
             final eventId = body?['eventId']?.toString() ?? '';
@@ -192,8 +196,9 @@ class SqliteSyncService {
             }
 
             await AppDatabase.instance.deleteMutation(id);
-            if (kDebugMode)
+            if (kDebugMode) {
               debugPrint('SqliteSyncService: synced calendar event ($action)');
+            }
           } else if (path == '/_offline/chat-media-message') {
             final conversationId = body?['conversationId']?.toString() ?? '';
             final filePath = body?['filePath']?.toString() ?? '';

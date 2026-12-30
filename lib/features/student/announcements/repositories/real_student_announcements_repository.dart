@@ -29,7 +29,7 @@ class RealStudentAnnouncementsRepository
     final userId = await _currentUserId();
     _restoreCache(userId);
     if (_cache != null && _fetchedAt != null) {
-      final _age = DateTime.now().difference(_fetchedAt!);
+      final age = DateTime.now().difference(_fetchedAt!);
       // Return in-memory cache if available (no TTL check)
     }
 
@@ -64,8 +64,8 @@ class RealStudentAnnouncementsRepository
             id: (raw['id'] ?? '').toString(),
             title: (raw['title'] ?? 'Announcement').toString(),
             body: (raw['body'] ?? '').toString(),
-            authorName: 'TriLink',
-            authorRole: 'Admin',
+            authorName: (raw['authorName'] ?? 'School').toString(),
+            authorRole: (raw['authorRole'] ?? 'Staff').toString(),
             createdAt:
                 DateTime.tryParse((raw['createdAt'] ?? '').toString()) ??
                 DateTime.now(),

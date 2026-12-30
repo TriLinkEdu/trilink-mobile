@@ -407,7 +407,7 @@ class _TeacherAnnouncementsScreenState extends State<TeacherAnnouncementsScreen>
                   child: ListView.separated(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
                     itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, i) => _AnnCard(
                       ann: filtered[i],
                       isOwn: true,
@@ -438,7 +438,7 @@ class _TeacherAnnouncementsScreenState extends State<TeacherAnnouncementsScreen>
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               itemCount: filtered.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, i) => _AnnCard(
                 ann: filtered[i],
                 isOwn: false,

@@ -75,8 +75,9 @@ class _TeacherCalendarScreenState extends State<TeacherCalendarScreen> {
           _loading = false;
         });
         final cachedAt = await AppDatabase.instance.calendarCachedAt();
-        if (cachedAt != null && DateTime.now().difference(cachedAt).inHours < 6)
+        if (cachedAt != null && DateTime.now().difference(cachedAt).inHours < 6) {
           return;
+        }
       }
     } catch (_) {}
 

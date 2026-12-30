@@ -121,7 +121,12 @@ class ApiClient {
     // IMPORTANT: Exclude real-time endpoints (AI chat, auth) that require
     // a live server response — they must NOT be silently resolved as success.
     final isRealTimeEndpoint = _isRealTimeOnlyPath(err.requestOptions.path);
-    if (_isNetworkError(err) && _isMutation(err.requestOptions.method) && !isRealTimeEndpoint) {
+    final isReplay =
+        err.requestOptions.extra[SyncQueueService.replayFlag] == true;
+    if (!isReplay &&
+        _isNetworkError(err) &&
+        _isMutation(err.requestOptions.method) &&
+        !isRealTimeEndpoint) {
       await _syncQueue?.enqueue(
         path: err.requestOptions.path,
         method: err.requestOptions.method,

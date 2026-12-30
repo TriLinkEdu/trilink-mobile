@@ -112,7 +112,7 @@ class RealStudentDashboardRepository implements StudentDashboardRepository {
     return DashboardAnnouncementSnippet(
       id: (raw['id'] ?? '').toString(),
       title: (raw['title'] ?? 'Notification').toString(),
-      authorName: 'TriLink',
+      authorName: (raw['authorName'] ?? 'School').toString(),
       snippet: (raw['body'] ?? '').toString(),
       createdAt: createdAt,
     );

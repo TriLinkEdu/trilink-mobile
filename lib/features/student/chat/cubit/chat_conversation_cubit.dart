@@ -58,8 +58,12 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
       final networkMessages = await _repository.fetchMessages(conversationId, offset: 0, limit: 50);
       if (!isClosed) {
         final mergedMap = <String, ChatMessageModel>{};
-        for (final msg in state.messages) mergedMap[msg.id] = msg;
-        for (final msg in networkMessages) mergedMap[msg.id] = msg;
+        for (final msg in state.messages) {
+          mergedMap[msg.id] = msg;
+        }
+        for (final msg in networkMessages) {
+          mergedMap[msg.id] = msg;
+        }
         final merged = mergedMap.values.toList()
           ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
         emit(ChatConversationState(
@@ -249,8 +253,12 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
       final networkMessages = await _repository.fetchMessages(conversationId, offset: 0, limit: 50);
       if (!isClosed) {
         final mergedMap = <String, ChatMessageModel>{};
-        for (final msg in state.messages) mergedMap[msg.id] = msg;
-        for (final msg in networkMessages) mergedMap[msg.id] = msg;
+        for (final msg in state.messages) {
+          mergedMap[msg.id] = msg;
+        }
+        for (final msg in networkMessages) {
+          mergedMap[msg.id] = msg;
+        }
         final merged = mergedMap.values.toList()
           ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
         emit(ChatConversationState(

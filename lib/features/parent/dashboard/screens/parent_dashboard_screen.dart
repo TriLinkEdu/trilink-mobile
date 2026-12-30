@@ -1095,7 +1095,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
     if (exams.isEmpty && assignments.isEmpty) return const SizedBox.shrink();
 
-    String _formatDeadline(String? iso) {
+    String formatDeadline(String? iso) {
       if (iso == null) return '';
       try {
         final d = DateTime.parse(iso).toLocal();
@@ -1130,7 +1130,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             iconColor: isAvailable ? AppColors.error : AppColors.primary,
             title: exam['title'] as String? ?? 'Exam',
             subtitle: isAvailable ? 'Available now' : 'Exam',
-            deadline: _formatDeadline(exam['opensAt'] as String?),
+            deadline: formatDeadline(exam['opensAt'] as String?),
             tag: isAvailable ? 'OPEN' : 'UPCOMING',
             tagColor: isAvailable ? AppColors.error : AppColors.primary,
           );
@@ -1142,7 +1142,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             iconColor: Colors.orange,
             title: asgn['title'] as String? ?? 'Assignment',
             subtitle: 'Assignment',
-            deadline: _formatDeadline(asgn['deadline'] as String?),
+            deadline: formatDeadline(asgn['deadline'] as String?),
             tag: status.toUpperCase(),
             tagColor: status == 'pending' ? Colors.orange : Colors.green,
           );

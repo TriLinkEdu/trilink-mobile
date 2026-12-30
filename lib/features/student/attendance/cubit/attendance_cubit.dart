@@ -45,7 +45,7 @@ class AttendanceCubit extends Cubit<AttendanceState> {
     }
   }
 
-  Future<void> _silentRefresh([String? studentId]) async {
+  Future<void> _silentRefresh() async {
     try {
       final records = await _repository.fetchAttendanceRecords();
       if (!isClosed) {

@@ -210,10 +210,10 @@ class _ThumbnailItemState extends State<_ThumbnailItem> {
         backgroundColor: '#FFFFFF',
       );
       
-      if (mounted && pageImage != null && pageImage.bytes != null) {
+      if (mounted && pageImage != null) {
         setState(() {
           _thumbnail = Image.memory(
-            pageImage.bytes!,
+            pageImage.bytes,
             fit: BoxFit.cover,
             errorBuilder: (context, error, stackTrace) {
               return const Center(
@@ -273,7 +273,7 @@ class _ThumbnailItemState extends State<_ThumbnailItem> {
               child: Container(
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceVariant.withOpacity(0.3),
+                  color: theme.colorScheme.surfaceContainerHighest.withOpacity(0.3),
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(7),
                   ),
