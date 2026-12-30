@@ -11,7 +11,6 @@ class RealStudentFeedbackRepository implements StudentFeedbackRepository {
   final LocalCacheService _cacheService;
 
   static List<FeedbackModel> _localHistory = const [];
-  static DateTime? _historyFetchedAt;
   // No TTL - rely on persistent cache + network fetch
 
   RealStudentFeedbackRepository({
@@ -26,11 +25,6 @@ class RealStudentFeedbackRepository implements StudentFeedbackRepository {
   Future<List<FeedbackModel>> fetchFeedbackHistory() async {
     final userId = await _currentUserId();
     _restoreCache(userId);
-    final fetchedAt = _historyFetchedAt;
-    if (fetchedAt != null) { // No TTL - always consider cached data valid
-      return _localHistory;
-    }
-
     try {
       final rows = await _api.getList(ApiConstants.feedbackMe);
       final remote = rows
@@ -43,7 +37,6 @@ class RealStudentFeedbackRepository implements StudentFeedbackRepository {
       // Keep local in-memory history fallback.
     }
 
-    _historyFetchedAt = DateTime.now();
     return _localHistory;
   }
 
@@ -78,7 +71,6 @@ class RealStudentFeedbackRepository implements StudentFeedbackRepository {
     );
 
     _localHistory = [..._localHistory, model];
-    _historyFetchedAt = DateTime.now();
     await _persistCache(await _currentUserId());
     return model;
   }
@@ -89,7 +81,6 @@ class RealStudentFeedbackRepository implements StudentFeedbackRepository {
   @override
   void clearCache() {
     _localHistory = const [];
-    _historyFetchedAt = null;
   }
 
   FeedbackModel _mapRemote(Map<String, dynamic> raw) {
@@ -177,7 +168,6 @@ class RealStudentFeedbackRepository implements StudentFeedbackRepository {
         .whereType<Map<String, dynamic>>()
         .map(FeedbackModel.fromJson)
         .toList();
-    _historyFetchedAt = entry.savedAt;
   }
 
   Future<void> _persistCache(String userId) async {

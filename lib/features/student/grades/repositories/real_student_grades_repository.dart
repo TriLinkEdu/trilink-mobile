@@ -21,7 +21,6 @@ class RealStudentGradesRepository implements StudentGradesRepository {
   final LocalCacheService _cacheService;
 
   List<GradeModel>? _allGradesCache;
-  DateTime? _fetchedAt;
   Future<List<GradeModel>>? _inFlight;
   // No TTL - rely on persistent cache + network fetch
 
@@ -69,7 +68,6 @@ class RealStudentGradesRepository implements StudentGradesRepository {
   Future<List<GradeModel>> _getAllGrades() async {
     final userId = await _currentUserId();
     _restoreCache(userId);
-    if (_isCacheValid()) return _allGradesCache!;
     if (_inFlight != null) return _inFlight!;
 
     final future = _fetchFreshAllGrades();
@@ -77,7 +75,6 @@ class RealStudentGradesRepository implements StudentGradesRepository {
     try {
       final data = await future;
       _allGradesCache = data;
-      _fetchedAt = DateTime.now();
       await _cacheService.write(
         _cacheKey(userId),
         data.map((item) => item.toJson()).toList(),
@@ -90,11 +87,6 @@ class RealStudentGradesRepository implements StudentGradesRepository {
       _inFlight = null;
     }
   }
-
-  bool _isCacheValid() =>
-      _allGradesCache != null &&
-      _fetchedAt != null &&
-      true; // No TTL - always use cached data
 
   Future<List<GradeModel>> _fetchFreshAllGrades() async {
     // Throws on failure — callers (cubit) handle the error state.
@@ -162,7 +154,6 @@ class RealStudentGradesRepository implements StudentGradesRepository {
   @override
   void clearCache() {
     _allGradesCache = null;
-    _fetchedAt = null;
     _inFlight = null;
   }
 
@@ -174,6 +165,5 @@ class RealStudentGradesRepository implements StudentGradesRepository {
         .whereType<Map<String, dynamic>>()
         .map(GradeModel.fromJson)
         .toList();
-    _fetchedAt = entry.savedAt;
   }
 }

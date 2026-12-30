@@ -12,11 +12,8 @@ class RealStudentPerformanceRepository implements StudentPerformanceRepository {
   final StorageService _storage;
   final LocalCacheService _cacheService;
 
-  static const Duration _goalsTtl = Duration(minutes: 30);
-  static const Duration _reportTtl = Duration(hours: 1);
 
   List<StudentGoalModel>? _goalsCache;
-  DateTime? _goalsFetchedAt;
   Future<List<StudentGoalModel>>? _goalsInFlight;
 
   final Map<String, PerformanceReportModel> _reportCache =
@@ -54,11 +51,6 @@ class RealStudentPerformanceRepository implements StudentPerformanceRepository {
   Future<List<StudentGoalModel>> fetchGoals(String studentId) async {
     final resolvedId = await _resolveStudentId(studentId);
     _restoreGoalsCache(resolvedId);
-    if (_goalsCache != null && _goalsFetchedAt != null) {
-      final age = DateTime.now().difference(_goalsFetchedAt!);
-      if (age < _goalsTtl) return _goalsCache!;
-    }
-
     final inFlight = _goalsInFlight;
     if (inFlight != null) return inFlight;
 
@@ -67,7 +59,6 @@ class RealStudentPerformanceRepository implements StudentPerformanceRepository {
     try {
       final data = await future;
       _goalsCache = data;
-      _goalsFetchedAt = DateTime.now();
       await _cacheService.write(
         _goalsCacheKey(resolvedId),
         data.map((item) => item.toJson()).toList(),
@@ -98,7 +89,6 @@ class RealStudentPerformanceRepository implements StudentPerformanceRepository {
           'targetDate': goal.targetDate!.toIso8601String().split('T').first,
       },
     );
-    _goalsFetchedAt = null;
     return _mapGoal(raw, fallbackStudentId: goal.studentId);
   }
 
@@ -115,7 +105,6 @@ class RealStudentPerformanceRepository implements StudentPerformanceRepository {
           'targetDate': goal.targetDate!.toIso8601String().split('T').first,
       },
     );
-    _goalsFetchedAt = null;
     return _mapGoal(raw, fallbackStudentId: goal.studentId);
   }
 
@@ -123,13 +112,7 @@ class RealStudentPerformanceRepository implements StudentPerformanceRepository {
   Future<PerformanceReportModel> fetchLatestReport(String studentId) async {
     final resolvedId = await _resolveStudentId(studentId);
     _restoreReportCache(resolvedId);
-    final fetchedAt = _reportFetchedAt[resolvedId];
     final cached = _reportCache[resolvedId];
-    if (cached != null && fetchedAt != null) {
-      final age = DateTime.now().difference(fetchedAt);
-      if (age < _reportTtl) return cached;
-    }
-
     final inFlight = _reportInFlight[resolvedId];
     if (inFlight != null) return inFlight;
 
@@ -253,7 +236,6 @@ class RealStudentPerformanceRepository implements StudentPerformanceRepository {
         .whereType<Map<String, dynamic>>()
         .map(StudentGoalModel.fromJson)
         .toList();
-    _goalsFetchedAt = entry.savedAt;
   }
 
   void _restoreReportCache(String studentId) {
@@ -272,7 +254,6 @@ class RealStudentPerformanceRepository implements StudentPerformanceRepository {
   @override
   void clearCache() {
     _goalsCache = null;
-    _goalsFetchedAt = null;
     _goalsInFlight = null;
     _reportCache.clear();
     _reportFetchedAt.clear();

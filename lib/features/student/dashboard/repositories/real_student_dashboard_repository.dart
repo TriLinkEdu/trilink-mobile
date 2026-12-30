@@ -99,11 +99,16 @@ class RealStudentDashboardRepository implements StudentDashboardRepository {
       type: 'exam',
       subjectId: classOfferingId,
       subjectName: 'Class',
-      dueAt:
-          DateTime.tryParse((raw['opensAt'] ?? '').toString()) ??
-          DateTime.now(),
+      dueAt: _nextUpDate(raw),
       participantCount: 0,
     );
+  }
+
+  DateTime _nextUpDate(Map<String, dynamic> raw) {
+    final now = DateTime.now();
+    final opensAt = DateTime.tryParse((raw['opensAt'] ?? '').toString());
+    if (opensAt != null && opensAt.isAfter(now)) return opensAt;
+    return DateTime.tryParse((raw['closesAt'] ?? '').toString()) ?? now;
   }
 
   DashboardAnnouncementSnippet? _toAnnouncement(Map<String, dynamic> raw) {

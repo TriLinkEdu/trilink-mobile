@@ -1089,9 +1089,13 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     final theme = Theme.of(context);
     final upcoming = _childDashboard['upcoming'] as Map<String, dynamic>? ?? {};
     final exams = (upcoming['exams'] as List<dynamic>? ?? [])
-        .cast<Map<String, dynamic>>();
+        .cast<Map<String, dynamic>>()
+        .where((e) => e['status'] == 'available' || e['status'] == 'upcoming')
+        .toList();
     final assignments = (upcoming['assignments'] as List<dynamic>? ?? [])
-        .cast<Map<String, dynamic>>();
+        .cast<Map<String, dynamic>>()
+        .where((a) => a['status'] == 'pending')
+        .toList();
 
     if (exams.isEmpty && assignments.isEmpty) return const SizedBox.shrink();
 
@@ -1130,7 +1134,9 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             iconColor: isAvailable ? AppColors.error : AppColors.primary,
             title: exam['title'] as String? ?? 'Exam',
             subtitle: isAvailable ? 'Available now' : 'Exam',
-            deadline: formatDeadline(exam['opensAt'] as String?),
+            deadline: formatDeadline(
+              exam[isAvailable ? 'closesAt' : 'opensAt'] as String?,
+            ),
             tag: isAvailable ? 'OPEN' : 'UPCOMING',
             tagColor: isAvailable ? AppColors.error : AppColors.primary,
           );

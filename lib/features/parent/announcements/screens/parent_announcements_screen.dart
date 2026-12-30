@@ -47,11 +47,7 @@ class _ParentAnnouncementsScreenState extends State<ParentAnnouncementsScreen> {
   }
 
   String _getAuthorName(Map<String, dynamic> announcement) {
-    final author = announcement['author'] as Map<String, dynamic>?;
-    if (author != null) {
-      return '${author['firstName'] ?? ''} ${author['lastName'] ?? ''}'.trim();
-    }
-    return 'School Admin';
+    return announcement['authorName'] as String? ?? 'School Admin';
   }
 
   String _formatDate(String? dateStr) {

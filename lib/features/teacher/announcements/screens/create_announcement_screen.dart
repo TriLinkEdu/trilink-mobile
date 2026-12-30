@@ -58,17 +58,7 @@ class _CreateAnnouncementScreenState extends State<CreateAnnouncementScreen> {
 
   bool get _isEdit => widget.existing != null;
   String get _existingId => widget.existing?['id'] as String? ?? '';
-  bool get _showClassStep =>
-      _recipientGroup == 'students' || _recipientGroup == 'both';
-
-  /// True when "All" is effectively selected (no specific classes chosen)
-  bool get _isAllClasses => _selectedClassIds.isEmpty;
-
-  /// Backend audience for a single-class call
-  String get _singleAudience => 'class';
-
-  /// Backend audience when targeting all (no specific class)
-  String get _broadAudience {
+  String get _audience {
     if (_recipientGroup == 'both') return 'all';
     if (_recipientGroup == 'parents') return 'parents';
     return 'students';
@@ -105,6 +95,11 @@ class _CreateAnnouncementScreenState extends State<CreateAnnouncementScreen> {
         _allSelected = true;
         _selectedClassIds = {};
     }
+    final existingClassId = e['classOfferingId'] as String?;
+    if (existingClassId != null) {
+      _allSelected = false;
+      _selectedClassIds = {existingClassId};
+    }
     final paStr = e['publishAt'] as String?;
     if (paStr != null && paStr.isNotEmpty) {
       final pa = DateTime.tryParse(paStr)?.toLocal();
@@ -139,10 +134,11 @@ class _CreateAnnouncementScreenState extends State<CreateAnnouncementScreen> {
         final offerings = await ApiService().getMyClassOfferings(yearId);
         setState(() {
           _classOfferings = offerings.cast<Map<String, dynamic>>();
-          // Default: all selected (but _allSelected = true means broad audience)
-          _selectedClassIds = _classOfferings
-              .map((c) => c['id'] as String? ?? '')
-              .toSet();
+          if (_allSelected) {
+            _selectedClassIds = _classOfferings
+                .map((c) => c['id'] as String? ?? '')
+                .toSet();
+          }
         });
       }
     } catch (_) {
@@ -207,56 +203,44 @@ class _CreateAnnouncementScreenState extends State<CreateAnnouncementScreen> {
           ? {'publishAt': _scheduledDateTime!.toUtc().toIso8601String()}
           : <String, dynamic>{};
 
+      final classIds = _allSelected
+          ? _classOfferings.map((c) => c['id'] as String? ?? '').toList()
+          : _selectedClassIds.toList();
+
       if (_isEdit) {
-        final audience =
-            _showClassStep && !_allSelected && _selectedClassIds.isNotEmpty
-            ? _singleAudience
-            : _broadAudience;
-        final classId =
-            _showClassStep && !_allSelected && _selectedClassIds.isNotEmpty
-            ? _selectedClassIds.first
-            : null;
         await ApiService().updateAnnouncement(_existingId, {
           'title': title,
           'body': body,
-          'audience': audience,
-          'classOfferingId': ?classId,
+          'audience': _audience,
+          if (!_allSelected && classIds.isNotEmpty)
+            'classOfferingId': classIds.first,
           ...schedulePayload,
         });
-      } else if (_showClassStep &&
-          !_allSelected &&
-          _selectedClassIds.isNotEmpty) {
-        // Create one announcement per selected class
-        for (final classId in _selectedClassIds) {
+      } else {
+        if (classIds.isEmpty) {
+          throw Exception('Select at least one class');
+        }
+        for (final classId in classIds) {
           await ApiService().createAnnouncement({
             'academicYearId': yearId,
             'title': title,
             'body': body,
-            'audience': _singleAudience,
+            'audience': _audience,
             'classOfferingId': classId,
             ...schedulePayload,
           });
         }
-      } else {
-        // Broad announcement
-        await ApiService().createAnnouncement({
-          'academicYearId': yearId,
-          'title': title,
-          'body': body,
-          'audience': _broadAudience,
-          ...schedulePayload,
-        });
       }
 
       if (!mounted) return;
-      final classCount = _selectedClassIds.length;
+      final classCount = classIds.length;
       AppToast.success(
         context,
         _isEdit
             ? 'Announcement updated.'
             : _scheduleForLater
             ? 'Scheduled for ${DateFormat('MMM d, h:mm a').format(_scheduledDateTime!)}'
-            : (!_allSelected && classCount > 1)
+            : classCount > 1
             ? 'Sent to $classCount classes.'
             : 'Announcement sent!',
       );
@@ -403,13 +387,10 @@ class _CreateAnnouncementScreenState extends State<CreateAnnouncementScreen> {
             const SizedBox(height: 20),
 
             // ── Step 2: Class checklist ──
-            if (_showClassStep) ...[
-              const _SectionLabel(label: 'WHICH CLASSES'),
-              const SizedBox(height: 10),
-              _buildClassChecklist(),
-              const SizedBox(height: 20),
-            ],
-
+            const _SectionLabel(label: 'WHICH CLASSES'),
+            const SizedBox(height: 10),
+            _buildClassChecklist(),
+            const SizedBox(height: 20),
             // ── Audience summary ──
             _buildAudienceSummary(),
             const SizedBox(height: 28),
@@ -653,27 +634,22 @@ class _CreateAnnouncementScreenState extends State<CreateAnnouncementScreen> {
     String label;
     IconData icon;
 
-    if (_recipientGroup == 'parents') {
-      label = 'All parents';
-      icon = Icons.family_restroom_outlined;
-    } else if (_allSelected) {
-      label = _recipientGroup == 'both'
-          ? 'All students & parents'
-          : 'All students';
-      icon = Icons.groups_outlined;
+    final who = switch (_recipientGroup) {
+      'both' => 'Students & parents',
+      'parents' => 'Parents',
+      _ => 'Students',
+    };
+    final count = _allSelected
+        ? _classOfferings.length
+        : _selectedClassIds.length;
+    if (count == 0) {
+      label = 'No classes selected — please select at least one';
+      icon = Icons.warning_amber_outlined;
     } else {
-      final count = _selectedClassIds.length;
-      if (count == 0) {
-        label = 'No classes selected — please select at least one';
-        icon = Icons.warning_amber_outlined;
-      } else {
-        label = _recipientGroup == 'both'
-            ? 'Students & parents of $count class${count > 1 ? 'es' : ''}'
-            : 'Students of $count class${count > 1 ? 'es' : ''}';
-        icon = Icons.class_outlined;
-        if (count > 1) {
-          label += ' ($count announcements will be created)';
-        }
+      label = '$who of $count of your class${count > 1 ? 'es' : ''}';
+      icon = Icons.class_outlined;
+      if (count > 1) {
+        label += ' ($count announcements will be created)';
       }
     }
 

@@ -16,10 +16,8 @@ class AnnouncementDetailScreen extends StatelessWidget {
     // Backend uses 'body' field, not 'message'
     final body = announcement['body'] as String? ?? announcement['message'] as String? ?? '';
     final createdAt = announcement['createdAt'] as String? ?? '';
-    final author = announcement['author'] as Map<String, dynamic>?;
-    final authorName = author != null
-        ? '${author['firstName'] ?? ''} ${author['lastName'] ?? ''}'.trim()
-        : 'School Admin';
+    final authorName =
+        announcement['authorName'] as String? ?? 'School Admin';
 
     // Parse date
     DateTime? date;

@@ -47,11 +47,13 @@ class _StudentExamsViewState extends State<_StudentExamsView> {
     return exams.where((e) {
       switch (selectedFilter) {
         case 'Upcoming':
-          return e.lifecycleState == ExamLifecycleState.published;
+          return !e.isCompleted &&
+              e.lifecycleState == ExamLifecycleState.published;
         case 'Active':
-          return e.lifecycleState == ExamLifecycleState.active;
+          return !e.isCompleted &&
+              e.lifecycleState == ExamLifecycleState.active;
         case 'Completed':
-          return e.lifecycleState == ExamLifecycleState.completed;
+          return e.isCompleted;
         default:
           return true;
       }
@@ -266,9 +268,13 @@ class _ExamCard extends StatelessWidget {
       );
       return;
     }
-    Navigator.of(
-      context,
-    ).pushNamed(RouteNames.studentExamAttempt, arguments: {'examId': exam.id});
+    final cubit = context.read<ExamListCubit>();
+    Navigator.of(context)
+        .pushNamed(
+          RouteNames.studentExamAttempt,
+          arguments: {'examId': exam.id},
+        )
+        .then((_) => cubit.isClosed ? null : cubit.loadExams());
   }
 
   void _showCompletedReview(BuildContext context) {
@@ -393,7 +399,7 @@ class _ExamCard extends StatelessWidget {
                   Flexible(
                     child: _InfoTag(
                       icon: Icons.help_outline_rounded,
-                      label: '${exam.questions.length} questions',
+                      label: '${exam.totalQuestions} questions',
                     ),
                   ),
                   AppSpacing.hGapMd,

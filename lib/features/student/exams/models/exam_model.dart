@@ -55,6 +55,7 @@ class ExamModel {
   final double? score;
   final ExamLifecycleState lifecycleState;
   final bool isTimeLimited;
+  final int? questionCount;
 
   const ExamModel({
     required this.id,
@@ -68,12 +69,15 @@ class ExamModel {
     this.score,
     this.lifecycleState = ExamLifecycleState.published,
     this.isTimeLimited = true,
+    this.questionCount,
   });
 
   bool get canAttempt =>
       !isCompleted &&
       (lifecycleState == ExamLifecycleState.published ||
           lifecycleState == ExamLifecycleState.active);
+
+  int get totalQuestions => questionCount ?? questions.length;
 
   double get totalPoints =>
       questions.fold(0.0, (sum, q) => sum + q.pointValue);
@@ -90,6 +94,7 @@ class ExamModel {
     double? score,
     ExamLifecycleState? lifecycleState,
     bool? isTimeLimited,
+    int? questionCount,
   }) {
     return ExamModel(
       id: id ?? this.id,
@@ -103,6 +108,7 @@ class ExamModel {
       score: score ?? this.score,
       lifecycleState: lifecycleState ?? this.lifecycleState,
       isTimeLimited: isTimeLimited ?? this.isTimeLimited,
+      questionCount: questionCount ?? this.questionCount,
     );
   }
 
@@ -126,6 +132,7 @@ class ExamModel {
         orElse: () => ExamLifecycleState.published,
       ),
       isTimeLimited: json['isTimeLimited'] as bool? ?? true,
+      questionCount: json['questionCount'] as int?,
     );
   }
 
@@ -141,6 +148,7 @@ class ExamModel {
         'score': score,
         'lifecycleState': lifecycleState.name,
         'isTimeLimited': isTimeLimited,
+        'questionCount': questionCount,
       };
 }
 

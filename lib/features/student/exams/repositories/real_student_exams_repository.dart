@@ -12,15 +12,10 @@ class RealStudentExamsRepository implements StudentExamsRepository {
   final StorageService _storage;
   final LocalCacheService _cacheService;
 
-  static const Duration _listTtl = Duration(minutes: 30);
-  static const Duration _examTtl = Duration(hours: 1);
-
   List<ExamModel>? _listCache;
-  DateTime? _listFetchedAt;
   Future<List<ExamModel>>? _listInFlight;
 
   final Map<String, ExamModel> _examCache = <String, ExamModel>{};
-  final Map<String, DateTime> _examFetchedAt = <String, DateTime>{};
   final Map<String, Future<ExamModel>> _examInFlight =
       <String, Future<ExamModel>>{};
 
@@ -36,11 +31,6 @@ class RealStudentExamsRepository implements StudentExamsRepository {
   Future<List<ExamModel>> fetchAvailableExams() async {
     final userId = await _currentUserId();
     _restoreListCache(userId);
-    if (_listCache != null && _listFetchedAt != null) {
-      final age = DateTime.now().difference(_listFetchedAt!);
-      if (age < _listTtl) return _listCache!;
-    }
-
     final inFlight = _listInFlight;
     if (inFlight != null) return inFlight;
 
@@ -49,7 +39,6 @@ class RealStudentExamsRepository implements StudentExamsRepository {
     try {
       final data = await future;
       _listCache = data;
-      _listFetchedAt = DateTime.now();
       await _cacheService.write(
         _listCacheKey(userId),
         data.map((item) => item.toJson()).toList(),
@@ -77,11 +66,6 @@ class RealStudentExamsRepository implements StudentExamsRepository {
     final userId = await _currentUserId();
     _restoreExamCache(userId, examId);
     final cached = _examCache[examId];
-    final fetchedAt = _examFetchedAt[examId];
-    if (cached != null && fetchedAt != null) {
-      final age = DateTime.now().difference(fetchedAt);
-      if (age < _examTtl) return cached;
-    }
 
     final inFlight = _examInFlight[examId];
     if (inFlight != null) return inFlight;
@@ -91,7 +75,6 @@ class RealStudentExamsRepository implements StudentExamsRepository {
     try {
       final data = await future;
       _examCache[examId] = data;
-      _examFetchedAt[examId] = DateTime.now();
       await _cacheService.write(_examCacheKey(userId, examId), data.toJson());
       return data;
     } catch (_) {
@@ -159,7 +142,6 @@ class RealStudentExamsRepository implements StudentExamsRepository {
     );
     final submitted = await _api.post(ApiConstants.attemptSubmit(attemptId));
     final merged = <String, dynamic>{...saved, ...submitted};
-    _listFetchedAt = null;
     return _mapAttempt(merged);
   }
 
@@ -215,6 +197,7 @@ class RealStudentExamsRepository implements StudentExamsRepository {
       isCompleted: isCompleted,
       score: score,
       isTimeLimited: true,
+      questionCount: (raw['questionCount'] as num?)?.toInt(),
     );
   }
 
@@ -332,7 +315,6 @@ class RealStudentExamsRepository implements StudentExamsRepository {
         .whereType<Map<String, dynamic>>()
         .map(ExamModel.fromJson)
         .toList();
-    _listFetchedAt = entry.savedAt;
   }
 
   void _restoreExamCache(String userId, String examId) {
@@ -342,7 +324,6 @@ class RealStudentExamsRepository implements StudentExamsRepository {
     _examCache[examId] = ExamModel.fromJson(
       Map<String, dynamic>.from(entry.data as Map),
     );
-    _examFetchedAt[examId] = entry.savedAt;
   }
 
   @override
@@ -351,10 +332,8 @@ class RealStudentExamsRepository implements StudentExamsRepository {
   @override
   void clearCache() {
     _listCache = null;
-    _listFetchedAt = null;
     _listInFlight = null;
     _examCache.clear();
-    _examFetchedAt.clear();
     _examInFlight.clear();
   }
 }

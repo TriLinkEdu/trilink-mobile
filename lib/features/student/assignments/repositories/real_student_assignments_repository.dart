@@ -17,7 +17,6 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
   // No TTL - rely on persistent cache + network fetch
 
   List<AssignmentModel>? _cache;
-  DateTime? _fetchedAt;
   Future<List<AssignmentModel>>? _inFlight;
 
   RealStudentAssignmentsRepository({
@@ -34,8 +33,6 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
   Future<List<AssignmentModel>> fetchAssignments() async {
     final userId = await _currentUserId();
     _restoreCache(userId);
-    if (_isCacheValid()) return _cache!;
-
     final inFlight = _inFlight;
     if (inFlight != null) return inFlight;
 
@@ -44,7 +41,6 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
     try {
       final data = await future;
       _cache = data;
-      _fetchedAt = DateTime.now();
       await _persistCache(userId);
       return data;
     } catch (_) {
@@ -106,14 +102,8 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
 
   // ── Internals ─────────────────────────────────────────────────────────────
 
-  bool _isCacheValid() {
-    if (_cache == null || _fetchedAt == null) return false;
-    return true; // No TTL - always consider cached data valid
-  }
-
   void _bustCache() {
     _cache = null;
-    _fetchedAt = null;
   }
 
   Future<List<AssignmentModel>> _fetchFresh() async {
@@ -150,7 +140,6 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
   @override
   void clearCache() {
     _cache = null;
-    _fetchedAt = null;
     _inFlight = null;
   }
 
@@ -162,7 +151,6 @@ class RealStudentAssignmentsRepository implements StudentAssignmentsRepository {
         .whereType<Map<String, dynamic>>()
         .map(AssignmentModel.fromJson)
         .toList();
-    _fetchedAt = entry.savedAt;
   }
 
   Future<void> _persistCache(String userId) async {

@@ -112,6 +112,12 @@ class StudentDrawer extends StatelessWidget {
                   color: AppColors.levelPurple,
                   onTap: () => _navigate(context, RouteNames.studentTextbooks),
                 ),
+                _DrawerItem(
+                  icon: Icons.quiz_rounded,
+                  label: 'Exams',
+                  color: theme.colorScheme.primary,
+                  onTap: () => _navigate(context, RouteNames.studentExams),
+                ),
 
                 _DrawerItem(
                   icon: Icons.flag_rounded,

@@ -11,25 +11,17 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
   final StorageService _storage;
   final LocalCacheService _cacheService;
 
-  static const Duration _dashboardTtl = Duration(minutes: 30);
-  static const Duration _gradesTtl = Duration(minutes: 30);
-  static const Duration _goalsTtl = Duration(minutes: 30);
-  static const Duration _attendanceTtl = Duration(minutes: 30);
 
   Map<String, dynamic>? _dashboardCache;
-  DateTime? _dashboardFetchedAt;
   Future<Map<String, dynamic>>? _dashboardInFlight;
 
   Map<String, dynamic>? _gradesCache;
-  DateTime? _gradesFetchedAt;
   Future<Map<String, dynamic>>? _gradesInFlight;
 
   List<dynamic>? _goalsCache;
-  DateTime? _goalsFetchedAt;
   Future<List<dynamic>>? _goalsInFlight;
 
   Map<String, dynamic>? _attendanceCache;
-  DateTime? _attendanceFetchedAt;
   Future<Map<String, dynamic>>? _attendanceInFlight;
 
   RealStudentAnalyticsRepository({
@@ -391,11 +383,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
   Future<Map<String, dynamic>> _getDashboardData() async {
     final userId = await _currentUserId();
     _restoreDashboardCache(userId);
-    if (_isFresh(_dashboardFetchedAt, _dashboardTtl) &&
-        _dashboardCache != null) {
-      return _dashboardCache!;
-    }
-
     final inFlight = _dashboardInFlight;
     if (inFlight != null) return inFlight;
 
@@ -405,7 +392,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
     _dashboardInFlight = null;
     if (data.isNotEmpty) {
       _dashboardCache = data;
-      _dashboardFetchedAt = DateTime.now();
       await _cacheService.write(_dashboardCacheKey(userId), data);
       return data;
     }
@@ -415,10 +401,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
   Future<Map<String, dynamic>> _getGradesData() async {
     final userId = await _currentUserId();
     _restoreGradesCache(userId);
-    if (_isFresh(_gradesFetchedAt, _gradesTtl) && _gradesCache != null) {
-      return _gradesCache!;
-    }
-
     final inFlight = _gradesInFlight;
     if (inFlight != null) return inFlight;
 
@@ -428,7 +410,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
     _gradesInFlight = null;
     if (data.isNotEmpty) {
       _gradesCache = data;
-      _gradesFetchedAt = DateTime.now();
       await _cacheService.write(_gradesCacheKey(userId), data);
       return data;
     }
@@ -438,10 +419,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
   Future<List<dynamic>> _getGoalsData() async {
     final userId = await _currentUserId();
     _restoreGoalsCache(userId);
-    if (_isFresh(_goalsFetchedAt, _goalsTtl) && _goalsCache != null) {
-      return _goalsCache!;
-    }
-
     final inFlight = _goalsInFlight;
     if (inFlight != null) return inFlight;
 
@@ -451,7 +428,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
     _goalsInFlight = null;
     if (data.isNotEmpty) {
       _goalsCache = data;
-      _goalsFetchedAt = DateTime.now();
       await _cacheService.write(_goalsCacheKey(userId), data);
       return data;
     }
@@ -461,11 +437,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
   Future<Map<String, dynamic>> _getAttendanceData() async {
     final userId = await _currentUserId();
     _restoreAttendanceCache(userId);
-    if (_isFresh(_attendanceFetchedAt, _attendanceTtl) &&
-        _attendanceCache != null) {
-      return _attendanceCache!;
-    }
-
     final inFlight = _attendanceInFlight;
     if (inFlight != null) return inFlight;
 
@@ -479,7 +450,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
     _attendanceInFlight = null;
     if (data.isNotEmpty) {
       _attendanceCache = data;
-      _attendanceFetchedAt = DateTime.now();
       await _cacheService.write(_attendanceCacheKey(userId), data);
       return data;
     }
@@ -506,11 +476,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
     } catch (_) {
       return const <String, dynamic>{};
     }
-  }
-
-  bool _isFresh(DateTime? fetchedAt, Duration ttl) {
-    if (fetchedAt == null) return false;
-    return DateTime.now().difference(fetchedAt) < ttl;
   }
 
   Map<String, double> _subjectAverages(Map<String, dynamic> gradesResponse) {
@@ -631,7 +596,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
     final entry = _cacheService.read(_dashboardCacheKey(userId));
     if (entry == null || entry.data is! Map<String, dynamic>) return;
     _dashboardCache = Map<String, dynamic>.from(entry.data as Map);
-    _dashboardFetchedAt = entry.savedAt;
   }
 
   void _restoreGradesCache(String userId) {
@@ -639,7 +603,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
     final entry = _cacheService.read(_gradesCacheKey(userId));
     if (entry == null || entry.data is! Map<String, dynamic>) return;
     _gradesCache = Map<String, dynamic>.from(entry.data as Map);
-    _gradesFetchedAt = entry.savedAt;
   }
 
   void _restoreGoalsCache(String userId) {
@@ -647,7 +610,6 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
     final entry = _cacheService.read(_goalsCacheKey(userId));
     if (entry == null || entry.data is! List) return;
     _goalsCache = List<dynamic>.from(entry.data as List);
-    _goalsFetchedAt = entry.savedAt;
   }
 
   void _restoreAttendanceCache(String userId) {
@@ -655,22 +617,17 @@ class RealStudentAnalyticsRepository implements StudentAnalyticsRepository {
     final entry = _cacheService.read(_attendanceCacheKey(userId));
     if (entry == null || entry.data is! Map<String, dynamic>) return;
     _attendanceCache = Map<String, dynamic>.from(entry.data as Map);
-    _attendanceFetchedAt = entry.savedAt;
   }
 
   @override
   void clearCache() {
     _dashboardCache = null;
-    _dashboardFetchedAt = null;
     _dashboardInFlight = null;
     _gradesCache = null;
-    _gradesFetchedAt = null;
     _gradesInFlight = null;
     _goalsCache = null;
-    _goalsFetchedAt = null;
     _goalsInFlight = null;
     _attendanceCache = null;
-    _attendanceFetchedAt = null;
     _attendanceInFlight = null;
   }
 }
